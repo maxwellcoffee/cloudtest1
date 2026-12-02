@@ -477,10 +477,11 @@ kbd {
         </div>
         <div class="controls" id="openFollowControls" hidden></div>
         <div class="setting" id="nudgeRow">
-          <p class="hint">After 5 minutes in view of the camera without closing your eyes for 10 seconds, the noise’s pitch starts rising from the low cutoff, doubling every minute with no upper limit, until you close your eyes and hold them closed for 3 seconds.</p>
+          <p class="hint" id="nudgeHint"></p>
           <div class="sub-check" id="nudgeNoiseRow" hidden></div>
           <p class="note" id="nudgeNote"></p>
         </div>
+        <div class="controls" id="nudgeControls"></div>
       </div>
 
       <div class="readout">
@@ -490,6 +491,7 @@ kbd {
         <div class="controls" id="filterControls"></div>
       </div>
 
+      <div class="controls" id="volumeControls"></div>
       <div class="actions">
         <button id="begin" class="primary" type="button">Begin</button>
         <button id="pauseHour" type="button">Pause for an hour</button>
@@ -669,6 +671,8 @@ const DEFAULTS = {
   restNudge: true,
   nudgeNoiseIn: true,
   continuousNoise: true,
+  nudgeAfterMin: 5,
+  nudgeRate: 2,
   openFollow: false,
   openCutoffLow: 152,
   openCutoffHigh: 220,
@@ -715,10 +719,16 @@ const EYE_SLIDERS = [
   { key: 'eyeHz', label: 'Eye checks per second', min: 1, max: 30, step: 1, fmt: v => `${v} per second`, hint: 'How often the face model looks at your eyes. 1 is enough to notice closed eyes and uses the least power; more reacts a little sooner. While they read closed it checks 5 more times a second, until it sees them open.' },
   { key: 'holdSec', label: 'Hold before the noise', min: 0.2, max: 8, step: 0.1, fmt: v => `${v.toFixed(1)} s`, hint: 'Eyes stay closed this long first. A blink lasts about 0.1 to 0.4 s.' },
 ];
+const VOLUME_SLIDER = { key: 'volume', label: 'Volume', sub: 'everything you hear', min: 0, max: 1, step: 0.01, fmt: v => `${Math.round(v * 100)}%` };
+const NUDGE_SLIDERS = [
+  { key: 'nudgeAfterMin', label: 'Nudge starts after', sub: 'without a 10 s rest', min: 1, max: 60, step: 1, fmt: v => `${v} min` },
+  { key: 'nudgeRate', label: 'Pitch rise per minute', min: 1.05, max: 4, step: 0.05,
+    fmt: v => `×${+v.toFixed(2)} · ${Math.round(S.cutoffLow)} → ${fmtHz(S.cutoffLow * v)}`,
+    hint: 'How many times higher the pitch gets each minute once the nudge has started. ×2 doubles it; the figures show the low cutoff now and a minute into the nudge.' },
+];
 const SLIDERS = [
   { key: 'fadeInSec', label: 'Fade in', min: 0.5, max: 20, step: 0.5, fmt: v => `${v.toFixed(1)} s` },
   { key: 'fadeOutSec', label: 'Fade out', min: 0.2, max: 6, step: 0.1, fmt: v => `${v.toFixed(1)} s` },
-  { key: 'volume', label: 'Volume', min: 0, max: 1, step: 0.01, fmt: v => `${Math.round(v * 100)}%` },
   { key: 'sensitivity', label: 'Breath sensitivity', min: 1, max: 10, step: 0.5, fmt: v => v.toFixed(1), hint: 'Raise it if the trace barely moves. Lower it if it jitters.' },
 ];
 const CHECKS = [
@@ -747,6 +757,8 @@ function loadSettings() {
   s.cutoffHigh = clampNum(s.cutoffHigh, s.cutoffLow * MIN_BAND_RATIO, LOG_MAX, DEFAULTS.cutoffHigh);
   s.openCutoffLow = clampNum(s.openCutoffLow, LOG_MIN, LOG_MAX / MIN_BAND_RATIO, DEFAULTS.openCutoffLow);
   s.openCutoffHigh = clampNum(s.openCutoffHigh, s.openCutoffLow * MIN_BAND_RATIO, LOG_MAX, DEFAULTS.openCutoffHigh);
+  s.nudgeAfterMin = clampNum(s.nudgeAfterMin, 1, 60, DEFAULTS.nudgeAfterMin);
+  s.nudgeRate = clampNum(s.nudgeRate, 1.05, 4, DEFAULTS.nudgeRate);
   s.closedShift = clampNum(s.closedShift, -0.5, 0.5, DEFAULTS.closedShift);
   if (!['hold', 'brief', 'breath'].includes(s.closedShiftMode)) s.closedShiftMode = DEFAULTS.closedShiftMode;
   return s;
@@ -2281,7 +2293,7 @@ function buildControls() {
   makeCheck({ key: 'openFollow', label: 'Follow my breath with my eyes open too', prepend: true }, $('openFollowRow'));
   for (const sl of OPEN_SLIDERS) makeSlider(sl, $('openFollowControls'));
   makeCheck({ key: 'restNudge', label: 'Nudge me to rest my eyes', prepend: true }, $('nudgeRow'));
-  makeCheck({ key: 'nudgeNoiseIn', label: 'The noise comes in after 5 minutes if you haven’t closed your eyes, even with Continuous noise off' }, $('nudgeNoiseRow'));
+  makeCheck({ key: 'nudgeNoiseIn', label: 'The noise comes in when the nudge starts, even with Continuous noise off' }, $('nudgeNoiseRow'));
   const srcSel = $('set-breathSource'), methodSel = $('set-colorMethod');
   srcSel.addEventListener('change', () => {
     S.breathSource = srcSel.value; saveSettings(); syncBreathUI();
@@ -2310,6 +2322,8 @@ function buildControls() {
     switchPose(S.poseModel).catch(() => { /* shown next to the picker */ });
   });
   const grid = $('settingsGrid');
+  makeSlider(VOLUME_SLIDER, $('volumeControls'));
+  for (const s of NUDGE_SLIDERS) makeSlider(s, $('nudgeControls'));
   for (const s of SLIDERS) makeSlider(s, grid);
   for (const c of CHECKS) makeCheck(c, grid);
   const resetRow = document.createElement('div');
@@ -2336,6 +2350,7 @@ function updateStaticCopy() {
   const a = bandPos(S.cutoffLow), b = bandPos(S.cutoffHigh);
   ui.bandRange.style.left = `${a}%`;
   ui.bandRange.style.width = `${b - a}%`;
+  $('nudgeHint').textContent = nudgeHint();
 }
 
 // ---------- Start / stop ----------
@@ -2779,13 +2794,14 @@ function updateSound(dt) {
 }
 
 // ---------- Rest nudge ----------
-// With "Nudge me to rest my eyes" on: after 5 minutes in view of the camera without closing your eyes for
-// 10 seconds, the cutoff's pitch starts rising, doubling every minute, until you close your eyes and hold
+// With "Nudge me to rest my eyes" on: after "Nudge starts after" minutes (5 to begin with) in view of the
+// camera without closing your eyes for 10 seconds, the cutoff's pitch starts rising, multiplied by "Pitch
+// rise per minute" (2 to begin with) every minute, until you close your eyes and hold
 // them closed for 3 seconds. There is no cap of its own: it rises until the filter is fully open (the
 // highest frequency the sound output can carry). Without Continuous noise, the noise also fades in (at the
 // low cutoff) so the nudge is heard, unless its sub-checkbox (shown only while Continuous noise is off) is
 // unticked. Time out of view pauses the count; 5 minutes away (or Stop) starts it over.
-const NUDGE = { afterSec: 300, resetSec: 10, stopSec: 3, doubleSec: 60, fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 300 };
+const NUDGE = { resetSec: 10, stopSec: 3, fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 300 };
 const nudge = { inViewSec: 0, awaySec: 0, active: false, factor: 1, level: 0, releaseRate: 0, rests: 0 };
 function nudgeReset() { Object.assign(nudge, { inViewSec: 0, awaySec: 0, active: false }); }
 function updateNudge(now, dt) {
@@ -2799,9 +2815,10 @@ function updateNudge(now, dt) {
   else if (rested) { if (nudge.inViewSec > 0 || nudge.active) nudge.rests++; nudgeReset(); }
   else if (inView) { nudge.inViewSec += dt; nudge.awaySec = 0; }
   else if ((nudge.awaySec += dt) >= NUDGE.awaySec) nudgeReset();
-  nudge.active = on && nudge.inViewSec >= NUDGE.afterSec;
+  const afterSec = S.nudgeAfterMin * 60;
+  nudge.active = on && nudge.inViewSec >= afterSec;
   if (nudge.active) {
-    nudge.factor = Math.pow(2, (nudge.inViewSec - NUDGE.afterSec) / NUDGE.doubleSec);
+    nudge.factor = Math.pow(S.nudgeRate, (nudge.inViewSec - afterSec) / 60);
   } else {
     // Back down over a few seconds rather than all at once.
     if (wasActive) {
@@ -2814,14 +2831,17 @@ function updateNudge(now, dt) {
   nudge.level = want ? Math.min(1, nudge.level + dt / NUDGE.fadeInSec) : Math.max(0, nudge.level - dt / NUDGE.fadeOutSec);
 }
 const cutoffNow = () => clamp(cutoffAt(app.open) * nudge.factor, LOG_MIN, engine.maxHz);
+const minutes = n => n === 1 ? '1 minute' : `${n} minutes`;
+const rateWords = () => Math.abs(S.nudgeRate - 2) < 0.001 ? 'doubles' : `rises ×${+S.nudgeRate.toFixed(2)}`;
+const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for 10 seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for 3 seconds.`;
 const nudgeHeard = () => S.continuousNoise || S.openFollow || S.nudgeNoiseIn; // with your eyes open, that is
 function nudgeText() {
   if (!S.restNudge) return '';
   if (!app.running) return 'Starts counting when you press Begin.';
-  if (nudge.active && !nudgeHeard()) return `5 minutes without a rest. The noise stays off, so you’ll only hear the nudge as a higher pitch (${fmtHz(cutoffNow())} now) when you close your eyes. 3 seconds closed stops it.`;
-  if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and doubles every minute. Close your eyes and hold for 3 seconds to stop it.`;
+  if (nudge.active && !nudgeHeard()) return `${minutes(S.nudgeAfterMin)} without a rest. The noise stays off, so you’ll only hear the nudge as a higher pitch (${fmtHz(cutoffNow())} now) when you close your eyes. 3 seconds closed stops it.`;
+  if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and ${rateWords()} every minute. Close your eyes and hold for 3 seconds to stop it.`;
   if (nudge.factor > 1.001) return 'Rested. The pitch is settling back down.';
-  const left = NUDGE.afterSec - nudge.inViewSec;
+  const left = S.nudgeAfterMin * 60 - nudge.inViewSec;
   return `${mmss(left)} until the nudge, unless you close your eyes for 10 seconds first.${hib.mode === 'awake' && lids.st.faceInView ? '' : ' Paused while you’re out of view.'}`;
 }
 

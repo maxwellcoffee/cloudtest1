@@ -122,7 +122,11 @@ open (the top of what the sound output can carry, about 22 kHz, reached after ab
 Closing your eyes and holding them closed for 3 seconds stops it, and the pitch settles back over 3 seconds.
 A shorter closure doesn't count, and the pitch keeps rising through it.
 Time out of view pauses the count; 5 minutes away, or Stop, starts it over. The note under the checkbox
-counts down to the nudge.
+counts down to the nudge. Two sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
+begin with) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
+
+**Volume** sits just above the Begin button and sets the loudness of everything the app plays: the noise,
+the nudge and Preview.
 
 With Continuous noise off, a second checkbox appears under it: **The noise comes in after 5 minutes if you
 haven't closed your eyes, even with Continuous noise off** (on by default). Ticked, the noise fades in over 10
@@ -277,7 +281,7 @@ delay as a plain average over the window but never cancels a breath outright (a 
 5 s breath completely).
 
 The Eyes panel holds the closed threshold (the marker on the live bar) and the hold before the noise.
-Everything else is under **Settings**, saved in the browser: fades, volume, breath sensitivity (the smallest
+Everything else is under **Settings**, saved in the browser: fades, breath sensitivity (the smallest
 min/max window), an invert switch for the breath direction and a mirror switch.
 
 ## Sound
