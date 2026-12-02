@@ -30,7 +30,8 @@ Open the live page, then:
 It then opens in its own window from the Dock, Launchpad or Applications. After the first launch the page
 and the models (about 24 MB) are stored on the Mac, so it also opens offline. Whenever there is a
 connection it picks up the latest version from GitHub Pages; every push to the branch Pages deploys from
-updates it.
+updates it. The footnote shows which version is running. An app left open looks for a newer one every 15
+minutes: with no session running it reloads by itself, otherwise a **Reload** button appears in the footnote.
 
 ## Run it locally
 
@@ -123,14 +124,29 @@ A rest stops it, and the pitch settles back over 3 seconds.
 A shorter closure doesn't count, and the pitch keeps rising through it.
 Time without your face tracked pauses the count; 30 seconds of it in a row, or Stop, starts it over and
 stops a nudge that is running. The count runs on the real clock.
-
-**In the background.** The app keeps tracking at full speed while its window is covered or minimised or
-another tab is in front, so the breath and the filter stay smooth. Browsers stop a hidden page's screen
-frames and hold its timers to about one a second, so while it is hidden the loop is driven by a small worker
-that ticks 30 times a second instead, and nothing is drawn. Hibernating or stopped, it idles on the slow timer. The note under the checkbox
+The note under the checkbox
 counts down to the nudge. Three sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
 begin with), **A rest counts after** (3 to 15 seconds with your eyes closed, 3 to begin with; it both starts
 the minutes over and stops the nudge) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
+
+**In the background.** The app keeps tracking while its window is covered, minimised or behind another
+app, so the breath and the filter stay smooth. Browsers stop a hidden page's screen frames and hold its
+timers to about one a second, so the loop is then driven by two things they don't hold back: the timer of a
+small worker, and a beat from the audio thread. A tick runs a turn of the loop only when no screen frame has
+done so lately, and those turns skip the drawing. Hibernating or stopped, it idles on the slow timer.
+After 10 seconds or more in the background, a line in the Breath panel says how it went: how many times a
+second the breath was read, the longest gap, the time a turn took, and how many ticks arrived from the
+worker and from the audio thread. If the breath did move in steps, those numbers say which part was slow.
+
+**A smooth filter at any rate.** The cutoff and the loudness glide on the audio thread from each update to
+the next, in a straight line in pitch, over a little more than the time between updates. At the usual 30 or
+more updates a second that is a quick, even follow, about 0.15 s behind. When the updates come slowly, each
+glide stretches to reach the next one, so the filter keeps moving at an even speed between them and runs
+about one update behind, where it used to jump at every update and then stand still.
+
+**Slow models.** The eye checks and the pose model are timed. If one starts taking long, it runs less
+often, so the breath is still read on most frames: the eye checks take at most a third of the time (and
+still run at least twice a second), the pose model at most half (at least every 0.7 s).
 
 **Volume** sits just above the Begin button and sets the loudness of everything the app plays: the noise,
 the nudge and Preview.
