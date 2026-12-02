@@ -2804,8 +2804,8 @@ function updateSound(dt) {
 // them closed that long. There is no cap of its own: it rises until the filter is fully open (the
 // highest frequency the sound output can carry). Without Continuous noise, the noise also fades in (at the
 // low cutoff) so the nudge is heard, unless its sub-checkbox (shown only while Continuous noise is off) is
-// unticked. Time out of view pauses the count; 5 minutes away (or Stop) starts it over.
-const NUDGE = { fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 300 };
+// unticked. Time out of view pauses the count; 30 seconds in a row without your face tracked (or Stop) starts it over, and stops a nudge that is running.
+const NUDGE = { fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 30 };
 const nudge = { inViewSec: 0, awaySec: 0, active: false, factor: 1, level: 0, releaseRate: 0, rests: 0 };
 function nudgeReset() { Object.assign(nudge, { inViewSec: 0, awaySec: 0, active: false }); }
 function updateNudge(now, dt) {
@@ -2846,7 +2846,7 @@ function nudgeText() {
   if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and ${rateWords()} every minute. Close your eyes and hold for ${S.nudgeRestSec} seconds to stop it.`;
   if (nudge.factor > 1.001) return 'Rested. The pitch is settling back down.';
   const left = S.nudgeAfterMin * 60 - nudge.inViewSec;
-  return `${mmss(left)} until the nudge, unless you close your eyes for ${S.nudgeRestSec} seconds first.${hib.mode === 'awake' && lids.st.faceInView ? '' : ' Paused while you’re out of view.'}`;
+  return `${mmss(left)} until the nudge, unless you close your eyes for ${S.nudgeRestSec} seconds first.${hib.mode === 'awake' && lids.st.faceInView ? '' : ' Paused while your face isn’t tracked; 30 seconds of that starts it over.'}`;
 }
 
 // ---------- Drawing ----------
@@ -3783,6 +3783,10 @@ function loop() {
   const nowMs = performance.now();
   const now = nowMs / 1000;
   const dt = clamp(now - lastFrameT, 0.001, 0.5); // real time, so fades keep their length on slow machines
+  // The clock for things counted in minutes. The browser slows this loop to about one turn a second (or
+  // less) when the window is covered or in the background, and the 0.5 s cap above would then count time
+  // at half speed or worse. A gap of more than 5 s means the loop wasn't running at all, so it isn't counted.
+  const realDt = clamp(now - lastFrameT, 0.001, 5);
   lastFrameT = now;
 
   if (app.running && models.face && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
@@ -3836,7 +3840,7 @@ function loop() {
   syncTick(now);
   breath.tick(now, dt);
   updateArming(now, dt);
-  updateNudge(now, dt);
+  updateNudge(now, realDt);
   updateSound(dt);
   updateRests(now, dt);
   engine.update(app.level, app.open, nudge.factor);
@@ -3863,16 +3867,26 @@ function loop() {
   if (now - lastReadoutT > 0.1) { updateReadouts(now); lastReadoutT = now; }
   if (breathLog.open && now - breathLog.lastDraw > 1 / 15) { breathLog.lastDraw = now; drawHistory(); }
   if (prog.isOpen && now - prog.lastDraw > 2) { prog.lastDraw = now; renderProgress(); }
-  // Hibernating: a few frames a second is plenty for the readouts and the sound.
-  if (hib.mode === 'sleeping') setTimeout(() => requestAnimationFrame(loop), 250);
-  else requestAnimationFrame(loop);
+  scheduleLoop();
 }
+// One turn of the loop per screen frame while the page is showing. A hidden page gets no screen frames at
+// all, which used to freeze the eye checks and the nudge count until you came back, so there it runs on a
+// timer instead (browsers allow about one a second in the background).
+let loopRaf = 0, loopTimer = 0;
+function scheduleLoop() {
+  cancelAnimationFrame(loopRaf); clearTimeout(loopTimer);
+  if (document.hidden) loopTimer = setTimeout(loop, 250);
+  // Hibernating: a few frames a second is plenty for the readouts and the sound.
+  else if (hib.mode === 'sleeping') loopTimer = setTimeout(() => { loopRaf = requestAnimationFrame(loop); }, 250);
+  else loopRaf = requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange', scheduleLoop);
 
 // ---------- Boot ----------
 buildControls();
 updateStaticCopy();
 updateReadouts(performance.now() / 1000);
-requestAnimationFrame(loop);
+scheduleLoop();
 // Start fetching the models right away so Begin is quick. Failures are reported when Begin is pressed.
 ensureModels().catch(err => console.warn('Models not loaded yet', err));
 switchPose(S.poseModel).catch(() => { /* shown in the Breath panel */ });

@@ -121,7 +121,9 @@ the low cutoff, doubling every minute. It has no cap of its own: it keeps rising
 open (the top of what the sound output can carry, about 22 kHz, reached after about 7 minutes from 152 Hz).
 A rest stops it, and the pitch settles back over 3 seconds.
 A shorter closure doesn't count, and the pitch keeps rising through it.
-Time out of view pauses the count; 5 minutes away, or Stop, starts it over. The note under the checkbox
+Time without your face tracked pauses the count; 30 seconds of it in a row, or Stop, starts it over and
+stops a nudge that is running. The count runs on the real clock, and the app keeps checking
+your eyes while its window is covered or its tab is in the background (about once a second there). The note under the checkbox
 counts down to the nudge. Three sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
 begin with), **A rest counts after** (3 to 15 seconds with your eyes closed, 3 to begin with; it both starts
 the minutes over and stops the nudge) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
