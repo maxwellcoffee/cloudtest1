@@ -673,6 +673,7 @@ const DEFAULTS = {
   continuousNoise: true,
   nudgeAfterMin: 5,
   nudgeRate: 2,
+  nudgeRestSec: 3,
   openFollow: false,
   openCutoffLow: 152,
   openCutoffHigh: 220,
@@ -721,7 +722,9 @@ const EYE_SLIDERS = [
 ];
 const VOLUME_SLIDER = { key: 'volume', label: 'Volume', sub: 'everything you hear', min: 0, max: 1, step: 0.01, fmt: v => `${Math.round(v * 100)}%` };
 const NUDGE_SLIDERS = [
-  { key: 'nudgeAfterMin', label: 'Nudge starts after', sub: 'without a 10 s rest', min: 1, max: 60, step: 1, fmt: v => `${v} min` },
+  { key: 'nudgeAfterMin', label: 'Nudge starts after', sub: 'without a rest', min: 1, max: 60, step: 1, fmt: v => `${v} min` },
+  { key: 'nudgeRestSec', label: 'A rest counts after', sub: 'eyes closed this long', min: 3, max: 15, step: 1, fmt: v => `${v} s`,
+    hint: 'Closing your eyes for this long starts the count of minutes over and stops the nudge. A shorter closure does neither.' },
   { key: 'nudgeRate', label: 'Pitch rise per minute', min: 1.05, max: 4, step: 0.05,
     fmt: v => `×${+v.toFixed(2)} · ${Math.round(S.cutoffLow)} → ${fmtHz(S.cutoffLow * v)}`,
     hint: 'How many times higher the pitch gets each minute once the nudge has started. ×2 doubles it; the figures show the low cutoff now and a minute into the nudge.' },
@@ -758,6 +761,7 @@ function loadSettings() {
   s.openCutoffLow = clampNum(s.openCutoffLow, LOG_MIN, LOG_MAX / MIN_BAND_RATIO, DEFAULTS.openCutoffLow);
   s.openCutoffHigh = clampNum(s.openCutoffHigh, s.openCutoffLow * MIN_BAND_RATIO, LOG_MAX, DEFAULTS.openCutoffHigh);
   s.nudgeAfterMin = clampNum(s.nudgeAfterMin, 1, 60, DEFAULTS.nudgeAfterMin);
+  s.nudgeRestSec = clampNum(s.nudgeRestSec, 3, 15, DEFAULTS.nudgeRestSec);
   s.nudgeRate = clampNum(s.nudgeRate, 1.05, 4, DEFAULTS.nudgeRate);
   s.closedShift = clampNum(s.closedShift, -0.5, 0.5, DEFAULTS.closedShift);
   if (!['hold', 'brief', 'breath'].includes(s.closedShiftMode)) s.closedShiftMode = DEFAULTS.closedShiftMode;
@@ -2795,22 +2799,22 @@ function updateSound(dt) {
 
 // ---------- Rest nudge ----------
 // With "Nudge me to rest my eyes" on: after "Nudge starts after" minutes (5 to begin with) in view of the
-// camera without closing your eyes for 10 seconds, the cutoff's pitch starts rising, multiplied by "Pitch
+// camera without a rest (eyes closed for "A rest counts after" seconds, 3 to begin with), the cutoff's pitch starts rising, multiplied by "Pitch
 // rise per minute" (2 to begin with) every minute, until you close your eyes and hold
-// them closed for 3 seconds. There is no cap of its own: it rises until the filter is fully open (the
+// them closed that long. There is no cap of its own: it rises until the filter is fully open (the
 // highest frequency the sound output can carry). Without Continuous noise, the noise also fades in (at the
 // low cutoff) so the nudge is heard, unless its sub-checkbox (shown only while Continuous noise is off) is
 // unticked. Time out of view pauses the count; 5 minutes away (or Stop) starts it over.
-const NUDGE = { resetSec: 10, stopSec: 3, fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 300 };
+const NUDGE = { fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 300 };
 const nudge = { inViewSec: 0, awaySec: 0, active: false, factor: 1, level: 0, releaseRate: 0, rests: 0 };
 function nudgeReset() { Object.assign(nudge, { inViewSec: 0, awaySec: 0, active: false }); }
 function updateNudge(now, dt) {
   const L = lids.st;
   const on = S.restNudge && app.running && !app.preview;
   const inView = L.faceInView && hib.mode === 'awake';
-  // Before the nudge, 10 s closed starts the 5 minutes over; once it is nudging, 3 s closed stops it.
+  // Eyes closed for "A rest counts after" seconds start the minutes over, and stop the nudge if it is on.
   const wasActive = nudge.active;
-  const rested = L.closed && now - L.closedSince >= (wasActive ? NUDGE.stopSec : NUDGE.resetSec);
+  const rested = L.closed && now - L.closedSince >= S.nudgeRestSec;
   if (!on) nudgeReset();
   else if (rested) { if (nudge.inViewSec > 0 || nudge.active) nudge.rests++; nudgeReset(); }
   else if (inView) { nudge.inViewSec += dt; nudge.awaySec = 0; }
@@ -2833,16 +2837,16 @@ function updateNudge(now, dt) {
 const cutoffNow = () => clamp(cutoffAt(app.open) * nudge.factor, LOG_MIN, engine.maxHz);
 const minutes = n => n === 1 ? '1 minute' : `${n} minutes`;
 const rateWords = () => Math.abs(S.nudgeRate - 2) < 0.001 ? 'doubles' : `rises ×${+S.nudgeRate.toFixed(2)}`;
-const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for 10 seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for 3 seconds.`;
+const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for ${S.nudgeRestSec} seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for ${S.nudgeRestSec} seconds.`;
 const nudgeHeard = () => S.continuousNoise || S.openFollow || S.nudgeNoiseIn; // with your eyes open, that is
 function nudgeText() {
   if (!S.restNudge) return '';
   if (!app.running) return 'Starts counting when you press Begin.';
-  if (nudge.active && !nudgeHeard()) return `${minutes(S.nudgeAfterMin)} without a rest. The noise stays off, so you’ll only hear the nudge as a higher pitch (${fmtHz(cutoffNow())} now) when you close your eyes. 3 seconds closed stops it.`;
-  if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and ${rateWords()} every minute. Close your eyes and hold for 3 seconds to stop it.`;
+  if (nudge.active && !nudgeHeard()) return `${minutes(S.nudgeAfterMin)} without a rest. The noise stays off, so you’ll only hear the nudge as a higher pitch (${fmtHz(cutoffNow())} now) when you close your eyes. ${S.nudgeRestSec} seconds closed stops it.`;
+  if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and ${rateWords()} every minute. Close your eyes and hold for ${S.nudgeRestSec} seconds to stop it.`;
   if (nudge.factor > 1.001) return 'Rested. The pitch is settling back down.';
   const left = S.nudgeAfterMin * 60 - nudge.inViewSec;
-  return `${mmss(left)} until the nudge, unless you close your eyes for 10 seconds first.${hib.mode === 'awake' && lids.st.faceInView ? '' : ' Paused while you’re out of view.'}`;
+  return `${mmss(left)} until the nudge, unless you close your eyes for ${S.nudgeRestSec} seconds first.${hib.mode === 'awake' && lids.st.faceInView ? '' : ' Paused while you’re out of view.'}`;
 }
 
 // ---------- Drawing ----------

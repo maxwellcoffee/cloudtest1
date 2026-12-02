@@ -116,14 +116,15 @@ sweep glides over to the main cutoffs as the closed-eyes fade comes in, and back
 more power, because the body tracking never pauses.
 
 **Nudge me to rest my eyes** (Noise panel, on by default) is a reminder to close them. After 5 minutes in
-view of the camera without closing your eyes for at least 10 seconds, the noise's pitch starts rising from
+view of the camera without a rest (eyes closed for 3 seconds, see the sliders below), the noise's pitch starts rising from
 the low cutoff, doubling every minute. It has no cap of its own: it keeps rising until the filter is fully
 open (the top of what the sound output can carry, about 22 kHz, reached after about 7 minutes from 152 Hz).
-Closing your eyes and holding them closed for 3 seconds stops it, and the pitch settles back over 3 seconds.
+A rest stops it, and the pitch settles back over 3 seconds.
 A shorter closure doesn't count, and the pitch keeps rising through it.
 Time out of view pauses the count; 5 minutes away, or Stop, starts it over. The note under the checkbox
-counts down to the nudge. Two sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
-begin with) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
+counts down to the nudge. Three sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
+begin with), **A rest counts after** (3 to 15 seconds with your eyes closed, 3 to begin with; it both starts
+the minutes over and stops the nudge) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
 
 **Volume** sits just above the Begin button and sets the loudness of everything the app plays: the noise,
 the nudge and Preview.
