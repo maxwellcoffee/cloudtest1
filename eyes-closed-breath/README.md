@@ -122,8 +122,12 @@ open (the top of what the sound output can carry, about 22 kHz, reached after ab
 A rest stops it, and the pitch settles back over 3 seconds.
 A shorter closure doesn't count, and the pitch keeps rising through it.
 Time without your face tracked pauses the count; 30 seconds of it in a row, or Stop, starts it over and
-stops a nudge that is running. The count runs on the real clock, and the app keeps checking
-your eyes while its window is covered or its tab is in the background (about once a second there). The note under the checkbox
+stops a nudge that is running. The count runs on the real clock.
+
+**In the background.** The app keeps tracking at full speed while its window is covered or minimised or
+another tab is in front, so the breath and the filter stay smooth. Browsers stop a hidden page's screen
+frames and hold its timers to about one a second, so while it is hidden the loop is driven by a small worker
+that ticks 30 times a second instead, and nothing is drawn. Hibernating or stopped, it idles on the slow timer. The note under the checkbox
 counts down to the nudge. Three sliders under it set the timing: **Nudge starts after** (1 to 60 minutes, 5 to
 begin with), **A rest counts after** (3 to 15 seconds with your eyes closed, 3 to begin with; it both starts
 the minutes over and stops the nudge) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).

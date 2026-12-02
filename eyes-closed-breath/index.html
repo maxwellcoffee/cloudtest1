@@ -3855,6 +3855,7 @@ function loop() {
 
   // The full-screen picture is for closed eyes only. In Preview the noise plays and the filter
   // moves, but the page stays in view so you can watch the readouts.
+  if (document.hidden) { scheduleLoop(); return; } // nothing to draw while the page can't be seen
   const shown = app.preview ? 0 : app.fade;
   const visible = shown > 0.001;
   if (visible && noise) noise.render(now, Math.max(0, app.open), S.resonance / 24);
@@ -3871,13 +3872,27 @@ function loop() {
   if (prog.isOpen && now - prog.lastDraw > 2) { prog.lastDraw = now; renderProgress(); }
   scheduleLoop();
 }
-// One turn of the loop per screen frame while the page is showing. A hidden page gets no screen frames at
-// all, which used to freeze the eye checks and the nudge count until you came back, so there it runs on a
-// timer instead (browsers allow about one a second in the background).
-let loopRaf = 0, loopTimer = 0;
+// One turn of the loop per screen frame while the page is showing. A hidden page (another tab in front,
+// the window covered or minimised) gets no screen frames at all, and its own timers are held to about one
+// a second, which made the breath move in steps. A worker's timer isn't held back, so while the page is
+// hidden a small worker ticks 30 times a second and each tick runs one turn of the loop.
+let loopRaf = 0, loopTimer = 0, loopWorker = null, loopWorkerFailed = false;
+function backgroundTicks(on) {
+  if (!on) { if (loopWorker) { loopWorker.terminate(); loopWorker = null; } return; }
+  if (loopWorker || loopWorkerFailed) return;
+  try {
+    const src = 'setInterval(() => postMessage(0), 33);';
+    loopWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    loopWorker.onmessage = () => { if (document.hidden) loop(); };
+    loopWorker.onerror = () => { loopWorkerFailed = true; backgroundTicks(false); scheduleLoop(); };
+  } catch { loopWorkerFailed = true; loopWorker = null; }
+}
 function scheduleLoop() {
   cancelAnimationFrame(loopRaf); clearTimeout(loopTimer);
-  if (document.hidden) loopTimer = setTimeout(loop, 250);
+  // Asleep, or stopped: nothing needs 30 turns a second, so the page's own slow timer will do.
+  const busy = app.running && hib.mode === 'awake';
+  backgroundTicks(document.hidden && busy);
+  if (document.hidden) { if (!loopWorker) loopTimer = setTimeout(loop, 250); }
   // Hibernating: a few frames a second is plenty for the readouts and the sound.
   else if (hib.mode === 'sleeping') loopTimer = setTimeout(() => { loopRaf = requestAnimationFrame(loop); }, 250);
   else loopRaf = requestAnimationFrame(loop);
