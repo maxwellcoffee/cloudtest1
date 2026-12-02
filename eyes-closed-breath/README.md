@@ -99,8 +99,8 @@ remembered a range.
 **Sync while my eyes rest** (under it, on by default) starts a sync once your eyes have been closed for 5
 seconds and keeps it reading until you open them, so every rest updates the closed range. A sync already
 running at that point carries on as this one. The latest 90 seconds of the rest are what it works from. It
-reads your eyes on every camera frame for the whole rest, which uses more power than the usual one check a
-second.
+uses the eye checks that already run while your eyes are closed (6 a second by default), so the body
+tracking keeps its full speed.
 
 **Continuous noise** (Noise panel, on by default) keeps the noise playing the whole time tracking runs.
 With your eyes closed the filter follows your breath as usual. With them open, or when your breath isn't

@@ -2292,7 +2292,7 @@ function buildControls() {
   makeCheck({ key: 'syncOnOutside', label: 'Sync again when my eyes read outside their usual ranges', onChange: () => { Object.assign(lidSync.out, { since: null, n: 0, kind: null }); } }, $('syncRow'));
   { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'If your open or closed eyes sit outside the two bands for 3 seconds (new light, a different seat, glasses on or off), a sync starts straight away instead of waiting for the next one. At most once a minute.'; $('syncRow').append(h); }
   makeCheck({ key: 'syncOnRest', label: 'Sync while my eyes rest' }, $('syncRow'));
-  { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Once your eyes have been closed for 5 seconds a sync starts and keeps reading until you open them, so every rest updates the closed range. It reads your eyes on every camera frame for the whole rest, which uses more power.'; $('syncRow').append(h); }
+  { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Once your eyes have been closed for 5 seconds a sync starts and keeps reading until you open them, so every rest updates the closed range. It uses the eye checks that already run while your eyes are closed, so it costs nothing extra.'; $('syncRow').append(h); }
   makeCheck({ key: 'continuousNoise', label: 'Continuous noise', prepend: true }, $('continuousRow'));
   makeCheck({ key: 'openFollow', label: 'Follow my breath with my eyes open too', prepend: true }, $('openFollowRow'));
   for (const sl of OPEN_SLIDERS) makeSlider(sl, $('openFollowControls'));
@@ -2655,7 +2655,7 @@ const SYNC_WHY = { belowOpen: ' (your eyes read below their usual open range)', 
 function syncText(now) {
   if (!S.syncLid) return 'Off. The marker stays where you put it.';
   if (!app.running) return 'Runs when tracking starts.';
-  if (lidSync.rest) return `Syncing while your eyes rest: reading them up to ${SYNC.hz} times a second until you open them.`;
+  if (lidSync.rest) return `Syncing while your eyes rest: reading them ${S.eyeHz + TRACK.closedEyeHzBoost} times a second until you open them.`;
   if (lidSync.active) return `Syncing${SYNC_WHY[lidSync.why] || ''}: reading your eyes up to ${SYNC.hz} times a second. ${Math.max(0, Math.ceil(lidSync.until - now))} s left.`;
   const next = hib.mode !== 'awake' ? 'Waits while hibernating.'
     : now >= lidSync.nextAt ? 'Starts when your face is in view.' : `Next in ${mmss(lidSync.nextAt - now)}.`;
@@ -3800,7 +3800,9 @@ function loop() {
     // Once a check sees them closed, checks come 5 a second faster until one sees them open again, so the
     // hold is confirmed quickly and opening is noticed sooner.
     const baseHz = S.eyeHz + (lids.st.closed ? TRACK.closedEyeHzBoost : 0);
-    const eyeHz = lidSync.active && lids.st.faceInView ? Math.max(baseHz, SYNC.hz) : baseHz;
+    // A sync while the eyes rest keeps to the closed-eyes rate: the readings are steady, and reading every
+    // frame on top of the body tracking slowed the whole loop (and with it the breath).
+    const eyeHz = lidSync.active && !lidSync.rest && lids.st.faceInView ? Math.max(baseHz, SYNC.hz) : baseHz;
     if (app.lastFaceT == null || now - app.lastFaceT >= 1 / eyeHz - 0.01) {
       const fdt = app.lastFaceT == null ? 1 / eyeHz : clamp(now - app.lastFaceT, 0.001, 1);
       app.lastFaceT = now;
