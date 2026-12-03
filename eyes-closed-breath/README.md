@@ -127,10 +127,10 @@ view of the camera without a rest (eyes closed for 3 seconds, see the sliders be
 the low cutoff, doubling every minute. It has no cap of its own: it keeps rising until the filter is fully
 open (the top of what the sound output can carry, about 22 kHz, reached after about 7 minutes from 152 Hz).
 A rest stops it, and the pitch settles back over 3 seconds.
-The pitch doesn't wait for the rest to count: once your eyes have been closed for 3 seconds it settles back
-to normal, however long **A rest counts after** is set to. A closure shorter than that setting still isn't a
-rest, so if you open your eyes before it counts, the pitch climbs back over 3 seconds to where the nudge has
-got to, and keeps rising.
+The pitch doesn't wait for the rest to count: once your eyes have been closed for 1 second (longer than a
+blink) it settles back to normal over 3 seconds, however long **A rest counts after** is set to. Only a
+closure of that set length is a rest and stops the nudge until the next round. Open your eyes sooner and the
+pitch climbs back over 3 seconds to where the nudge has got to, and keeps rising.
 Time without your face tracked pauses the count; 30 seconds of it in a row, or Stop, starts it over and
 stops a nudge that is running. The count runs on the real clock.
 The note under the checkbox
