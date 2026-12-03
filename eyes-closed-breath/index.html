@@ -471,7 +471,7 @@ kbd {
         <div class="readout-head"><span class="label">Noise</span><span class="value" id="noiseValue">Silent</span></div>
         <div class="meter" aria-hidden="true"><div class="meter-fill noise" id="noiseFill"></div></div>
         <div class="setting" id="continuousRow">
-          <p class="hint">The noise keeps playing the whole time. With your eyes closed the filter follows your breath; with them open, or when your breath isn't being tracked, it glides down to the low cutoff and rests there.</p>
+          <p class="hint">The noise keeps playing the whole time. With your eyes closed the filter follows your breath; with them open, or when your breath isn't being tracked, it glides down to the low cutoff and rests there. Step away and it stops: after 10 seconds with no face in view the noise fades out completely, and it comes back when you do.</p>
         </div>
         <div class="setting" id="openFollowRow">
           <p class="hint">Tracks your body and moves the filter with your breath the whole time, not only with your eyes closed. The noise plays throughout, and with your eyes open it sweeps between the two cutoffs below instead of the main ones; closing your eyes glides over to the main cutoffs. Uses more power, because the body tracking never pauses.</p>
@@ -601,6 +601,7 @@ const TRACK = {
   lidHysteresis: 0.08,     // must drop this far under the threshold to count as open again
   openGraceSec: 0.3,       // eyes open this long before the noise starts to fall
   faceLostGraceSec: 1.5,   // face missing this long counts as eyes open
+  awaySec: 10,             // face missing this long: nobody is at the computer, so the noise stops completely
 
   levelSmoothSec: 0.2,     // light de-noising; the Breath smoothing slider adds the rest
   shoulderPosSec: 1.0,     // smoothing of the pose model's shoulder points (they only place the windows)
@@ -2184,7 +2185,7 @@ let noise = null;
 try { noise = createNoiseRenderer(noiseCanvas); } catch (e) { console.error('Noise shader failed', e); }
 
 const app = {
-  running: false, preview: false, hud: false, armed: false, fade: 0,
+  running: false, preview: false, away: false, hud: false, armed: false, fade: 0,
   stream: null, faceRes: null, poseRes: null, frameCount: 0, lastPoseT: null, posePending: false, statusMsg: null, statusWarn: false,
   traceBuf: [], lidHist: [], wakeLock: null, lastFaceT: null, breathPaused: false, bodyOn: false, stats: { face: 0, body: 0, pose: 0 }, level: 0, open: 0, shift: { env: 0, t: 0, done: false, rose: false, armed: false }, gate: 0, gateTarget: false,
 };
@@ -2808,6 +2809,17 @@ function updateArming(now, dt) {
   app.fade = clamp(app.fade + step, 0, 1);
 }
 
+// ---------- Stepping away ----------
+// With nobody at the computer the noise stops completely: once no face has been tracked for 10 seconds in
+// a row (or the camera is hibernating), it fades out over the fade-out time, whatever would otherwise keep
+// it playing (Continuous noise, following with eyes open, the rest nudge). It fades back in as soon as a
+// face is tracked again. A session that has just started gets the same 10 seconds to find you. Preview
+// plays regardless: it is asked for by hand, and is used to listen with nobody in the picture.
+function updateAway(now) {
+  const gone = hib.mode !== 'awake' || now - Math.max(lids.st.faceLastSeen, hib.since) > TRACK.awaySec;
+  app.away = app.running && !app.preview && gone;
+}
+
 // ---------- Sound level and filter ----------
 // Normally the noise is heard only while it is faded in (eyes closed), and the filter follows the
 // breath. With Continuous noise the sound stays on while tracking runs, and a gate decides whether
@@ -2857,7 +2869,7 @@ function updateSound(dt) {
     return;
   }
   // Loudness: up over the fade-in time while running, down over the fade-out time when stopped.
-  const want = app.running || app.preview ? 1 : 0;
+  const want = (app.running && !app.away) || app.preview ? 1 : 0;
   app.level = want ? Math.min(1, app.level + dt / S.fadeInSec) : Math.max(0, app.level - dt / S.fadeOutSec);
   // Follow the breath only while the eyes are closed (or in Preview, or with "follow with eyes open")
   // and the breath is tracked.
@@ -2876,15 +2888,18 @@ function updateSound(dt) {
 // highest frequency the sound output can carry). Without Continuous noise, the noise also fades in (at the
 // low cutoff) so the nudge is heard, unless its sub-checkbox (shown only while Continuous noise is off) is
 // unticked. Time out of view pauses the count; 30 seconds in a row without your face tracked (or Stop) starts it over, and stops a nudge that is running.
-const NUDGE = { fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 30 };
-const nudge = { inViewSec: 0, awaySec: 0, active: false, factor: 1, level: 0, releaseRate: 0, rests: 0 };
+// While it is running, eyes closed for 3 seconds (easeSec) let the pitch settle back to normal, however long
+// "A rest counts after" is set to: resting isn't spent listening to the raised pitch. That closure only
+// counts as a rest, and stops the nudge, once it reaches the set length. Open your eyes sooner and the pitch
+// climbs back to where the nudge has got to over 3 seconds (returnSec).
+const NUDGE = { fadeInSec: 10, fadeOutSec: 3, releaseSec: 3, awaySec: 30, easeSec: 3, returnSec: 3 };
+const nudge = { inViewSec: 0, awaySec: 0, active: false, eased: false, locked: false, glide: null, glideRate: 0, factor: 1, level: 0, rests: 0 };
 function nudgeReset() { Object.assign(nudge, { inViewSec: 0, awaySec: 0, active: false }); }
 function updateNudge(now, dt) {
   const L = lids.st;
   const on = S.restNudge && app.running && !app.preview;
   const inView = L.faceInView && hib.mode === 'awake';
   // Eyes closed for "A rest counts after" seconds start the minutes over, and stop the nudge if it is on.
-  const wasActive = nudge.active;
   const rested = L.closed && now - L.closedSince >= S.nudgeRestSec;
   if (!on) nudgeReset();
   else if (rested) { if (nudge.inViewSec > 0 || nudge.active) nudge.rests++; nudgeReset(); }
@@ -2892,27 +2907,41 @@ function updateNudge(now, dt) {
   else if ((nudge.awaySec += dt) >= NUDGE.awaySec) nudgeReset();
   const afterSec = S.nudgeAfterMin * 60;
   nudge.active = on && nudge.inViewSec >= afterSec;
-  if (nudge.active) {
-    nudge.factor = Math.pow(S.nudgeRate, (nudge.inViewSec - afterSec) / 60);
+  nudge.eased = nudge.active && L.closed && now - L.closedSince >= NUDGE.easeSec;
+  const rising = nudge.active && !nudge.eased;
+  const goal = rising ? Math.pow(S.nudgeRate, (nudge.inViewSec - afterSec) / 60) : 1;
+  if (rising && nudge.locked) {
+    nudge.factor = goal; // rising with the count
   } else {
-    // Back down over a few seconds rather than all at once.
-    if (wasActive) {
-      nudge.factor = Math.min(nudge.factor, engine.maxHz / LOG_MIN); // settle from where the filter really was
-      nudge.releaseRate = Math.max(Math.log2(nudge.factor), 0.1) / NUDGE.releaseSec;
+    // Down to normal, or back up to where the nudge has got to, over a few seconds rather than all at once.
+    // The speed is set when the glide starts, so it takes the same time from any height. It starts from
+    // where the filter really was: the factor can be far past what the output can carry.
+    const cap = Math.log2(engine.maxHz / LOG_MIN);
+    const from = Math.min(Math.log2(nudge.factor), cap), to = Math.min(Math.log2(goal), cap);
+    const dir = rising ? 'up' : 'down';
+    if (nudge.glide !== dir) {
+      nudge.glide = dir;
+      nudge.glideRate = Math.max(Math.abs(to - from), rising ? 0.3 : 0.1) / (rising ? NUDGE.returnSec : NUDGE.releaseSec);
     }
-    nudge.factor = Math.max(1, nudge.factor * Math.pow(2, -nudge.releaseRate * dt));
+    const next = to > from ? Math.min(to, from + nudge.glideRate * dt) : Math.max(to, from - nudge.glideRate * dt);
+    nudge.factor = Math.pow(2, next);
+    nudge.locked = rising && next >= to;
   }
-  const want = nudge.active && !S.continuousNoise && !S.openFollow && S.nudgeNoiseIn ? 1 : 0;
+  const want = nudge.active && !app.away && !S.continuousNoise && !S.openFollow && S.nudgeNoiseIn ? 1 : 0;
   nudge.level = want ? Math.min(1, nudge.level + dt / NUDGE.fadeInSec) : Math.max(0, nudge.level - dt / NUDGE.fadeOutSec);
 }
 const cutoffNow = () => clamp(cutoffAt(app.open) * nudge.factor, LOG_MIN, engine.maxHz);
 const minutes = n => n === 1 ? '1 minute' : `${n} minutes`;
 const rateWords = () => Math.abs(S.nudgeRate - 2) < 0.001 ? 'doubles' : `rises ×${+S.nudgeRate.toFixed(2)}`;
-const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for ${S.nudgeRestSec} seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for ${S.nudgeRestSec} seconds.`;
+const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for ${S.nudgeRestSec} seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for ${S.nudgeRestSec} seconds.${S.nudgeRestSec > NUDGE.easeSec ? ` The pitch comes back to normal after ${NUDGE.easeSec} seconds closed, and returns if you open them before the ${S.nudgeRestSec} are up.` : ''}`;
 const nudgeHeard = () => S.continuousNoise || S.openFollow || S.nudgeNoiseIn; // with your eyes open, that is
 function nudgeText() {
   if (!S.restNudge) return '';
   if (!app.running) return 'Starts counting when you press Begin.';
+  if (nudge.eased) {
+    const left = Math.max(0, S.nudgeRestSec - (performance.now() / 1000 - lids.st.closedSince));
+    return `Eyes closed: the pitch is back to normal. ${left.toFixed(0)} more seconds closed stops the nudge; open them sooner and it comes back.`;
+  }
   if (nudge.active && !nudgeHeard()) return `${minutes(S.nudgeAfterMin)} without a rest. The noise stays off, so you’ll only hear the nudge as a higher pitch (${fmtHz(cutoffNow())} now) when you close your eyes. ${S.nudgeRestSec} seconds closed stops it.`;
   if (nudge.active) return `Nudging: the cutoff is at ${fmtHz(cutoffNow())} and ${rateWords()} every minute. Close your eyes and hold for ${S.nudgeRestSec} seconds to stop it.`;
   if (nudge.factor > 1.001) return 'Rested. The pitch is settling back down.';
@@ -3131,6 +3160,7 @@ function updateReadouts(now) {
       : app.gateTarget ? 'Opening' : 'Gliding to low cutoff';
   }
   if (nudge.active && nudgeHeard() && !app.armed && !app.preview) noiseText = `Rest nudge ×${nudge.factor.toFixed(2)}`;
+  if (app.away) noiseText = app.level > 0.01 ? 'Stopping, nobody in view' : 'Off while you’re away';
   ui.noiseValue.textContent = noiseText;
   const nn = nudgeText();
   if ($('nudgeNote').textContent !== nn) $('nudgeNote').textContent = nn;
@@ -3196,7 +3226,7 @@ function updateReadouts(now) {
     ui.status.classList.add('warn');
   } else if (app.running) {
     ui.status.classList.remove('warn');
-    ui.status.textContent = !L.faceInView ? 'No face in view'
+    ui.status.textContent = !L.faceInView ? (app.away ? `No face in view for ${TRACK.awaySec} seconds. The noise is off until you’re back.` : 'No face in view')
       : app.breathPaused ? 'Watching your eyes. Breath tracking starts when they close.'
       : (S.breathSource !== 'pulse' && models.pose && !B.tracked ? 'Face found. Shoulders not in view.' : 'Tracking eyes and breath');
   }
@@ -3968,6 +3998,7 @@ function loop(viaTick) {
   hibTick();
   syncTick(now);
   breath.tick(now, slowDt);
+  updateAway(now);
   updateArming(now, slowDt);
   updateNudge(now, realDt);
   updateSound(slowDt);
@@ -4054,7 +4085,7 @@ document.addEventListener('visibilitychange', scheduleLoop);
 
 // ---------- Boot ----------
 // Shown in the footnote, so it's plain which version is running. Raise it together with SHELL_CACHE in sw.js.
-const BUILD = 25;
+const BUILD = 26;
 $('buildTag').textContent = `Version ${BUILD}`;
 buildControls();
 updateStaticCopy();

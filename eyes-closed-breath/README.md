@@ -109,6 +109,12 @@ being tracked (no face, breath lost, or tracking paused to save power), the filt
 cutoff over 2.5 s and rests there, and glides back up when your eyes close. The full-screen picture still
 appears only with your eyes closed.
 
+**Stepping away.** With nobody at the computer the noise stops completely. Once no face has been tracked
+for 10 seconds in a row (or the camera is hibernating), it fades out over the fade-out time, whatever would
+otherwise keep it playing: Continuous noise, following with eyes open, or the rest nudge. It fades back in
+as soon as a face is tracked again. A session that has just started gets the same 10 seconds to find you.
+Preview plays regardless.
+
 **Follow my breath with my eyes open too** (Noise panel, off by default) keeps the body tracking running and
 the filter following your breath the whole time. The noise plays throughout, whatever Continuous noise is set
 to. Two sliders appear under the checkbox, **Eyes-open low cutoff** and **Eyes-open high cutoff** (152 and
@@ -121,7 +127,10 @@ view of the camera without a rest (eyes closed for 3 seconds, see the sliders be
 the low cutoff, doubling every minute. It has no cap of its own: it keeps rising until the filter is fully
 open (the top of what the sound output can carry, about 22 kHz, reached after about 7 minutes from 152 Hz).
 A rest stops it, and the pitch settles back over 3 seconds.
-A shorter closure doesn't count, and the pitch keeps rising through it.
+The pitch doesn't wait for the rest to count: once your eyes have been closed for 3 seconds it settles back
+to normal, however long **A rest counts after** is set to. A closure shorter than that setting still isn't a
+rest, so if you open your eyes before it counts, the pitch climbs back over 3 seconds to where the nudge has
+got to, and keeps rising.
 Time without your face tracked pauses the count; 30 seconds of it in a row, or Stop, starts it over and
 stops a nudge that is running. The count runs on the real clock.
 The note under the checkbox
