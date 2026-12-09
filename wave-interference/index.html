@@ -1,0 +1,2486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10-System Optical Wave Interference — Fullscreen GLSL</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      color: #e8eaed;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background-color 0.4s ease;
+    }
+
+    body.riso-bg {
+      background: #141312;
+    }
+
+    main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+    }
+
+    canvas {
+      width: 100vw !important;
+      height: 100vh !important;
+      display: block;
+      cursor: grab;
+    }
+
+    canvas.dragging {
+      cursor: grabbing;
+    }
+
+    /* Top-right Millennial Pink complete circle Settings button */
+    #btn-settings {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 40;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #F3B0C3;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.25s ease;
+    }
+
+    #btn-settings:hover {
+      transform: scale(1.10);
+      box-shadow: 0 6px 22px rgba(243, 176, 195, 0.45);
+    }
+
+    #btn-settings:active {
+      transform: scale(0.95);
+    }
+
+    #btn-settings.recording {
+      animation: pink-pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pink-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(243, 176, 195, 0.70), 0 4px 16px rgba(0, 0, 0, 0.28); }
+      50% { box-shadow: 0 0 0 9px rgba(243, 176, 195, 0), 0 4px 16px rgba(0, 0, 0, 0.28); }
+    }
+
+    /* Bottom-right one-tone Millennial Pink squiggly next arrow */
+    #btn-next-squiggle {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 40;
+      background: transparent;
+      border: none;
+      padding: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.34));
+      transition: transform 0.2s ease, opacity 0.25s ease;
+    }
+
+    #btn-next-squiggle:hover {
+      transform: translateX(3px) scale(1.07);
+    }
+
+    #btn-next-squiggle:active {
+      transform: translateX(1px) scale(0.96);
+    }
+
+    #btn-settings.hidden,
+    #btn-next-squiggle.hidden {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+
+    /* Consolidated Settings Menu (hidden unless top-right circle is clicked) */
+    #settings-panel {
+      position: fixed;
+      top: 64px;
+      right: 20px;
+      z-index: 35;
+      width: 320px;
+      max-height: calc(100vh - 132px);
+      overflow-y: auto;
+      background: rgba(12, 14, 19, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 14px 15px;
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.78);
+    }
+
+    #settings-panel.open {
+      display: flex;
+    }
+
+    #settings-panel.hidden {
+      display: none !important;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .panel-section:last-of-type {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    /* System switcher header inside Settings */
+    .sys-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 10px;
+      padding: 4px 6px;
+    }
+
+    .nav-arrow {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: #f1f3f4;
+      width: 28px;
+      height: 26px;
+      border-radius: 7px;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+
+    .nav-arrow:hover {
+      background: rgba(243, 176, 195, 0.28);
+      color: #ffe8ef;
+    }
+
+    #sys-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #f1f3f4;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Quick action controls row inside Settings */
+    .action-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .action-btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #e8eaed;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 6px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .action-btn.on {
+      background: rgba(88, 224, 210, 0.18);
+      border-color: rgba(88, 224, 210, 0.45);
+      color: #9ff7ee;
+    }
+
+    .action-btn.rec {
+      background: rgba(255, 72, 72, 0.28);
+      border-color: rgba(255, 110, 110, 0.60);
+      color: #ffb4b4;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .section-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: rgba(232, 234, 237, 0.56);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .segmented.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .segmented.cols-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: rgba(232, 234, 237, 0.76);
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 5px 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .seg-btn:hover:not(:disabled) {
+      color: #ffffff;
+    }
+
+    .seg-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .seg-btn.selected {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .seg-btn.selected.riso-active {
+      background: rgba(255, 86, 152, 0.30);
+      color: #ffd8e8;
+    }
+
+    .riso-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: opacity 0.2s ease;
+    }
+
+    .riso-controls.dimmed {
+      opacity: 0.44;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+    }
+
+    .pal-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: rgba(232, 234, 237, 0.85);
+      font-size: 10.5px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .pal-btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+    }
+
+    .pal-btn.selected {
+      background: rgba(255, 196, 64, 0.18);
+      border-color: rgba(255, 196, 64, 0.65);
+      color: #fff2cc;
+      font-weight: 600;
+    }
+
+    .swatches {
+      display: inline-flex;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .hud-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hud-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      color: rgba(232, 234, 237, 0.80);
+    }
+
+    .hud-label span.val {
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #7ee8fa;
+      cursor: pointer;
+      height: 4px;
+    }
+
+    .export-summary {
+      font-size: 10px;
+      color: rgba(232, 234, 237, 0.56);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .system-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+    }
+
+    .sys-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: rgba(232, 234, 237, 0.84);
+      font-size: 10.5px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .sys-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .sys-btn.selected {
+      background: rgba(126, 232, 250, 0.20);
+      border-color: rgba(126, 232, 250, 0.65);
+      color: #d6fbff;
+      font-weight: 600;
+    }
+
+    .panel-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .reset-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e8eaed;
+      font-size: 10.5px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .reset-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .hud-hint {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.48);
+      text-align: right;
+    }
+  </style>
+</head>
+<body class="riso-bg">
+  <main id="canvas-holder"></main>
+
+  <!-- Top-right Millennial Pink complete circle Settings button -->
+  <button id="btn-settings" aria-label="Toggle Settings Menu" title="Settings"></button>
+
+  <!-- Bottom-right one-tone Millennial Pink squiggly next arrow -->
+  <button id="btn-next-squiggle" aria-label="Next System" title="Next System (Right Arrow)">
+    <svg width="56" height="28" viewBox="0 0 64 32" aria-hidden="true">
+      <path
+        d="M 4 16 Q 11 7 18 16 T 32 16 T 46 16 L 56 16 M 47 8 L 58 16 L 47 24"
+        fill="none"
+        stroke="#F3B0C3"
+        stroke-width="4.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
+
+  <!-- Consolidated Settings Menu (includes system title/arrows, Pause, Orbit/Manual, PNG, Rec, Render, Wave, Export, Systems) -->
+  <div id="settings-panel" role="dialog" aria-label="Settings Menu">
+    <div class="panel-section">
+      <div class="sys-header">
+        <button class="nav-arrow" id="btn-prev" title="Previous System (Left Arrow / P)" aria-label="Previous System">&#9664;</button>
+        <div id="sys-label">04 / 10 &middot; Macro Prism</div>
+        <button class="nav-arrow" id="btn-next" title="Next System (Right Arrow / N)" aria-label="Next System">&#9654;</button>
+      </div>
+
+      <div class="action-row">
+        <button class="action-btn on" id="btn-play" title="Play / Pause (Space)">Pause</button>
+        <button class="action-btn on" id="btn-orbit" title="Toggle Auto-Orbit / Manual Drag (O)">Orbit</button>
+        <button class="action-btn" id="btn-save" title="Save Lossless PNG (S)">PNG</button>
+        <button class="action-btn" id="btn-rec" title="Record Video (R)">Rec</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Render Style</div>
+      <div class="segmented">
+        <button class="seg-btn" id="mode-optical" data-mode="optical">Optical Glow</button>
+        <button class="seg-btn selected riso-active" id="mode-riso" data-mode="riso">Risograph Print</button>
+      </div>
+
+      <div class="riso-controls" id="riso-controls">
+        <div class="action-row" style="grid-template-columns: 1fr 1fr;">
+          <button class="action-btn on" id="btn-auto-riso" title="Automatically randomize Risograph inks when switching systems">Auto-Randomize</button>
+          <button class="action-btn" id="btn-shuffle-riso" title="Pick a random Risograph ink palette now">Shuffle Inks</button>
+        </div>
+
+        <div class="palette-grid" id="riso-palettes"></div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Paper Stock</span></div>
+          <div class="segmented cols-4" id="paper-stock-group">
+            <button class="seg-btn selected" data-paper="cream">Cream</button>
+            <button class="seg-btn" data-paper="newsprint">News</button>
+            <button class="seg-btn" data-paper="blush">Blush</button>
+            <button class="seg-btn" data-paper="cotton">Cotton</button>
+          </div>
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Screen Pattern</span></div>
+          <div class="segmented cols-3" id="screen-pattern-group">
+            <button class="seg-btn selected" data-pat="0">Dots</button>
+            <button class="seg-btn" data-pat="1">Diamond</button>
+            <button class="seg-btn" data-pat="2">Lines</button>
+          </div>
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Halftone Scale</span><span class="val" id="val-riso-freq">90</span></div>
+          <input id="sl-riso-freq" type="range" min="50" max="280" step="5" value="90" />
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Ink Opacity</span><span class="val" id="val-riso-density">0.90</span></div>
+          <input id="sl-riso-density" type="range" min="0.40" max="1.15" step="0.05" value="0.90" />
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Ink Bleed</span><span class="val" id="val-riso-bleed">0.52</span></div>
+          <input id="sl-riso-bleed" type="range" min="0.00" max="1.00" step="0.04" value="0.52" />
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Paper &amp; Ink Grain</span><span class="val" id="val-riso-grain">1.50</span></div>
+          <input id="sl-riso-grain" type="range" min="0.00" max="2.00" step="0.05" value="1.50" />
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Drum Misregistration</span><span class="val" id="val-riso-misreg">0.0100</span></div>
+          <input id="sl-riso-misreg" type="range" min="0.0000" max="0.0200" step="0.0005" value="0.0100" />
+        </div>
+
+        <div class="hud-row">
+          <div class="hud-label"><span>Screen Angle</span><span class="val" id="val-riso-angle">0&deg;</span></div>
+          <input id="sl-riso-angle" type="range" min="0" max="90" step="5" value="0" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Wave &amp; Motion</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Ring Density</span><span class="val" id="val-density">0.52&times;</span></div>
+        <input id="sl-density" type="range" min="0.30" max="1.60" step="0.02" value="0.52" />
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Wave Speed</span><span class="val" id="val-speed">2.00&times;</span></div>
+        <input id="sl-speed" type="range" min="0.00" max="2.50" step="0.05" value="2.00" />
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Color Pulse</span><span class="val" id="val-pulse">2.50&times;</span></div>
+        <input id="sl-pulse" type="range" min="0.00" max="3.50" step="0.05" value="2.50" />
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Dispersion</span><span class="val" id="val-disp">0.0550</span></div>
+        <input id="sl-disp" type="range" min="0.0000" max="0.0650" step="0.0005" value="0.0550" />
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Optical Bloom</span><span class="val" id="val-bloom">0.00&times;</span></div>
+        <input id="sl-bloom" type="range" min="0.00" max="2.00" step="0.05" value="0.00" />
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Contrast</span><span class="val" id="val-contrast">1.60&times;</span></div>
+        <input id="sl-contrast" type="range" min="0.60" max="2.00" step="0.05" value="1.60" />
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Export Quality</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>PNG Resolution</span></div>
+        <div class="segmented cols-3" id="png-size-group">
+          <button class="seg-btn" data-png="screen">Screen</button>
+          <button class="seg-btn selected" data-png="2k">2K</button>
+          <button class="seg-btn" data-png="4k">4K</button>
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Video Quality (60fps)</span></div>
+        <div class="segmented cols-3" id="video-qual-group">
+          <button class="seg-btn" data-vq="hd-25">HD &middot; 25M</button>
+          <button class="seg-btn selected" data-vq="hd-50">HD &middot; 50M</button>
+          <button class="seg-btn" data-vq="4k-80">4K &middot; 80M</button>
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Video Format</span></div>
+        <div class="segmented" id="video-fmt-group">
+          <button class="seg-btn selected" data-vf="webm">WebM VP9</button>
+          <button class="seg-btn" data-vf="mp4" id="btn-fmt-mp4">MP4 H.264</button>
+        </div>
+      </div>
+
+      <div class="export-summary" id="export-summary">PNG: 2560&times;1440 lossless &middot; Video: 1920&times;1080 @ 50 Mbps</div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Emitter Systems</div>
+      <div class="system-grid" id="system-grid"></div>
+    </div>
+
+    <div class="panel-footer">
+      <button class="reset-btn" id="btn-reset">Reset Settings</button>
+      <div class="hud-hint">Drag canvas &middot; &larr;/&rarr; switch &middot; H hide</div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Custom GLSL Shaders (16-Bit HDR + Resolution-Independent Risograph/Optical)
+    // =========================================================================
+
+    const vertSrc = `
+      precision highp float;
+
+      attribute vec3 aPosition;
+      attribute vec2 aTexCoord;
+
+      uniform mat4 uModelViewMatrix;
+      uniform mat4 uProjectionMatrix;
+
+      varying vec2 vTexCoord;
+
+      void main() {
+        vTexCoord = aTexCoord;
+        gl_Position = uProjectionMatrix * uModelViewMatrix * vec4(aPosition, 1.0);
+      }
+    `;
+
+    // Pass 1: Generalized 3-emitter optical interference + slow organic color pulsing
+    const waveFragSrc = `
+      precision highp float;
+
+      varying vec2 vTexCoord;
+
+      uniform float uTime;
+      uniform vec2  uResolution;
+      uniform vec2  uE1;
+      uniform vec2  uE2;
+      uniform vec2  uE3;
+      uniform vec3  uK;
+      uniform vec3  uOmega;
+      uniform vec3  uWeights;
+      uniform vec2  uFalloff;
+      uniform float uDensity;
+      uniform float uDispersion;
+      uniform float uChromaSplit;
+      uniform vec4  uWaveShape;
+      uniform vec3  uPulse;
+
+      uniform vec3  uCol1A;
+      uniform vec3  uCol1B;
+      uniform vec3  uCol2A;
+      uniform vec3  uCol2B;
+      uniform vec3  uCol3A;
+      uniform vec3  uCol3B;
+
+      vec3 hueShift(vec3 col, float angle) {
+        const vec3 k = vec3(0.57735027);
+        float c = cos(angle);
+        float s = sin(angle);
+        return max(vec3(0.0), col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c));
+      }
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      struct WaveResult {
+        float h;
+        float e1;
+        float e2;
+        float e3;
+        float w1;
+        float w2;
+        float w3;
+        float c1;
+        float c2;
+        float c3;
+        float r1;
+        float r2;
+        float r3;
+      };
+
+      WaveResult evalWaves(vec2 uv, vec2 aspectScale, float kScale, float t, float shimmer) {
+        WaveResult res;
+
+        float r1 = length((uv - uE1) * aspectScale);
+        float r2 = length((uv - uE2) * aspectScale);
+        float r3 = length((uv - uE3) * aspectScale);
+
+        float rr1 = r1 + shimmer * smoothstep(0.0, 0.14, r1);
+        float rr2 = r2 + shimmer * smoothstep(0.0, 0.14, r2);
+        float rr3 = r3 + shimmer * smoothstep(0.0, 0.14, r3);
+
+        float fScale = max(0.05, uFalloff.x);
+        float fPow   = max(0.20, uFalloff.y);
+
+        float e1 = uWeights.x / (1.0 + pow(r1 * fScale, fPow));
+        float e2 = uWeights.y / (1.0 + pow(r2 * fScale, fPow));
+        float e3 = uWeights.z / (1.0 + pow(r3 * fScale, fPow));
+
+        vec3 k = uK * uDensity * kScale;
+
+        float c1 = sin(rr1 * k.x - t * uOmega.x);
+        float c2 = sin(rr2 * k.y - t * uOmega.y);
+        float c3 = sin(rr3 * k.z - t * uOmega.z);
+
+        float w1 = c1 * e1;
+        float w2 = c2 * e2;
+        float w3 = c3 * e3;
+
+        res.h  = w1 + w2 + w3;
+        res.e1 = e1;
+        res.e2 = e2;
+        res.e3 = e3;
+        res.w1 = w1;
+        res.w2 = w2;
+        res.w3 = w3;
+        res.c1 = c1;
+        res.c2 = c2;
+        res.c3 = c3;
+        res.r1 = r1;
+        res.r2 = r2;
+        res.r3 = r3;
+        return res;
+      }
+
+      float causticSignal(WaveResult wr) {
+        float maxAmp = wr.e1 + wr.e2 + wr.e3 + 0.001;
+        float hNorm  = wr.h / pow(maxAmp, 0.74);
+
+        float bias = uWaveShape.x;
+        float pwr  = uWaveShape.y;
+
+        float crest   = smoothstep(bias, 0.94, hNorm);
+        float caustic = pow(crest, pwr);
+        float peakHot = pow(max(0.0, hNorm - 0.30), pwr + 0.45) * 0.85;
+        float mechSig = caustic + peakHot;
+
+        float rPow = max(1.2, pwr * 0.85);
+        float ind1 = pow(smoothstep(-0.35, 0.92, wr.c1), rPow) * wr.e1;
+        float ind2 = pow(smoothstep(-0.35, 0.92, wr.c2), rPow) * wr.e2;
+        float ind3 = pow(smoothstep(-0.35, 0.92, wr.c3), rPow) * wr.e3;
+        float addSig = (ind1 + ind2 + ind3) / pow(maxAmp, 0.72);
+
+        return mix(mechSig, addSig, clamp(uWaveShape.z, 0.0, 1.0));
+      }
+
+      void main() {
+        vec2 uv = vTexCoord;
+        vec2 aspectScale = uResolution / max(1.0, min(uResolution.x, uResolution.y));
+        vec2 isoUV = uv * aspectScale;
+
+        float nA = noise2D(isoUV * 5.2 + vec2(uTime * 0.14, -uTime * 0.11));
+        float nB = noise2D(isoUV * 10.5 + vec2(-uTime * 0.18, uTime * 0.15));
+        float shimmer = ((nA * 0.65 + nB * 0.35) - 0.5) * uWaveShape.w;
+
+        vec2 centered = uv - vec2(0.5);
+        float uvOff = uDispersion * mix(0.20, 0.44, clamp(uChromaSplit, 0.0, 1.0));
+        vec2 uvR = uv - centered * uvOff;
+        vec2 uvG = uv;
+        vec2 uvB = uv + centered * uvOff;
+
+        WaveResult wrR = evalWaves(uvR, aspectScale, 1.0 - uDispersion, uTime, shimmer);
+        WaveResult wrG = evalWaves(uvG, aspectScale, 1.0,               uTime, shimmer);
+        WaveResult wrB = evalWaves(uvB, aspectScale, 1.0 + uDispersion, uTime, shimmer);
+
+        float sigR = causticSignal(wrR);
+        float sigG = causticSignal(wrG);
+        float sigB = causticSignal(wrB);
+
+        float pt = uPulse.x;
+        float hueA = uPulse.y;
+        float brA  = uPulse.z;
+
+        float hAng1 = sin(pt * 0.28 + 0.00) * hueA;
+        float hAng2 = sin(pt * 0.25 + 2.09) * hueA;
+        float hAng3 = sin(pt * 0.31 + 4.19) * hueA;
+
+        vec3 c1A = hueShift(uCol1A, hAng1);
+        vec3 c1B = hueShift(uCol1B, hAng1 * 0.85);
+        vec3 c2A = hueShift(uCol2A, hAng2);
+        vec3 c2B = hueShift(uCol2B, hAng2 * 0.85);
+        vec3 c3A = hueShift(uCol3A, hAng3);
+        vec3 c3B = hueShift(uCol3B, hAng3 * 0.85);
+
+        float radBreath1 = 4.2 * (1.0 + 0.22 * sin(pt * 0.34 + 0.4));
+        float radBreath2 = 4.0 * (1.0 + 0.22 * sin(pt * 0.31 + 2.5));
+        float radBreath3 = 3.8 * (1.0 + 0.22 * sin(pt * 0.37 + 4.6));
+
+        vec3 col1 = mix(c1B, c1A, exp(-wrG.r1 * radBreath1));
+        vec3 col2 = mix(c2B, c2A, exp(-wrG.r2 * radBreath2));
+        vec3 col3 = mix(c3B, c3A, exp(-wrG.r3 * radBreath3));
+
+        float b1 = 1.0 + brA * sin(pt * 0.36 + 0.000);
+        float b2 = 1.0 + brA * sin(pt * 0.36 + 2.094);
+        float b3 = 1.0 + brA * sin(pt * 0.36 + 4.189);
+
+        float wt1 = pow(wrG.e1, 1.75) * b1 * (0.76 + 0.24 * max(0.0, wrG.c1));
+        float wt2 = pow(wrG.e2, 1.75) * b2 * (0.76 + 0.24 * max(0.0, wrG.c2));
+        float wt3 = pow(wrG.e3, 1.75) * b3 * (0.76 + 0.24 * max(0.0, wrG.c3));
+        float wtSum = wt1 + wt2 + wt3 + 0.0001;
+
+        vec3 litColor = (col1 * wt1 + col2 * wt2 + col3 * wt3) / wtSum;
+
+        vec3 sigRGB = vec3(sigR, sigG, sigB);
+        float avgSig = dot(sigRGB, vec3(0.299, 0.587, 0.114));
+        float indep = mix(0.32, 1.0, clamp(uChromaSplit, 0.0, 1.0));
+        sigRGB = mix(vec3(avgSig), sigRGB, indep);
+
+        vec3 prismCol = mix(litColor * sigRGB, mix(litColor, vec3(1.0), 0.38) * sigRGB, smoothstep(0.75, 1.0, uChromaSplit) * 0.65);
+
+        float globalBreath = 0.94 + 0.10 * sin(pt * 0.31 + 0.7);
+        vec3 color = prismCol * 1.16 * globalBreath;
+
+        float hotLift = pow(max(0.0, avgSig - 0.80), 1.65) * 0.22;
+        vec3 hotTint = mix(litColor, vec3(1.0, 0.96, 0.90), 0.35);
+        color += hotTint * hotLift;
+
+        color = clamp(color * 0.54, 0.0, 1.0);
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    // Pass 2: Optical Glow Mode + Risograph Halftone Overprint Mode (resolution-independent UV grain)
+    const postFragSrc = `
+      precision highp float;
+
+      varying vec2 vTexCoord;
+
+      uniform sampler2D uTex;
+      uniform float uTime;
+      uniform vec2  uResolution;
+      uniform float uFlipY;
+      uniform float uBloomAmt;
+      uniform float uContrast;
+
+      uniform float uRisoMix;
+      uniform float uRisoFreq;
+      uniform float uRisoGrain;
+      uniform float uRisoMisreg;
+      uniform float uRisoInkDensity;
+      uniform float uRisoBleed;
+      uniform float uRisoAngle;
+      uniform float uRisoPattern;
+      uniform vec3  uRisoPaper;
+      uniform vec3  uRisoInk1;
+      uniform vec3  uRisoInk2;
+      uniform vec3  uRisoInk3;
+      uniform float uRisoInk3Amt;
+
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash12(i);
+        float b = hash12(i + vec2(1.0, 0.0));
+        float c = hash12(i + vec2(0.0, 1.0));
+        float d = hash12(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      vec3 samplePass1(vec2 uv) {
+        vec2 suv = clamp(vec2(uv.x, mix(uv.y, 1.0 - uv.y, uFlipY)), 0.001, 0.999);
+        return texture2D(uTex, suv).rgb / 0.54;
+      }
+
+      vec3 acesFilmic(vec3 x) {
+        float a = 2.51;
+        float b = 0.03;
+        float c = 2.43;
+        float d = 0.59;
+        float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      float halftoneDot(vec2 uv, vec2 aspectScale, float angle, float freq, float coverage, float grainAmt, float seed) {
+        float c = cos(angle);
+        float s = sin(angle);
+        mat2 rot = mat2(c, -s, s, c);
+
+        vec2 isoUV = uv * aspectScale;
+        vec2 p = (rot * ((uv - 0.5) * aspectScale)) * freq;
+        vec2 cellId = floor(p);
+        vec2 cellUV = fract(p);
+
+        vec2 jitter = vec2(
+          hash12(cellId + seed) - 0.5,
+          hash12(cellId + seed + 19.7) - 0.5
+        ) * 0.08 * grainAmt;
+
+        vec2 d = cellUV - (0.5 + jitter);
+        float dist = length(d);
+        if (uRisoPattern > 0.5 && uRisoPattern < 1.5) {
+          dist = (abs(d.x) + abs(d.y)) * 0.76;
+        } else if (uRisoPattern >= 1.5) {
+          dist = abs(d.y) * 1.38;
+        }
+
+        vec2 refPx = isoUV * 1080.0;
+        float tooth = (noise2D(isoUV * 220.0 + seed * 11.3) - 0.5) * 0.13 * grainAmt;
+        float fineTooth = (hash12(refPx * 0.65 + seed * 31.0) - 0.5) * 0.08 * grainAmt;
+
+        float cov = clamp(coverage + tooth * 0.45, 0.0, 1.0);
+        float radius = sqrt(cov) * 0.68;
+
+        float presence = smoothstep(0.015, 0.065, cov);
+        float dotMask = 1.0 - smoothstep(radius - 0.10, radius + 0.10, dist + fineTooth * 0.35);
+
+        float knockback = 1.0 - max(0.0, (noise2D(isoUV * 340.0 + seed * 7.1) - 0.58) * 0.35 * grainAmt);
+
+        return clamp(dotMask * presence * knockback, 0.0, 1.0);
+      }
+
+      vec3 computeOptical(vec2 uv, vec2 aspectScale, vec2 invAspect, vec2 lensUV, vec2 pIso, float r2) {
+        vec2 fringe = (uv - 0.5) * (0.0022 * r2);
+        float baseR = samplePass1(lensUV + fringe).r;
+        float baseG = samplePass1(lensUV).g;
+        float baseB = samplePass1(lensUV - fringe).b;
+        vec3 sharp = vec3(baseR, baseG, baseB);
+
+        vec3 tightBloom = vec3(0.0);
+        vec3 wideBloom  = vec3(0.0);
+        const float TWO_PI = 6.28318530718;
+
+        for (int i = 0; i < 12; i++) {
+          float ang = float(i) * (TWO_PI / 12.0);
+          vec2 dir = vec2(cos(ang), sin(ang)) * invAspect;
+
+          vec3 s1 = samplePass1(lensUV + dir * 0.0040);
+          float l1 = dot(s1, vec3(0.299, 0.587, 0.114));
+          tightBloom += s1 * smoothstep(0.28, 1.15, l1);
+
+          vec3 s2 = samplePass1(lensUV + dir * 0.0130);
+          float l2 = dot(s2, vec3(0.299, 0.587, 0.114));
+          wideBloom += s2 * smoothstep(0.35, 1.25, l2);
+        }
+
+        tightBloom /= 12.0;
+        wideBloom  /= 12.0;
+
+        vec3 color = sharp + tightBloom * (0.42 * uBloomAmt) + wideBloom * (0.28 * uBloomAmt);
+
+        float vig = 1.0 - smoothstep(0.46, 0.96, length(pIso));
+        color *= mix(0.78, 1.0, vig);
+
+        color = acesFilmic(color * 1.05);
+        color = clamp((color - 0.5) * uContrast + 0.5, 0.0, 1.0);
+
+        vec2 refPx = uv * aspectScale * 1080.0;
+        float grain = (hash12(refPx + fract(uTime * 17.3) * 100.0) - 0.5) * 0.020;
+        return clamp(color + grain, 0.0, 1.0);
+      }
+
+      vec3 sampleRisoPlate(vec2 uv, vec2 invAspect) {
+        vec3 c = samplePass1(uv);
+        vec3 h = (
+          samplePass1(uv + vec2(0.0042 * invAspect.x, 0.0)) +
+          samplePass1(uv - vec2(0.0042 * invAspect.x, 0.0)) +
+          samplePass1(uv + vec2(0.0, 0.0042 * invAspect.y)) +
+          samplePass1(uv - vec2(0.0, 0.0042 * invAspect.y))
+        ) * 0.25;
+        return mix(c, h, uRisoBleed);
+      }
+
+      vec3 computeRisograph(vec2 uv, vec2 aspectScale, vec2 invAspect) {
+        vec2 off1 = vec2(-uRisoMisreg, uRisoMisreg * 0.65) * invAspect;
+        vec2 off2 = vec2(uRisoMisreg * 0.95, -uRisoMisreg * 0.55) * invAspect;
+        vec2 off3 = vec2(0.0004, uRisoMisreg * 0.85) * invAspect;
+
+        vec3 s1 = sampleRisoPlate(uv + off1, invAspect);
+        vec3 s2 = sampleRisoPlate(uv + off2, invAspect);
+        vec3 s3 = sampleRisoPlate(uv + off3, invAspect);
+
+        float lum1 = dot(s1, vec3(0.299, 0.587, 0.114));
+        float lum2 = dot(s2, vec3(0.299, 0.587, 0.114));
+        float lum3 = dot(s3, vec3(0.299, 0.587, 0.114));
+
+        float cScale = mix(0.75, 1.65, clamp((uContrast - 0.60) / 1.40, 0.0, 1.0));
+
+        float cov1 = smoothstep(0.02, 0.68, max(lum1, s1.g * 0.82 + s1.r * 0.62) * cScale);
+        float cov2 = smoothstep(0.10, 0.84, max(s2.r * 0.78 + s2.b * 0.50, lum2 * 0.88) * cScale);
+        float cov3 = smoothstep(0.18, 0.88, max(s3.b * 0.86 + s3.g * 0.36, lum3 * 0.76) * cScale);
+
+        float dot1 = halftoneDot(uv + off1, aspectScale, 0.2618 + uRisoAngle, uRisoFreq,        cov1, uRisoGrain, 1.3);
+        float dot2 = halftoneDot(uv + off2, aspectScale, 0.7854 + uRisoAngle, uRisoFreq * 1.02, cov2, uRisoGrain, 7.9);
+        float dot3 = halftoneDot(uv + off3, aspectScale, 1.3090 + uRisoAngle, uRisoFreq * 0.98, cov3, uRisoGrain, 14.5) * uRisoInk3Amt;
+
+        vec2 isoUV = uv * aspectScale;
+        vec2 refPx = isoUV * 1080.0;
+        float paperFibers = noise2D(isoUV * 280.0) * 0.65 + noise2D(isoUV * 95.0) * 0.35;
+        float speck = smoothstep(0.992, 0.999, hash12(floor(refPx * 0.8))) * 0.09 * uRisoGrain;
+        vec3 col = uRisoPaper * (1.0 - 0.048 * uRisoGrain * (paperFibers - 0.5)) - vec3(speck);
+
+        col = mix(col, col * uRisoInk1, clamp(dot1 * 0.91 * uRisoInkDensity, 0.0, 0.98));
+        col = mix(col, col * uRisoInk2, clamp(dot2 * 0.88 * uRisoInkDensity, 0.0, 0.98));
+        if (uRisoInk3Amt > 0.01) {
+          col = mix(col, col * uRisoInk3, clamp(dot3 * 0.86 * uRisoInkDensity, 0.0, 0.98));
+        }
+
+        float overlap = min(dot1, dot2);
+        col += vec3(0.055, 0.025, 0.005) * overlap;
+
+        float finishGrain = (hash12(refPx + 42.0) - 0.5) * 0.028 * uRisoGrain;
+        return clamp(col + finishGrain, 0.0, 1.0);
+      }
+
+      void main() {
+        vec2 uv = vTexCoord;
+        vec2 aspectScale = uResolution / max(1.0, min(uResolution.x, uResolution.y));
+        vec2 invAspect = 1.0 / aspectScale;
+
+        vec2 pRaw = uv - vec2(0.5);
+        vec2 pIso = pRaw * aspectScale;
+        float r2 = dot(pIso, pIso);
+        vec2 lensUV = vec2(0.5) + pRaw * (0.985 + 0.030 * r2);
+
+        vec3 opticalColor = vec3(0.0);
+        if (uRisoMix < 0.999) {
+          opticalColor = computeOptical(uv, aspectScale, invAspect, lensUV, pIso, r2);
+        }
+
+        vec3 risoColor = vec3(0.0);
+        if (uRisoMix > 0.001) {
+          risoColor = computeRisograph(uv, aspectScale, invAspect);
+        }
+
+        gl_FragColor = vec4(mix(opticalColor, risoColor, uRisoMix), 1.0);
+      }
+    `;
+
+    // =========================================================================
+    // 10 Curated Emitter Systems & Risograph Ink Palettes
+    // =========================================================================
+
+    const SYSTEMS = [
+      {
+        name: 'Crimson Triad',
+        k: [264, 274, 286],
+        omega: [4.20, 4.55, 4.85],
+        weights: [1.0, 1.0, 1.0],
+        falloff: [2.10, 1.40],
+        dispersion: 0.0028,
+        chromaSplit: 0.65,
+        waveShape: [-0.14, 2.05, 0.00, 0.0042],
+        bloomAmt: 1.00,
+        hueSwing: 0.22,
+        breathAmp: 0.28,
+        col1A: [1.00, 0.66, 0.14], col1B: [0.96, 0.04, 0.02],
+        col2A: [1.00, 0.70, 0.18], col2B: [0.94, 0.07, 0.02],
+        col3A: [0.48, 1.00, 0.92], col3B: [0.12, 0.28, 0.88],
+        orbit(idx, t) {
+          if (idx === 0) return { x: 0.22 + 0.055 * Math.sin(t * 0.21 + 0.3), y: 0.28 + 0.045 * Math.sin(t * 0.17 + 1.4) };
+          if (idx === 1) return { x: 0.24 + 0.055 * Math.sin(t * 0.19 + 2.4), y: 0.78 + 0.045 * Math.cos(t * 0.23 + 0.8) };
+          return { x: 0.80 + 0.050 * Math.cos(t * 0.18 + 1.1), y: 0.52 + 0.065 * Math.sin(t * 0.22 + 2.7) };
+        },
+      },
+      {
+        name: 'Bioluminescent Lagoon',
+        k: [138, 148, 156],
+        omega: [3.20, 3.60, 3.95],
+        weights: [1.0, 1.0, 0.95],
+        falloff: [1.45, 1.25],
+        dispersion: 0.0120,
+        chromaSplit: 0.72,
+        waveShape: [-0.22, 1.65, 0.00, 0.0075],
+        bloomAmt: 1.15,
+        hueSwing: 0.36,
+        breathAmp: 0.34,
+        col1A: [0.58, 1.00, 0.34], col1B: [0.06, 0.62, 0.84],
+        col2A: [0.22, 0.98, 0.76], col2B: [0.08, 0.24, 0.95],
+        col3A: [0.76, 1.00, 0.28], col3B: [0.04, 0.42, 0.88],
+        orbit(idx, t) {
+          const baseA = t * 0.24 + idx * 2.094;
+          const r = 0.14 + 0.05 * Math.sin(t * 0.32 + idx * 1.7);
+          return {
+            x: 0.46 + Math.cos(baseA) * r + 0.05 * Math.sin(t * 0.18 + idx),
+            y: 0.44 + Math.sin(baseA) * r + 0.05 * Math.cos(t * 0.21 + idx * 2.0),
+          };
+        },
+      },
+      {
+        name: 'Vertical Neon Spine',
+        k: [218, 224, 218],
+        omega: [4.10, 4.45, 4.10],
+        weights: [0.95, 1.05, 0.95],
+        falloff: [1.75, 1.32],
+        dispersion: 0.0065,
+        chromaSplit: 0.88,
+        waveShape: [-0.14, 2.10, 0.14, 0.0022],
+        bloomAmt: 0.90,
+        hueSwing: 0.30,
+        breathAmp: 0.26,
+        col1A: [0.88, 1.00, 0.98], col1B: [0.16, 0.95, 0.70],
+        col2A: [1.00, 0.96, 1.00], col2B: [0.88, 0.18, 0.96],
+        col3A: [0.92, 1.00, 0.96], col3B: [0.20, 0.82, 0.98],
+        orbit(idx, t) {
+          const ys = [0.15, 0.50, 0.85];
+          const sway = 0.035 * Math.sin(t * 0.26 + idx * 2.1);
+          const breathY = 0.035 * Math.cos(t * 0.22 + idx * 1.4);
+          return { x: 0.50 + sway, y: ys[idx] + breathY };
+        },
+      },
+      {
+        name: 'Macro Prism',
+        k: [64, 72, 80],
+        omega: [2.90, 3.25, 3.60],
+        weights: [1.0, 1.0, 1.0],
+        falloff: [1.35, 1.25],
+        dispersion: 0.0550,
+        chromaSplit: 1.00,
+        waveShape: [-0.16, 1.85, 0.15, 0.0030],
+        bloomAmt: 1.55,
+        hueSwing: 0.34,
+        breathAmp: 0.32,
+        col1A: [1.00, 0.98, 0.95], col1B: [0.16, 0.92, 1.00],
+        col2A: [1.00, 0.94, 0.94], col2B: [1.00, 0.16, 0.24],
+        col3A: [0.96, 0.98, 1.00], col3B: [0.26, 0.38, 1.00],
+        orbit(idx, t) {
+          const baseY = [0.35, 0.55, 0.75][idx];
+          return {
+            x: 0.50 + 0.05 * Math.sin(t * 0.28 + idx * 2.1),
+            y: baseY + 0.045 * Math.cos(t * 0.23 + idx * 1.5),
+          };
+        },
+      },
+      {
+        name: 'Ultra-Fine Silk Moire',
+        k: [480, 505, 492],
+        omega: [5.40, 5.80, 5.60],
+        weights: [1.0, 1.0, 0.92],
+        falloff: [1.15, 1.05],
+        dispersion: 0.0022,
+        chromaSplit: 0.72,
+        waveShape: [-0.12, 1.95, 0.42, 0.0014],
+        bloomAmt: 0.45,
+        hueSwing: 0.38,
+        breathAmp: 0.30,
+        col1A: [0.36, 0.96, 0.88], col1B: [0.06, 0.44, 0.76],
+        col2A: [0.84, 0.96, 0.42], col2B: [0.18, 0.62, 0.56],
+        col3A: [0.46, 0.84, 1.00], col3B: [0.12, 0.22, 0.68],
+        orbit(idx, t) {
+          const anchors = [
+            { x: 0.18, y: 0.36 },
+            { x: 0.58, y: 0.54 },
+            { x: 0.86, y: 0.24 },
+          ];
+          return {
+            x: anchors[idx].x + 0.045 * Math.sin(t * 0.19 + idx * 1.9),
+            y: anchors[idx].y + 0.045 * Math.cos(t * 0.22 + idx * 1.2),
+          };
+        },
+      },
+      {
+        name: 'Ultraviolet Pulse',
+        k: [132, 140, 126],
+        omega: [3.70, 4.10, 3.45],
+        weights: [1.10, 0.72, 0.45],
+        falloff: [1.65, 1.35],
+        dispersion: 0.0085,
+        chromaSplit: 0.68,
+        waveShape: [-0.16, 2.00, 0.05, 0.0032],
+        bloomAmt: 1.10,
+        hueSwing: 0.34,
+        breathAmp: 0.35,
+        col1A: [0.42, 0.58, 1.00], col1B: [0.62, 0.10, 0.96],
+        col2A: [1.00, 0.34, 0.78], col2B: [0.36, 0.92, 0.54],
+        col3A: [0.86, 0.36, 1.00], col3B: [0.18, 0.22, 0.88],
+        orbit(idx, t) {
+          const anchors = [
+            { x: 0.34, y: 0.52 },
+            { x: 0.76, y: 0.52 },
+            { x: 0.56, y: 0.46 },
+          ];
+          return {
+            x: anchors[idx].x + 0.05 * Math.sin(t * 0.23 + idx * 2.2),
+            y: anchors[idx].y + 0.05 * Math.cos(t * 0.18 + idx * 1.3),
+          };
+        },
+      },
+      {
+        name: 'Phosphor Radar',
+        k: [365, 390, 345],
+        omega: [4.60, 4.95, 4.20],
+        weights: [1.20, 0.34, 0.22],
+        falloff: [2.45, 1.65],
+        dispersion: 0.0008,
+        chromaSplit: 0.20,
+        waveShape: [0.02, 2.65, 0.28, 0.0008],
+        bloomAmt: 0.55,
+        hueSwing: 0.18,
+        breathAmp: 0.24,
+        col1A: [0.66, 1.00, 0.60], col1B: [0.16, 0.62, 0.22],
+        col2A: [0.46, 0.94, 0.42], col2B: [0.08, 0.42, 0.14],
+        col3A: [0.54, 0.96, 0.50], col3B: [0.10, 0.48, 0.16],
+        orbit(idx, t) {
+          const anchors = [
+            { x: 0.66, y: 0.42 },
+            { x: 0.48, y: 0.90 },
+            { x: 0.14, y: 0.62 },
+          ];
+          const amp = idx === 0 ? 0.040 : 0.060;
+          return {
+            x: anchors[idx].x + amp * Math.sin(t * 0.17 + idx * 1.8),
+            y: anchors[idx].y + amp * Math.cos(t * 0.20 + idx * 1.1),
+          };
+        },
+      },
+      {
+        name: 'Horizontal Spectral Line',
+        k: [184, 192, 184],
+        omega: [3.90, 4.25, 3.90],
+        weights: [1.0, 1.0, 1.0],
+        falloff: [1.45, 1.25],
+        dispersion: 0.0075,
+        chromaSplit: 0.78,
+        waveShape: [-0.14, 1.95, 0.48, 0.0020],
+        bloomAmt: 0.70,
+        hueSwing: 0.32,
+        breathAmp: 0.30,
+        col1A: [0.34, 0.94, 0.96], col1B: [0.64, 0.24, 0.14],
+        col2A: [0.44, 0.72, 1.00], col2B: [0.58, 0.16, 0.68],
+        col3A: [0.38, 0.96, 0.80], col3B: [0.54, 0.18, 0.42],
+        orbit(idx, t) {
+          const xs = [0.24, 0.50, 0.76];
+          return {
+            x: xs[idx] + 0.032 * Math.sin(t * 0.21 + idx * 1.6),
+            y: 0.50 + 0.038 * Math.sin(t * 0.25 + idx * 2.1),
+          };
+        },
+      },
+      {
+        name: 'Iridescent Opal Rays',
+        k: [510, 526, 496],
+        omega: [5.50, 5.95, 5.20],
+        weights: [1.0, 0.96, 0.94],
+        falloff: [0.95, 0.95],
+        dispersion: 0.0026,
+        chromaSplit: 0.76,
+        waveShape: [-0.14, 1.90, 0.45, 0.0012],
+        bloomAmt: 0.48,
+        hueSwing: 0.40,
+        breathAmp: 0.32,
+        col1A: [1.00, 0.68, 0.46], col1B: [0.76, 0.28, 0.24],
+        col2A: [0.96, 0.96, 0.98], col2B: [0.46, 0.82, 0.72],
+        col3A: [1.00, 0.82, 0.62], col3B: [0.42, 0.56, 0.78],
+        orbit(idx, t) {
+          const anchors = [
+            { x: 0.46, y: 0.56 },
+            { x: 0.62, y: 0.42 },
+            { x: 0.34, y: 0.40 },
+          ];
+          return {
+            x: anchors[idx].x + 0.045 * Math.sin(t * 0.22 + idx * 2.0),
+            y: anchors[idx].y + 0.045 * Math.cos(t * 0.19 + idx * 1.5),
+          };
+        },
+      },
+      {
+        name: 'Sapphire Cosmos',
+        k: [430, 448, 418],
+        omega: [4.80, 5.15, 4.60],
+        weights: [1.18, 0.42, 0.40],
+        falloff: [1.25, 1.15],
+        dispersion: 0.0020,
+        chromaSplit: 0.65,
+        waveShape: [-0.10, 2.05, 0.36, 0.0014],
+        bloomAmt: 0.52,
+        hueSwing: 0.30,
+        breathAmp: 0.28,
+        col1A: [0.58, 0.90, 1.00], col1B: [0.18, 0.32, 0.96],
+        col2A: [0.76, 0.46, 1.00], col2B: [0.78, 0.16, 0.62],
+        col3A: [0.48, 0.68, 1.00], col3B: [0.36, 0.18, 0.84],
+        orbit(idx, t) {
+          const anchors = [
+            { x: 0.54, y: 0.72 },
+            { x: 0.22, y: 0.16 },
+            { x: 0.84, y: 0.18 },
+          ];
+          const amp = idx === 0 ? 0.040 : 0.055;
+          return {
+            x: anchors[idx].x + amp * Math.sin(t * 0.18 + idx * 1.9),
+            y: anchors[idx].y + amp * Math.cos(t * 0.21 + idx * 1.3),
+          };
+        },
+      },
+    ];
+
+    const PAPER_STOCKS = {
+      cream:     [0.962, 0.945, 0.920],
+      newsprint: [0.925, 0.895, 0.835],
+      blush:     [0.975, 0.915, 0.930],
+      cotton:    [0.945, 0.955, 0.968],
+    };
+
+    const RISO_PALETTES = {
+      'pink-teal-yellow': {
+        label: 'CMY Riso',
+        swatches: ['#ff388e', '#0fb8ad', '#ffdf14'],
+        ink1: [1.00, 0.88, 0.10],
+        ink2: [1.00, 0.22, 0.56],
+        ink3: [0.06, 0.72, 0.68],
+        ink3Amt: 1.0,
+      },
+      'pink-yellow': {
+        label: 'Pink / Yellow',
+        swatches: ['#ff388e', '#ffdf14'],
+        ink1: [1.00, 0.88, 0.10],
+        ink2: [1.00, 0.23, 0.56],
+        ink3: [1.00, 0.42, 0.48],
+        ink3Amt: 0.0,
+      },
+      'blue-orange': {
+        label: 'Blue / Orange',
+        swatches: ['#1e5ce0', '#ff661e', '#ffdc28'],
+        ink1: [1.00, 0.86, 0.16],
+        ink2: [1.00, 0.40, 0.12],
+        ink3: [0.12, 0.36, 0.88],
+        ink3Amt: 1.0,
+      },
+      'green-pink': {
+        label: 'Green / Pink',
+        swatches: ['#0fa85c', '#ff3d8f', '#ffe63d'],
+        ink1: [1.00, 0.90, 0.24],
+        ink2: [1.00, 0.24, 0.56],
+        ink3: [0.06, 0.66, 0.36],
+        ink3Amt: 1.0,
+      },
+      'cobalt-scarlet': {
+        label: 'Cobalt / Red',
+        swatches: ['#1f57eb', '#f53338'],
+        ink1: [0.96, 0.20, 0.22],
+        ink2: [0.12, 0.34, 0.92],
+        ink3: [0.96, 0.20, 0.22],
+        ink3Amt: 0.0,
+      },
+      'teal-coral-gold': {
+        label: 'Teal / Coral',
+        swatches: ['#0a94a3', '#ff5c52', '#f5c729'],
+        ink1: [0.96, 0.78, 0.16],
+        ink2: [1.00, 0.36, 0.32],
+        ink3: [0.04, 0.58, 0.64],
+        ink3Amt: 1.0,
+      },
+      'violet-lime': {
+        label: 'Violet / Lime',
+        swatches: ['#7a38e6', '#c2f024', '#1ac7eb'],
+        ink1: [0.76, 0.94, 0.14],
+        ink2: [0.48, 0.22, 0.90],
+        ink3: [0.10, 0.78, 0.92],
+        ink3Amt: 1.0,
+      },
+      'indigo-peach': {
+        label: 'Indigo / Peach',
+        swatches: ['#293da8', '#ff8f61', '#ffdb2e'],
+        ink1: [1.00, 0.86, 0.18],
+        ink2: [1.00, 0.56, 0.38],
+        ink3: [0.16, 0.24, 0.66],
+        ink3Amt: 1.0,
+      },
+      'berry-mint': {
+        label: 'Berry / Mint',
+        swatches: ['#d6246b', '#38dbad', '#a870f0'],
+        ink1: [0.22, 0.86, 0.68],
+        ink2: [0.84, 0.14, 0.42],
+        ink3: [0.66, 0.44, 0.94],
+        ink3Amt: 1.0,
+      },
+      'system': {
+        label: 'System Inks',
+        swatches: ['#8ce8ff', '#ff88aa'],
+        ink1: [1.00, 0.88, 0.10],
+        ink2: [1.00, 0.22, 0.56],
+        ink3: [0.06, 0.72, 0.68],
+        ink3Amt: 0.95,
+      },
+    };
+    const RISO_PALETTE_KEYS = Object.keys(RISO_PALETTES);
+
+    const VIDEO_PRESETS = {
+      'hd-25': { longEdge: 1920, bitrate: 25_000_000 },
+      'hd-50': { longEdge: 1920, bitrate: 50_000_000 },
+      '4k-80': { longEdge: 3840, bitrate: 80_000_000 },
+    };
+
+    // =========================================================================
+    // Default User State (Fullscreen + 04 · Macro Prism + CMY Risograph Print)
+    // =========================================================================
+
+    const DEFAULT_SYS_IDX = 3; // 04 · Macro Prism
+    const MORPH_DURATION = 0.65;
+
+    let waveShader;
+    let postShader;
+    let fbo;
+    let canvasElRef = null;
+    let maxTexSize = 4096;
+
+    let simTime = 0;
+    let pulseTime = 0;
+    let lastMillis = 0;
+    let isPlaying = true;
+    let autoOrbit = true;
+    let isExporting = false;
+
+    let currentIdx = DEFAULT_SYS_IDX;
+    let morphProgress = 1.0;
+
+    // Default wave & motion settings from user's screenshot
+    let densityMult = 0.52;
+    let speedMult = 2.00;
+    let pulseSpeed = 2.50;
+    let bloomMult = 0.00;
+    let contrastMult = 1.60;
+    let dispersionOverride = SYSTEMS[DEFAULT_SYS_IDX].dispersion; // 0.0550
+
+    // Default Risograph settings from user's screenshot
+    let risoEnabled = true;
+    let risoMix = 1.0;
+    let autoRandomRiso = true;
+    let risoPalette = 'pink-teal-yellow';
+    let risoPaperStock = 'cream';
+    let risoFreq = 90;
+    let risoInkDensity = 0.90;
+    let risoBleed = 0.52;
+    let risoGrain = 1.50;
+    let risoMisreg = 0.0100;
+    let risoAngleDeg = 0;
+    let risoPattern = 0;
+
+    // Smooth Risograph palette/paper morph state
+    let risoMorph = 1.0;
+    const RISO_MORPH_DURATION = 0.45;
+
+    // Export quality defaults (aspect-preserving fullscreen)
+    let exportPngMode = '2k';
+    let videoQuality = 'hd-50';
+    let videoFormat = 'webm';
+
+    const emitters = [
+      SYSTEMS[DEFAULT_SYS_IDX].orbit(0, 0),
+      SYSTEMS[DEFAULT_SYS_IDX].orbit(1, 0),
+      SYSTEMS[DEFAULT_SYS_IDX].orbit(2, 0),
+    ];
+
+    let isDragging = false;
+    let grabbedIdx = -1;
+
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let recStartTime = 0;
+    let recTimerHandle = null;
+    let recActiveW = 1920;
+    let recActiveH = 1080;
+
+    function getLiveDims() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.min(Math.max(2, Math.round(window.innerWidth * dpr)), maxTexSize);
+      const h = Math.min(Math.max(2, Math.round(window.innerHeight * dpr)), maxTexSize);
+      return { w, h };
+    }
+
+    function computeExportDims(longEdge) {
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const scale = Math.min(longEdge / Math.max(vw, vh), maxTexSize / Math.max(vw, vh));
+      const w = Math.min(maxTexSize, Math.max(2, Math.round((vw * scale) / 2) * 2));
+      const h = Math.min(maxTexSize, Math.max(2, Math.round((vh * scale) / 2) * 2));
+      return { w, h };
+    }
+
+    function getPngExportDims() {
+      if (exportPngMode === 'screen') return getLiveDims();
+      if (exportPngMode === '4k') return computeExportDims(4096);
+      return computeExportDims(2560);
+    }
+
+    function cloneSystemParams(sys) {
+      return {
+        k: [...sys.k],
+        omega: [...sys.omega],
+        weights: [...sys.weights],
+        falloff: [...sys.falloff],
+        dispersion: sys.dispersion,
+        chromaSplit: sys.chromaSplit,
+        waveShape: [...sys.waveShape],
+        bloomAmt: sys.bloomAmt,
+        hueSwing: sys.hueSwing,
+        breathAmp: sys.breathAmp,
+        col1A: [...sys.col1A],
+        col1B: [...sys.col1B],
+        col2A: [...sys.col2A],
+        col2B: [...sys.col2B],
+        col3A: [...sys.col3A],
+        col3B: [...sys.col3B],
+        emitters: [
+          sys.orbit(0, simTime),
+          sys.orbit(1, simTime),
+          sys.orbit(2, simTime),
+        ],
+      };
+    }
+
+    let fromState = cloneSystemParams(SYSTEMS[DEFAULT_SYS_IDX]);
+    let liveState = cloneSystemParams(SYSTEMS[DEFAULT_SYS_IDX]);
+
+    function lerpVal(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function lerpArr(out, a, b, t) {
+      for (let i = 0; i < a.length; i++) {
+        out[i] = lerpVal(a[i], b[i], t);
+      }
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function toRisoInk(rgb) {
+      const m = Math.max(rgb[0], rgb[1], rgb[2], 0.001);
+      const scale = Math.min(1.0 / m, 1.35);
+      return [
+        Math.min(1.0, Math.max(0.10, rgb[0] * scale * 0.92 + 0.08)),
+        Math.min(1.0, Math.max(0.10, rgb[1] * scale * 0.92 + 0.08)),
+        Math.min(1.0, Math.max(0.10, rgb[2] * scale * 0.92 + 0.08)),
+      ];
+    }
+
+    function getTargetRisoPalette() {
+      const paper = [...(PAPER_STOCKS[risoPaperStock] || PAPER_STOCKS.cream)];
+      if (risoPalette === 'system') {
+        return {
+          paper,
+          ink1: toRisoInk(liveState.col1A),
+          ink2: toRisoInk(liveState.col2B),
+          ink3: toRisoInk(liveState.col3B),
+          ink3Amt: 0.95,
+        };
+      }
+      const p = RISO_PALETTES[risoPalette] || RISO_PALETTES['pink-teal-yellow'];
+      return {
+        paper,
+        ink1: [...p.ink1],
+        ink2: [...p.ink2],
+        ink3: [...p.ink3],
+        ink3Amt: p.ink3Amt,
+      };
+    }
+
+    let fromRiso = getTargetRisoPalette();
+    let liveRiso = getTargetRisoPalette();
+
+    function beginRisoMorph() {
+      fromRiso = {
+        paper: [...liveRiso.paper],
+        ink1: [...liveRiso.ink1],
+        ink2: [...liveRiso.ink2],
+        ink3: [...liveRiso.ink3],
+        ink3Amt: liveRiso.ink3Amt,
+      };
+      risoMorph = 0.0;
+    }
+
+    function setRisoPalette(name) {
+      if (!RISO_PALETTES[name]) return;
+      risoPalette = name;
+      beginRisoMorph();
+      syncAllUI();
+    }
+
+    function setPaperStock(stock) {
+      if (!PAPER_STOCKS[stock]) return;
+      risoPaperStock = stock;
+      beginRisoMorph();
+      syncAllUI();
+    }
+
+    function pickRandomRisoPalette() {
+      const candidates = RISO_PALETTE_KEYS.filter((k) => k !== risoPalette);
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+
+    function pickVideoMime(fmt) {
+      if (typeof MediaRecorder === 'undefined') return null;
+      const candidates = fmt === 'mp4'
+        ? ['video/mp4;codecs=avc1.640032', 'video/mp4;codecs=avc1.42E01E', 'video/mp4']
+        : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      for (const m of candidates) {
+        if (MediaRecorder.isTypeSupported(m)) return m;
+      }
+      return null;
+    }
+
+    function selectSystem(newIdx, reEnableOrbit = true) {
+      const total = SYSTEMS.length;
+      currentIdx = ((newIdx % total) + total) % total;
+
+      fromState = {
+        k: [...liveState.k],
+        omega: [...liveState.omega],
+        weights: [...liveState.weights],
+        falloff: [...liveState.falloff],
+        dispersion: dispersionOverride,
+        chromaSplit: liveState.chromaSplit,
+        waveShape: [...liveState.waveShape],
+        bloomAmt: liveState.bloomAmt,
+        hueSwing: liveState.hueSwing,
+        breathAmp: liveState.breathAmp,
+        col1A: [...liveState.col1A],
+        col1B: [...liveState.col1B],
+        col2A: [...liveState.col2A],
+        col2B: [...liveState.col2B],
+        col3A: [...liveState.col3A],
+        col3B: [...liveState.col3B],
+        emitters: emitters.map((e) => ({ x: e.x, y: e.y })),
+      };
+
+      morphProgress = 0.0;
+      if (reEnableOrbit) {
+        autoOrbit = true;
+      }
+
+      const targetSys = SYSTEMS[currentIdx];
+      dispersionOverride = targetSys.dispersion;
+
+      syncAllUI();
+    }
+
+    // Arrow stepping keeps current render mode and randomly alternates Riso inks when enabled
+    function stepSystem(delta) {
+      if (autoRandomRiso && risoEnabled) {
+        risoPalette = pickRandomRisoPalette();
+        beginRisoMorph();
+      }
+      selectSystem(currentIdx + delta, true);
+    }
+
+    function setup() {
+      setAttributes('preserveDrawingBuffer', true);
+      pixelDensity(1);
+      const initDims = getLiveDims();
+      const cnv = createCanvas(initDims.w, initDims.h, WEBGL);
+      cnv.parent('canvas-holder');
+      canvasElRef = cnv.elt;
+      noStroke();
+
+      const gl = drawingContext;
+      if (gl && gl.getParameter) {
+        maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+      }
+
+      const clampedDims = getLiveDims();
+      if (clampedDims.w !== width || clampedDims.h !== height) {
+        resizeCanvas(clampedDims.w, clampedDims.h);
+      }
+
+      waveShader = createShader(vertSrc, waveFragSrc);
+      postShader = createShader(vertSrc, postFragSrc);
+
+      try {
+        fbo = createFramebuffer({
+          width: width,
+          height: height,
+          density: 1,
+          format: HALF_FLOAT,
+          textureFiltering: LINEAR,
+        });
+      } catch (e) {
+        fbo = createFramebuffer({
+          width: width,
+          height: height,
+          density: 1,
+          format: UNSIGNED_BYTE,
+          textureFiltering: LINEAR,
+        });
+      }
+
+      lastMillis = millis();
+      setupUI(cnv.elt);
+      syncAllUI();
+    }
+
+    function windowResized() {
+      if (isExporting || isRecording) return;
+      const { w, h } = getLiveDims();
+      if (w !== width || h !== height) {
+        resizeCanvas(w, h);
+        if (fbo) fbo.resize(w, h);
+        syncAllUI();
+      }
+    }
+
+    function renderScene(w, h, liveDisp) {
+      // Pass 1: 16-bit HDR wave interference into offscreen FBO
+      fbo.begin();
+      clear();
+      shader(waveShader);
+      waveShader.setUniform('uTime', simTime);
+      waveShader.setUniform('uResolution', [w, h]);
+      waveShader.setUniform('uE1', [emitters[0].x, emitters[0].y]);
+      waveShader.setUniform('uE2', [emitters[1].x, emitters[1].y]);
+      waveShader.setUniform('uE3', [emitters[2].x, emitters[2].y]);
+      waveShader.setUniform('uK', liveState.k);
+      waveShader.setUniform('uOmega', liveState.omega);
+      waveShader.setUniform('uWeights', liveState.weights);
+      waveShader.setUniform('uFalloff', liveState.falloff);
+      waveShader.setUniform('uDensity', densityMult);
+      waveShader.setUniform('uDispersion', liveDisp);
+      waveShader.setUniform('uChromaSplit', liveState.chromaSplit);
+      waveShader.setUniform('uWaveShape', liveState.waveShape);
+      waveShader.setUniform('uPulse', [pulseTime, liveState.hueSwing, liveState.breathAmp]);
+      waveShader.setUniform('uCol1A', liveState.col1A);
+      waveShader.setUniform('uCol1B', liveState.col1B);
+      waveShader.setUniform('uCol2A', liveState.col2A);
+      waveShader.setUniform('uCol2B', liveState.col2B);
+      waveShader.setUniform('uCol3A', liveState.col3A);
+      waveShader.setUniform('uCol3B', liveState.col3B);
+      plane(width, height);
+      fbo.end();
+
+      // Pass 2: Optical Glow or Risograph Halftone Overprint to screen
+      clear();
+      shader(postShader);
+      postShader.setUniform('uTex', fbo);
+      postShader.setUniform('uTime', simTime);
+      postShader.setUniform('uResolution', [w, h]);
+      postShader.setUniform('uFlipY', 0.0);
+      postShader.setUniform('uBloomAmt', liveState.bloomAmt * bloomMult);
+      postShader.setUniform('uContrast', contrastMult);
+
+      postShader.setUniform('uRisoMix', easeInOutCubic(risoMix));
+      postShader.setUniform('uRisoFreq', risoFreq);
+      postShader.setUniform('uRisoGrain', risoGrain);
+      postShader.setUniform('uRisoMisreg', risoMisreg);
+      postShader.setUniform('uRisoInkDensity', risoInkDensity);
+      postShader.setUniform('uRisoBleed', risoBleed);
+      postShader.setUniform('uRisoAngle', (risoAngleDeg * Math.PI) / 180.0);
+      postShader.setUniform('uRisoPattern', risoPattern);
+      postShader.setUniform('uRisoPaper', liveRiso.paper);
+      postShader.setUniform('uRisoInk1', liveRiso.ink1);
+      postShader.setUniform('uRisoInk2', liveRiso.ink2);
+      postShader.setUniform('uRisoInk3', liveRiso.ink3);
+      postShader.setUniform('uRisoInk3Amt', liveRiso.ink3Amt);
+      plane(width, height);
+    }
+
+    function draw() {
+      if (isExporting) return;
+
+      const now = millis();
+      const dt = Math.min((now - lastMillis) / 1000.0, 0.05);
+      lastMillis = now;
+
+      if (isPlaying) {
+        simTime += dt * speedMult;
+        pulseTime += dt * pulseSpeed;
+      }
+
+      const targetRiso = risoEnabled ? 1.0 : 0.0;
+      if (Math.abs(risoMix - targetRiso) > 0.001) {
+        const step = dt / 0.35;
+        risoMix = targetRiso > risoMix
+          ? Math.min(1.0, risoMix + step)
+          : Math.max(0.0, risoMix - step);
+      } else {
+        risoMix = targetRiso;
+      }
+
+      const targetSys = SYSTEMS[currentIdx];
+
+      if (morphProgress < 1.0) {
+        morphProgress = Math.min(1.0, morphProgress + dt / MORPH_DURATION);
+      }
+      const m = easeInOutCubic(morphProgress);
+
+      lerpArr(liveState.k, fromState.k, targetSys.k, m);
+      lerpArr(liveState.omega, fromState.omega, targetSys.omega, m);
+      lerpArr(liveState.weights, fromState.weights, targetSys.weights, m);
+      lerpArr(liveState.falloff, fromState.falloff, targetSys.falloff, m);
+      liveState.chromaSplit = lerpVal(fromState.chromaSplit, targetSys.chromaSplit, m);
+      lerpArr(liveState.waveShape, fromState.waveShape, targetSys.waveShape, m);
+      liveState.bloomAmt = lerpVal(fromState.bloomAmt, targetSys.bloomAmt, m);
+      liveState.hueSwing = lerpVal(fromState.hueSwing, targetSys.hueSwing, m);
+      liveState.breathAmp = lerpVal(fromState.breathAmp, targetSys.breathAmp, m);
+      lerpArr(liveState.col1A, fromState.col1A, targetSys.col1A, m);
+      lerpArr(liveState.col1B, fromState.col1B, targetSys.col1B, m);
+      lerpArr(liveState.col2A, fromState.col2A, targetSys.col2A, m);
+      lerpArr(liveState.col2B, fromState.col2B, targetSys.col2B, m);
+      lerpArr(liveState.col3A, fromState.col3A, targetSys.col3A, m);
+      lerpArr(liveState.col3B, fromState.col3B, targetSys.col3B, m);
+
+      const liveDisp = morphProgress < 1.0
+        ? lerpVal(fromState.dispersion, dispersionOverride, m)
+        : dispersionOverride;
+
+      // Update smooth Risograph palette/paper morph
+      if (risoMorph < 1.0) {
+        risoMorph = Math.min(1.0, risoMorph + dt / RISO_MORPH_DURATION);
+      }
+      const rm = easeInOutCubic(risoMorph);
+      const targetRisoPal = getTargetRisoPalette();
+      lerpArr(liveRiso.paper, fromRiso.paper, targetRisoPal.paper, rm);
+      lerpArr(liveRiso.ink1, fromRiso.ink1, targetRisoPal.ink1, rm);
+      lerpArr(liveRiso.ink2, fromRiso.ink2, targetRisoPal.ink2, rm);
+      lerpArr(liveRiso.ink3, fromRiso.ink3, targetRisoPal.ink3, rm);
+      liveRiso.ink3Amt = lerpVal(fromRiso.ink3Amt, targetRisoPal.ink3Amt, rm);
+
+      if (autoOrbit && !isDragging) {
+        for (let i = 0; i < 3; i++) {
+          const targetPos = targetSys.orbit(i, simTime);
+          if (morphProgress < 1.0) {
+            emitters[i].x = lerpVal(fromState.emitters[i].x, targetPos.x, m);
+            emitters[i].y = lerpVal(fromState.emitters[i].y, targetPos.y, m);
+          } else {
+            emitters[i].x = targetPos.x;
+            emitters[i].y = targetPos.y;
+          }
+        }
+      }
+
+      renderScene(width, height, liveDisp);
+    }
+
+    // =========================================================================
+    // Drag-Only Canvas + Minimal Pink Chrome + Consolidated Settings Menu
+    // =========================================================================
+
+    function clientToUV(canvasEl, clientX, clientY) {
+      const rect = canvasEl.getBoundingClientRect();
+      const u = Math.max(0.0, Math.min(1.0, (clientX - rect.left) / rect.width));
+      const v = Math.max(0.0, Math.min(1.0, (clientY - rect.top) / rect.height));
+      return { x: u, y: v };
+    }
+
+    function syncAllUI() {
+      const sysLabel = document.getElementById('sys-label');
+      const btnPlay = document.getElementById('btn-play');
+      const btnOrbit = document.getElementById('btn-orbit');
+      const modeOptical = document.getElementById('mode-optical');
+      const modeRiso = document.getElementById('mode-riso');
+      const risoControls = document.getElementById('riso-controls');
+      const exportSummary = document.getElementById('export-summary');
+
+      const num = String(currentIdx + 1).padStart(2, '0');
+      const total = String(SYSTEMS.length).padStart(2, '0');
+      if (sysLabel) {
+        sysLabel.textContent = `${num} / ${total} · ${SYSTEMS[currentIdx].name}`;
+      }
+
+      if (btnPlay) {
+        btnPlay.textContent = isPlaying ? 'Pause' : 'Play';
+        btnPlay.classList.toggle('on', isPlaying);
+      }
+
+      if (btnOrbit) {
+        btnOrbit.textContent = autoOrbit ? 'Orbit' : 'Manual';
+        btnOrbit.classList.toggle('on', autoOrbit);
+      }
+
+      if (modeOptical && modeRiso) {
+        modeOptical.classList.toggle('selected', !risoEnabled);
+        modeRiso.classList.toggle('selected', risoEnabled);
+        modeRiso.classList.toggle('riso-active', risoEnabled);
+      }
+
+      if (risoControls) {
+        risoControls.classList.toggle('dimmed', !risoEnabled);
+      }
+
+      document.body.classList.toggle('riso-bg', risoEnabled);
+
+      const btnAutoRiso = document.getElementById('btn-auto-riso');
+      if (btnAutoRiso) {
+        btnAutoRiso.classList.toggle('on', autoRandomRiso);
+        btnAutoRiso.textContent = autoRandomRiso ? 'Auto-Random: On' : 'Auto-Random: Off';
+      }
+
+      document.querySelectorAll('.sys-btn').forEach((btn, idx) => {
+        btn.classList.toggle('selected', idx === currentIdx);
+      });
+
+      document.querySelectorAll('.pal-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.pal === risoPalette);
+      });
+
+      document.querySelectorAll('#paper-stock-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.paper === risoPaperStock);
+      });
+
+      document.querySelectorAll('#screen-pattern-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('selected', parseInt(btn.dataset.pat, 10) === risoPattern);
+      });
+
+      document.querySelectorAll('#png-size-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.png === exportPngMode);
+      });
+
+      document.querySelectorAll('#video-qual-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.vq === videoQuality);
+      });
+
+      document.querySelectorAll('#video-fmt-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.vf === videoFormat);
+      });
+
+      const slDisp = document.getElementById('sl-disp');
+      const valDisp = document.getElementById('val-disp');
+      if (slDisp && valDisp) {
+        slDisp.value = dispersionOverride.toFixed(4);
+        valDisp.textContent = dispersionOverride.toFixed(4);
+      }
+
+      if (exportSummary) {
+        const pngDims = getPngExportDims();
+        const vPreset = VIDEO_PRESETS[videoQuality] || VIDEO_PRESETS['hd-50'];
+        const vDims = computeExportDims(vPreset.longEdge);
+        const mbps = Math.round(vPreset.bitrate / 1_000_000);
+        const fmtLabel = videoFormat === 'mp4' ? 'MP4' : 'WebM';
+        exportSummary.textContent = `PNG: ${pngDims.w}×${pngDims.h} lossless · Video: ${vDims.w}×${vDims.h} @ ${mbps} Mbps (${fmtLabel})`;
+      }
+    }
+
+    function setupUI(canvasEl) {
+      const btnSettings = document.getElementById('btn-settings');
+      const btnNextSquiggle = document.getElementById('btn-next-squiggle');
+      const settingsPanel = document.getElementById('settings-panel');
+      const sysGrid = document.getElementById('system-grid');
+
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      const btnPlay = document.getElementById('btn-play');
+      const btnOrbit = document.getElementById('btn-orbit');
+      const btnSave = document.getElementById('btn-save');
+      const btnRec = document.getElementById('btn-rec');
+      const btnReset = document.getElementById('btn-reset');
+      const btnFmtMp4 = document.getElementById('btn-fmt-mp4');
+
+      const modeOptical = document.getElementById('mode-optical');
+      const modeRiso = document.getElementById('mode-riso');
+
+      const slDensity = document.getElementById('sl-density');
+      const slSpeed = document.getElementById('sl-speed');
+      const slPulse = document.getElementById('sl-pulse');
+      const slDisp = document.getElementById('sl-disp');
+      const slBloom = document.getElementById('sl-bloom');
+      const slContrast = document.getElementById('sl-contrast');
+
+      const slRisoFreq = document.getElementById('sl-riso-freq');
+      const slRisoDensity = document.getElementById('sl-riso-density');
+      const slRisoBleed = document.getElementById('sl-riso-bleed');
+      const slRisoGrain = document.getElementById('sl-riso-grain');
+      const slRisoMisreg = document.getElementById('sl-riso-misreg');
+      const slRisoAngle = document.getElementById('sl-riso-angle');
+
+      const valDensity = document.getElementById('val-density');
+      const valSpeed = document.getElementById('val-speed');
+      const valPulse = document.getElementById('val-pulse');
+      const valDisp = document.getElementById('val-disp');
+      const valBloom = document.getElementById('val-bloom');
+      const valContrast = document.getElementById('val-contrast');
+
+      const valRisoFreq = document.getElementById('val-riso-freq');
+      const valRisoDensity = document.getElementById('val-riso-density');
+      const valRisoBleed = document.getElementById('val-riso-bleed');
+      const valRisoGrain = document.getElementById('val-riso-grain');
+      const valRisoMisreg = document.getElementById('val-riso-misreg');
+      const valRisoAngle = document.getElementById('val-riso-angle');
+
+      const btnAutoRiso = document.getElementById('btn-auto-riso');
+      const btnShuffleRiso = document.getElementById('btn-shuffle-riso');
+      const palContainer = document.getElementById('riso-palettes');
+
+      // Populate 10 Risograph ink palettes cleanly
+      RISO_PALETTE_KEYS.forEach((key) => {
+        const pal = RISO_PALETTES[key];
+        const btn = document.createElement('button');
+        btn.className = 'pal-btn' + (key === risoPalette ? ' selected' : '');
+        btn.dataset.pal = key;
+
+        const swWrap = document.createElement('span');
+        swWrap.className = 'swatches';
+        pal.swatches.forEach((hex) => {
+          const sw = document.createElement('span');
+          sw.className = 'swatch';
+          sw.style.background = hex;
+          swWrap.appendChild(sw);
+        });
+
+        btn.appendChild(swWrap);
+        btn.appendChild(document.createTextNode(pal.label));
+        btn.addEventListener('click', () => {
+          if (!risoEnabled) risoEnabled = true;
+          setRisoPalette(key);
+        });
+        palContainer.appendChild(btn);
+      });
+
+      // Check MP4 MediaRecorder support cleanly
+      if (btnFmtMp4 && !pickVideoMime('mp4')) {
+        btnFmtMp4.disabled = true;
+        btnFmtMp4.title = 'MP4 recording not supported in this browser';
+      }
+
+      // Populate 10-system grid inside Settings menu
+      SYSTEMS.forEach((sys, idx) => {
+        const b = document.createElement('button');
+        b.className = 'sys-btn' + (idx === DEFAULT_SYS_IDX ? ' selected' : '');
+        const num = String(idx + 1).padStart(2, '0');
+        b.textContent = `${num} · ${sys.name}`;
+        b.title = sys.name;
+        b.addEventListener('click', () => selectSystem(idx, true));
+        sysGrid.appendChild(b);
+      });
+
+      function togglePlay() {
+        isPlaying = !isPlaying;
+        syncAllUI();
+      }
+
+      function toggleOrbit() {
+        autoOrbit = !autoOrbit;
+        syncAllUI();
+      }
+
+      function setRisoMode(enabled) {
+        risoEnabled = enabled;
+        syncAllUI();
+      }
+
+      function toggleSettings() {
+        settingsPanel.classList.toggle('open');
+      }
+
+      function toggleHud() {
+        const hidden = btnSettings.classList.toggle('hidden');
+        btnNextSquiggle.classList.toggle('hidden', hidden);
+        settingsPanel.classList.toggle('hidden', hidden);
+      }
+
+      function resetSettings() {
+        risoEnabled = true;
+        risoMix = 1.0;
+        autoRandomRiso = true;
+        risoPalette = 'pink-teal-yellow';
+        risoPaperStock = 'cream';
+        risoFreq = 90;
+        risoInkDensity = 0.90;
+        risoBleed = 0.52;
+        risoGrain = 1.50;
+        risoMisreg = 0.0100;
+        risoAngleDeg = 0;
+        risoPattern = 0;
+        beginRisoMorph();
+
+        densityMult = 0.52;
+        speedMult = 2.00;
+        pulseSpeed = 2.50;
+        bloomMult = 0.00;
+        contrastMult = 1.60;
+
+        exportPngMode = '2k';
+        videoQuality = 'hd-50';
+        videoFormat = 'webm';
+
+        slRisoFreq.value = '90';
+        slRisoDensity.value = '0.90';
+        slRisoBleed.value = '0.52';
+        slRisoGrain.value = '1.50';
+        slRisoMisreg.value = '0.0100';
+        slRisoAngle.value = '0';
+        slDensity.value = '0.52';
+        slSpeed.value = '2.00';
+        slPulse.value = '2.50';
+        slBloom.value = '0.00';
+        slContrast.value = '1.60';
+
+        valRisoFreq.textContent = '90';
+        valRisoDensity.textContent = '0.90';
+        valRisoBleed.textContent = '0.52';
+        valRisoGrain.textContent = '1.50';
+        valRisoMisreg.textContent = '0.0100';
+        valRisoAngle.textContent = '0°';
+        valDensity.textContent = '0.52×';
+        valSpeed.textContent = '2.00×';
+        valPulse.textContent = '2.50×';
+        valBloom.textContent = '0.00×';
+        valContrast.textContent = '1.60×';
+
+        selectSystem(DEFAULT_SYS_IDX, true);
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      function saveSnapshot() {
+        if (isExporting) return;
+
+        const num = String(currentIdx + 1).padStart(2, '0');
+        const modeTag = risoEnabled ? 'riso' : 'optical';
+
+        // If actively recording, export current buffer cleanly without resizing mid-stream
+        if (isRecording) {
+          canvasEl.toBlob((blob) => {
+            if (blob) triggerDownload(blob, `wave-system-${num}-${modeTag}-${recActiveW}x${recActiveH}.png`);
+          }, 'image/png');
+          return;
+        }
+
+        isExporting = true;
+        btnSave.textContent = 'Saving…';
+
+        const { w: targetW, h: targetH } = getPngExportDims();
+        const liveDisp = dispersionOverride;
+
+        requestAnimationFrame(() => {
+          const restoreLive = () => {
+            const liveDims = getLiveDims();
+            if (width !== liveDims.w || height !== liveDims.h) {
+              resizeCanvas(liveDims.w, liveDims.h);
+              fbo.resize(liveDims.w, liveDims.h);
+            }
+            renderScene(liveDims.w, liveDims.h, liveDisp);
+            btnSave.textContent = 'PNG';
+            isExporting = false;
+          };
+
+          try {
+            if (targetW !== width || targetH !== height) {
+              resizeCanvas(targetW, targetH);
+              fbo.resize(targetW, targetH);
+            }
+            renderScene(targetW, targetH, liveDisp);
+
+            canvasEl.toBlob((blob) => {
+              if (blob) {
+                triggerDownload(blob, `wave-system-${num}-${modeTag}-${targetW}x${targetH}.png`);
+              }
+              restoreLive();
+            }, 'image/png');
+          } catch (err) {
+            restoreLive();
+          }
+        });
+      }
+
+      function formatRecTime(ms) {
+        const totalSec = Math.floor(ms / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = String(totalSec % 60).padStart(2, '0');
+        return `● ${mins}:${secs}`;
+      }
+
+      function toggleRecord() {
+        if (isRecording && mediaRecorder) {
+          mediaRecorder.stop();
+          return;
+        }
+        if (isExporting || typeof MediaRecorder === 'undefined' || !canvasEl.captureStream) {
+          return;
+        }
+
+        const preset = VIDEO_PRESETS[videoQuality] || VIDEO_PRESETS['hd-50'];
+        const recDims = computeExportDims(preset.longEdge);
+        recActiveW = recDims.w;
+        recActiveH = recDims.h;
+
+        let mime = pickVideoMime(videoFormat);
+        let ext = videoFormat;
+        if (!mime) {
+          mime = pickVideoMime('webm') || 'video/webm';
+          ext = 'webm';
+        }
+
+        if (recActiveW !== width || recActiveH !== height) {
+          resizeCanvas(recActiveW, recActiveH);
+          fbo.resize(recActiveW, recActiveH);
+          renderScene(recActiveW, recActiveH, dispersionOverride);
+        }
+
+        recordedChunks = [];
+        const stream = canvasEl.captureStream(60);
+
+        try {
+          mediaRecorder = new MediaRecorder(stream, {
+            mimeType: mime,
+            videoBitsPerSecond: preset.bitrate,
+          });
+        } catch (e) {
+          mediaRecorder = new MediaRecorder(stream);
+        }
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          isRecording = false;
+          if (recTimerHandle) {
+            clearInterval(recTimerHandle);
+            recTimerHandle = null;
+          }
+          btnRec.textContent = 'Rec';
+          btnRec.classList.remove('rec');
+          btnSettings.classList.remove('recording');
+
+          const num = String(currentIdx + 1).padStart(2, '0');
+          const modeTag = risoEnabled ? 'riso' : 'optical';
+          const blob = new Blob(recordedChunks, { type: mime });
+          triggerDownload(blob, `wave-system-${num}-${modeTag}-${recActiveW}x${recActiveH}.${ext}`);
+
+          const liveDims = getLiveDims();
+          if (width !== liveDims.w || height !== liveDims.h) {
+            resizeCanvas(liveDims.w, liveDims.h);
+            fbo.resize(liveDims.w, liveDims.h);
+            renderScene(liveDims.w, liveDims.h, dispersionOverride);
+          }
+          recActiveW = liveDims.w;
+          recActiveH = liveDims.h;
+        };
+
+        mediaRecorder.start(250);
+        isRecording = true;
+        recStartTime = performance.now();
+        btnRec.textContent = formatRecTime(0);
+        btnRec.classList.add('rec');
+        btnSettings.classList.add('recording');
+
+        recTimerHandle = setInterval(() => {
+          if (isRecording) {
+            btnRec.textContent = formatRecTime(performance.now() - recStartTime);
+          }
+        }, 250);
+      }
+
+      // Top-right pink circle & bottom-right squiggly next arrow
+      btnSettings.addEventListener('click', toggleSettings);
+      btnNextSquiggle.addEventListener('click', () => stepSystem(1));
+
+      // System arrows inside Settings (also alternate Riso/Optical)
+      btnPrev.addEventListener('click', () => stepSystem(-1));
+      btnNext.addEventListener('click', () => stepSystem(1));
+
+      // Action buttons inside Settings
+      btnPlay.addEventListener('click', togglePlay);
+      btnOrbit.addEventListener('click', toggleOrbit);
+      btnSave.addEventListener('click', saveSnapshot);
+      btnRec.addEventListener('click', toggleRecord);
+      btnReset.addEventListener('click', resetSettings);
+
+      // Render style & Riso controls
+      modeOptical.addEventListener('click', () => setRisoMode(false));
+      modeRiso.addEventListener('click', () => setRisoMode(true));
+
+      btnAutoRiso.addEventListener('click', () => {
+        autoRandomRiso = !autoRandomRiso;
+        syncAllUI();
+      });
+
+      btnShuffleRiso.addEventListener('click', () => {
+        if (!risoEnabled) risoEnabled = true;
+        setRisoPalette(pickRandomRisoPalette());
+      });
+
+      document.querySelectorAll('#paper-stock-group .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!risoEnabled) risoEnabled = true;
+          setPaperStock(btn.dataset.paper);
+        });
+      });
+
+      document.querySelectorAll('#screen-pattern-group .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!risoEnabled) risoEnabled = true;
+          risoPattern = parseInt(btn.dataset.pat, 10);
+          syncAllUI();
+        });
+      });
+
+      // Export Quality buttons
+      document.querySelectorAll('#png-size-group .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          exportPngMode = btn.dataset.png;
+          syncAllUI();
+        });
+      });
+
+      document.querySelectorAll('#video-qual-group .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          videoQuality = btn.dataset.vq;
+          syncAllUI();
+        });
+      });
+
+      document.querySelectorAll('#video-fmt-group .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          videoFormat = btn.dataset.vf;
+          syncAllUI();
+        });
+      });
+
+      // Sliders
+      slRisoFreq.addEventListener('input', () => {
+        risoFreq = parseFloat(slRisoFreq.value);
+        valRisoFreq.textContent = String(Math.round(risoFreq));
+      });
+
+      slRisoDensity.addEventListener('input', () => {
+        risoInkDensity = parseFloat(slRisoDensity.value);
+        valRisoDensity.textContent = risoInkDensity.toFixed(2);
+      });
+
+      slRisoBleed.addEventListener('input', () => {
+        risoBleed = parseFloat(slRisoBleed.value);
+        valRisoBleed.textContent = risoBleed.toFixed(2);
+      });
+
+      slRisoGrain.addEventListener('input', () => {
+        risoGrain = parseFloat(slRisoGrain.value);
+        valRisoGrain.textContent = risoGrain.toFixed(2);
+      });
+
+      slRisoMisreg.addEventListener('input', () => {
+        risoMisreg = parseFloat(slRisoMisreg.value);
+        valRisoMisreg.textContent = risoMisreg.toFixed(4);
+      });
+
+      slRisoAngle.addEventListener('input', () => {
+        risoAngleDeg = parseFloat(slRisoAngle.value);
+        valRisoAngle.textContent = `${Math.round(risoAngleDeg)}°`;
+      });
+
+      slDensity.addEventListener('input', () => {
+        densityMult = parseFloat(slDensity.value);
+        valDensity.textContent = `${densityMult.toFixed(2)}×`;
+      });
+
+      slSpeed.addEventListener('input', () => {
+        speedMult = parseFloat(slSpeed.value);
+        valSpeed.textContent = `${speedMult.toFixed(2)}×`;
+      });
+
+      slPulse.addEventListener('input', () => {
+        pulseSpeed = parseFloat(slPulse.value);
+        valPulse.textContent = `${pulseSpeed.toFixed(2)}×`;
+      });
+
+      slDisp.addEventListener('input', () => {
+        dispersionOverride = parseFloat(slDisp.value);
+        valDisp.textContent = dispersionOverride.toFixed(4);
+      });
+
+      slBloom.addEventListener('input', () => {
+        bloomMult = parseFloat(slBloom.value);
+        valBloom.textContent = `${bloomMult.toFixed(2)}×`;
+      });
+
+      slContrast.addEventListener('input', () => {
+        contrastMult = parseFloat(slContrast.value);
+        valContrast.textContent = `${contrastMult.toFixed(2)}×`;
+      });
+
+      // Canvas pointer events strictly for dragging emitters (aspect-corrected hit-test)
+      canvasEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        const uv = clientToUV(canvasEl, e.clientX, e.clientY);
+        const minEdge = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+        const ax = window.innerWidth / minEdge;
+        const ay = window.innerHeight / minEdge;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const dx = (emitters[i].x - uv.x) * ax;
+          const dy = (emitters[i].y - uv.y) * ay;
+          const d = dx * dx + dy * dy;
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        grabbedIdx = bestIdx;
+        isDragging = true;
+        autoOrbit = false;
+        syncAllUI();
+
+        emitters[grabbedIdx].x = uv.x;
+        emitters[grabbedIdx].y = uv.y;
+        canvasEl.classList.add('dragging');
+        canvasEl.setPointerCapture(e.pointerId);
+      });
+
+      canvasEl.addEventListener('pointermove', (e) => {
+        if (!isDragging || grabbedIdx === -1) return;
+        const uv = clientToUV(canvasEl, e.clientX, e.clientY);
+        emitters[grabbedIdx].x = uv.x;
+        emitters[grabbedIdx].y = uv.y;
+      });
+
+      function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        grabbedIdx = -1;
+        canvasEl.classList.remove('dragging');
+        if (e && canvasEl.hasPointerCapture && canvasEl.hasPointerCapture(e.pointerId)) {
+          canvasEl.releasePointerCapture(e.pointerId);
+        }
+      }
+
+      canvasEl.addEventListener('pointerup', endDrag);
+      canvasEl.addEventListener('pointercancel', endDrag);
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        const k = e.key.toLowerCase();
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === 'ArrowRight' || k === 'n') {
+          stepSystem(1);
+        } else if (e.key === 'ArrowLeft' || k === 'p') {
+          stepSystem(-1);
+        } else if (k === 'o') {
+          toggleOrbit();
+        } else if (k === 'g') {
+          setRisoMode(!risoEnabled);
+        } else if (k === 's') {
+          saveSnapshot();
+        } else if (k === 'r') {
+          toggleRecord();
+        } else if (k === 'h') {
+          toggleHud();
+        }
+      });
+    }
+  </script>
+</body>
+</html>
