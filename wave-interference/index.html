@@ -657,8 +657,15 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
 
 /* Marker tags: centred below (or above) the marker when neither side has room; JS keeps them in the art */
 .marker.is-below .marker__tag,.marker.is-above .marker__tag{left:0;right:auto;transform:translateX(calc(-50% + var(--tag-dx,0px)))}
-.marker.is-below .marker__tag{top:34px}
-.marker.is-above .marker__tag{top:auto;bottom:34px}
+.marker.is-below .marker__tag{top:var(--tag-dy,34px)}
+.marker.is-above .marker__tag{top:auto;bottom:var(--tag-dy,34px)}
+/* ...and where nothing has room for it (a short strip of art over a small phone's sheet), it steps out:
+   still laid out, so JS can measure it */
+.marker.is-tagless .marker__tag{visibility:hidden}
+
+/* Switches read off when off, also inside an open pane (.sec.is-active is not the switch's own state) */
+.toggle:not(.is-active)>.switch{background:var(--paper)}
+.toggle:not(.is-active)>.switch::after{left:3px}
 
 /* The row × appears on hover only where there is hover: on touch it shows on the selected row,
    so a tap on a row selects it and never deletes it */
@@ -668,8 +675,17 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
   .attractor-item:is(:hover,:focus-within) .ar-del{display:grid}
 }
 
+/* Single-key shortcuts off (Studio): the letters leave the hints */
+#ui-root.keys-off .k-letter{display:none!important}
+
+/* Phones: a toast lands where the coach label sits, so the label steps aside while one is up. It is a
+   hint: markers and their tags draw over it. */
+body.has-toast .coach{visibility:hidden}
+.coach{z-index:29}
+
 /* Toasts wrap inside the gutters */
-#toast{box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);white-space:normal;text-align:center;line-height:1.35}
+#toast{box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  left:calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);white-space:normal;text-align:center;line-height:1.35}
 
 /* Studio: the single-key switch */
 #btn-keys{margin-top:14px}
@@ -691,9 +707,12 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
   #rec-indicator{top:calc(24px + env(safe-area-inset-top));left:calc(24px + env(safe-area-inset-left))}
   #panel{width:calc(var(--drawer-w) + env(safe-area-inset-right));padding-right:env(safe-area-inset-right)}
   .panel-foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-  /* toasts: centred on the art, clear of the drawer */
+  /* toasts: centred on the art, clear of the drawer; with it open the art is narrower, so a toast
+     sits above the wall label */
   #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
-  body.panel-open #toast{left:calc((100vw - var(--drawer-w)) / 2);max-width:calc(100vw - var(--drawer-w) - 32px)}
+  body.panel-open:not(.ui-hidden) #toast{bottom:calc(131px + env(safe-area-inset-bottom));
+    left:calc(env(safe-area-inset-left) + (100vw - var(--drawer-w) - env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+    max-width:calc(100vw - var(--drawer-w) - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))}
 }
 /* below 1300px a centred toast would land on the wall label: it sits above it */
 @media (min-width:641px) and (max-width:1300px){
@@ -737,10 +756,22 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
   #attractor-inspector{margin-top:10px}
   .insp-head{padding-bottom:8px}
 }
-/* Phones held sideways: the sheet never takes the whole art */
+/* Phones held sideways: a side sheet under the MENU bar. A bottom sheet left the controls a sliver of
+   the height; this one keeps the art's full height and gives the controls all of theirs. The wall label
+   steps aside while it is open (Works steps through the works). */
 @media (max-width:640px) and (orientation:landscape){
-  :root{--sheet-h:min(56dvh, calc(100dvh - var(--bar-h) - var(--dock-h) - 96px))}
-  #ui-root.is-tall{--sheet-h:min(66dvh, calc(100dvh - var(--bar-h) - var(--dock-h) - 48px))}
+  :root{--side-w:min(360px, 60vw)}
+  #panel{top:calc(var(--bar-h) + env(safe-area-inset-top));bottom:0;left:auto;right:0;height:auto;
+    width:calc(var(--side-w) + env(safe-area-inset-right));padding-right:env(safe-area-inset-right);
+    border-left:1px solid var(--ink);transform:translateX(calc(100% + 80px))}
+  #panel.is-open{transform:none}
+  #ui-root.is-open .now{display:none}
+  /* the sheet is a narrow phone's width: its footer labels stay inside their buttons (as at 400px) */
+  #btn-orbit{padding:0 8px;gap:6px;letter-spacing:.06em;white-space:normal;line-height:1.1;text-align:left}
+  .foot-medium>button{flex:1 1 auto;padding:0 4px}
+  .coach{left:calc(16px + env(safe-area-inset-left));max-width:calc(100vw - var(--side-w) - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+  body.panel-open:not(.ui-hidden) #toast{left:calc(env(safe-area-inset-left) + (100vw - var(--side-w) - env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+    max-width:calc(100vw - var(--side-w) - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))}
 }
 /* Narrow phones: footer labels stay inside their buttons */
 @media (max-width:400px){
@@ -772,6 +803,15 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
   .toggle{min-height:44px}
   .insp-head .btn--sq{width:46px}
   .ar-del{width:44px;height:44px;margin-top:-22px;right:0}
+  .add-row .btn{height:44px}
+  .tabs{height:45px}
+}
+/* ... and on short screens (phones held sideways), MEDIUM and the badge too */
+@media (hover:none) and (pointer:coarse) and (min-width:641px) and (max-height:560px){
+  .tabs{height:45px}
+  .medium{height:58px;padding-right:72px}
+  .medium .seg{height:46px}
+  #ui-root.is-open #menu-toggle,#ui-root.is-open #menu-toggle:hover{transform:translate(12px,-24px) scale(.6)}
 }
   </style>
 </head>
@@ -849,7 +889,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
   <button id="menu-toggle" type="button" aria-controls="panel" aria-expanded="false" aria-label="Menu" title="Menu (M)">
     <svg class="badge" viewBox="0 0 100 100" aria-hidden="true">
       <defs><path id="badge-path" d="M50 50 m-38.5 0 a38.5 38.5 0 1 1 77 0 a38.5 38.5 0 1 1 -77 0"/></defs>
-      <g class="ring"><text><textPath href="#badge-path" textLength="236" lengthAdjust="spacing">WAVE · INTERFERENCE · PRESS M ·</textPath></text></g>
+      <g class="ring"><text><textPath href="#badge-path" textLength="236" lengthAdjust="spacing">WAVE · INTERFERENCE · <tspan class="k-letter">PRESS M ·</tspan></textPath></text></g>
       <circle cx="50" cy="50" r="29.5" fill="none" stroke="#fff" stroke-width="1"/>
       <text class="word word--menu" x="50" y="58" text-anchor="middle">MENU</text>
       <text class="word word--close" x="50" y="57" text-anchor="middle" style="font-size:19px">CLOSE</text>
@@ -872,7 +912,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       </nav>
       <!-- D · render mode, pinned under the tabs (desktop) -->
       <div class="medium">
-        <span class="label label--mute">Medium <kbd>G</kbd></span>
+        <span class="label label--mute">Medium <kbd class="k-letter">G</kbd></span>
         <div class="seg" role="group" aria-label="Medium (G)">
           <button type="button" data-mode="optical" title="Optical glow (G)">Optical Glow</button>
           <button type="button" data-mode="riso" title="Risograph print (G)">Risograph Print</button>
@@ -938,7 +978,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
           <h2 class="display">Print Shop</h2>
           <span class="changes" data-changes="print"><i class="cdot" aria-hidden="true"></i><span><span data-bind="changes-print">0</span> changed</span><button class="link" type="button" data-reset-section="print">Reset</button></span>
         </div>
-        <div class="note note-optical" role="note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><div><b>Optical glow is on.</b> Inks, paper and halftone shape the Risograph print only.<br><button class="note-btn" type="button" data-set-mode="riso">Switch to Risograph <kbd>G</kbd></button></div></div>
+        <div class="note note-optical" role="note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><div><b>Optical glow is on.</b> Inks, paper and halftone shape the Risograph print only.<br><button class="note-btn" type="button" data-set-mode="riso">Switch to Risograph <kbd class="k-letter">G</kbd></button></div></div>
         <div class="subtabs" role="tablist" aria-label="Print pages">
           <button class="subtab" role="tab" type="button" id="tab-inks" aria-controls="page-inks" data-page-tab="inks">Inks &amp; Paper</button>
           <button class="subtab" role="tab" type="button" id="tab-halftone" aria-controls="page-halftone" data-page-tab="halftone">Halftone <i class="cdot" aria-hidden="true"></i></button>
@@ -1015,7 +1055,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
           <button id="btn-save-png" class="btn btn--ink btn--block" type="button" style="margin-top:12px" title="Save PNG (S)">
             <span class="lead save-idle"><svg class="ico" aria-hidden="true"><use href="#i-still"/></svg><span data-bind="png-label">Save PNG</span></span>
             <span class="lead saved"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Saved</span>
-            <kbd>S</kbd>
+            <kbd class="k-letter">S</kbd>
           </button>
         </div>
         <hr class="rule">
@@ -1040,7 +1080,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
           <button id="btn-record" class="btn btn--ink btn--block" type="button" style="margin-top:12px" title="Record video (R)">
             <span class="lead rec-idle"><span class="recdot" aria-hidden="true"></span><span>Record video</span></span>
             <span class="lead rec-live"><span class="stopsq" aria-hidden="true"></span><span>Stop recording</span><span class="tnum" data-bind="rec-time" aria-hidden="true">0:00</span></span>
-            <kbd>R</kbd>
+            <kbd class="k-letter">R</kbd>
           </button>
         </div>
         <div class="summary">
@@ -1062,24 +1102,24 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
         </div>
         <div class="group">
           <div class="cap"><span class="label">Clean view</span></div>
-          <p class="lede">Hide the interface with <span class="kbd-only"><b>H</b> or </span><svg class="ico" style="display:inline-block;width:14px;height:14px;vertical-align:-2px" aria-hidden="true"><use href="#i-hide"/></svg><span class="vh">the Hide interface button</span> below. <span class="kbd-only">Press <b>H</b> or <b>Esc</b>, or click the art, to bring it back.</span><span class="touch-only">Tap the art to bring it back.</span></p>
+          <p class="lede">Hide the interface with <span class="kbd-only k-letter"><b>H</b> or </span><svg class="ico" style="display:inline-block;width:14px;height:14px;vertical-align:-2px" aria-hidden="true"><use href="#i-hide"/></svg><span class="vh">the Hide interface button</span> below. <span class="kbd-only">Press <span class="k-letter"><b>H</b> or </span><b>Esc</b>, or click the art, to bring it back.</span><span class="touch-only">Tap the art to bring it back.</span></p>
         </div>
         <div id="shortcuts" class="group kbd-only">
           <div class="cap"><span class="label">Keyboard</span></div>
           <dl class="keys">
             <div><dt><kbd>Space</kbd></dt><dd>Play / pause</dd></div>
-            <div><dt><kbd>O</kbd></dt><dd>Orbit on / off</dd></div>
+            <div class="k-letter"><dt><kbd>O</kbd></dt><dd>Orbit on / off</dd></div>
             <div><dt><kbd><svg class="ico" aria-hidden="true"><use href="#i-left"/></svg><span class="vh">Left arrow</span></kbd><kbd><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg><span class="vh">Right arrow</span></kbd></dt><dd>Prev / next work</dd></div>
-            <div><dt><kbd>G</kbd></dt><dd>Glow / print</dd></div>
-            <div><dt><kbd>A</kbd></dt><dd>Add Secondary</dd></div>
-            <div><dt><kbd>⇧</kbd><kbd>A</kbd></dt><dd>Add Primary</dd></div>
+            <div class="k-letter"><dt><kbd>G</kbd></dt><dd>Glow / print</dd></div>
+            <div class="k-letter"><dt><kbd>A</kbd></dt><dd>Add Secondary</dd></div>
+            <div class="k-letter"><dt><kbd>⇧</kbd><kbd>A</kbd></dt><dd>Add Primary</dd></div>
             <div><dt><kbd>Del</kbd></dt><dd>Remove selected</dd></div>
-            <div><dt><kbd>T</kbd></dt><dd>Toggle type</dd></div>
-            <div><dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Select attractor</dd></div>
-            <div><dt><kbd>S</kbd></dt><dd>Save PNG</dd></div>
-            <div><dt><kbd>R</kbd></dt><dd>Record video</dd></div>
-            <div><dt><kbd>H</kbd></dt><dd>Hide interface</dd></div>
-            <div><dt><kbd>M</kbd></dt><dd>Menu</dd></div>
+            <div class="k-letter"><dt><kbd>T</kbd></dt><dd>Toggle type</dd></div>
+            <div class="k-letter"><dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Select attractor</dd></div>
+            <div class="k-letter"><dt><kbd>S</kbd></dt><dd>Save PNG</dd></div>
+            <div class="k-letter"><dt><kbd>R</kbd></dt><dd>Record video</dd></div>
+            <div class="k-letter"><dt><kbd>H</kbd></dt><dd>Hide interface</dd></div>
+            <div class="k-letter"><dt><kbd>M</kbd></dt><dd>Menu</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Close / unhide</dd></div>
           </dl>
           <p class="caption" style="margin-top:12px">On a slider: arrows for fine steps, <b>Shift</b> + arrows for big ones, <b>Delete</b> resets it.</p>
@@ -2980,6 +3020,16 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
     const TAG_GAP = 30;             // a marker's tag starts this far from its centre (spec.css .marker__tag)
     const TAG_EDGE = 8;             // ... and stays this far inside the visible art
     const GRIP_CLEAR = 64;          // mobile: bottom pins keep clear of the grip's 84px hit area (+ marker radius)
+    const PIN_STAGGER_BELOW = 30;   // pins closer than a disc stagger: every other one steps in ...
+    const PIN_STAGGER = 34;         // ... this far from the edge
+    const PIN_SQUEEZE = 24;         // ... or, where the selected pin's stepped tag would not fit, only this close
+    const PIN_R = 18;               // a pin's disc with its rings, from the centre
+    const TAG_DY = 34;              // a tag above or below sits this far from the marker's centre (fixes.css)
+    const TAG_DY_MIN = 26;          // ... or this close, where only that fits (clear of the 18px disc)
+    const TAG_HOLD = 16;            // ... and still spans the marker by this much on either side
+    const TAG_H = 24;               // a tag's height until it has been measured
+    const WALL_GAP = 4;             // tags keep this far from the MENU bar or badge and the wall label
+    const LETTER_HINT = / \((?:Shift\+)?[A-Z0-9]\)$/;   // "(G)", "(Shift+A)": a single-key shortcut in a tooltip or name
     const GRIP_TAP_PX = 6;          // grip moves less than this: a tap
     const GRIP_CLOSE_PX = 64;       // grip dragged down this far from the half detent closes the sheet
     const PREFS_KEY = 'wave-interference.ui';
@@ -3054,6 +3104,8 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
     // 641-860px: the open drawer would cover the wall label, so the label steps aside (fixes.css)
     const MQ_LABEL_UNDER = window.matchMedia('(min-width: 641px) and (max-width: 860px)');
     const MQ_REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // Phones held sideways: the sheet is a side sheet under the MENU bar (fixes.css)
+    const MQ_SIDE_SHEET = window.matchMedia('(max-width: 640px) and (orientation: landscape)');
 
     const $ = (sel, root = document) => root.querySelector(sel);
     const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -3085,7 +3137,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       el.classList.toggle('is-disabled', disabled);
       if (reason !== undefined) {
         if (disabled && reason) el.title = reason;
-        else if (el.dataset.title) el.title = el.dataset.title;
+        else if (el.dataset.title) el.title = keyTip(el.dataset.title);
         else el.removeAttribute('title');
       }
     }
@@ -3139,6 +3191,12 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       if (isFocusable(prev)) return;
       const f = focusFallback(prev);
       if (f) f.focus({ preventScroll: false });
+    }
+
+    // The wall label is a live region: on screen and not inert, it reports a new work or medium itself
+    function captionSpeaks(sel) {
+      const el = $(sel);
+      return !ui.hidden && !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     }
 
     // One polite status region for things that change without a visible message
@@ -3203,7 +3261,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       if (zones) zones.style.setProperty('--zone-n', paramToPos('strength', PRIMARY_THRESHOLD).toFixed(4));
 
       // Studio: single-key shortcuts can be switched off (WCAG 2.1.4)
-      $$('#btn-keys').forEach((b) => setActive(b, ui.keysOn));
+      applyKeys();
 
       const mp4 = !!pickVideoMime('mp4');
       $$('[data-vf="mp4"]').forEach((b) => {
@@ -3304,23 +3362,33 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
         input.addEventListener('pointerdown', (e) => {
           ui.sliderDrag = key;
           // A touch that turns into a scroll of the sheet must not leave the value where the thumb jumped
-          s.touchStart = e.pointerType === 'touch' ? getParam(key) : null;
+          s.touchStart = e.pointerType === 'touch' ? snapshotParam(key) : null;
+          s.touchMoved = false;
         });
         input.addEventListener('pointercancel', () => {
-          if (s.touchStart !== null && s.touchStart !== undefined && getParam(key) !== s.touchStart) {
+          if (s.touchStart && s.touchMoved) {
             ui.sliderDrag = null;
-            commitParam(key, s.touchStart);
+            restoreParam(key, s.touchStart);
           }
           s.touchStart = null;
         });
         input.addEventListener('pointerup', () => { s.touchStart = null; });
-        input.addEventListener('input', () => onSliderInput(s));
+        input.addEventListener('input', () => {
+          if (s.touchStart) s.touchMoved = true;
+          onSliderInput(s);
+        });
         input.addEventListener('change', () => {
           ui.sliderDrag = null;
           syncSliders();
         });
+        if (key === 'posX' || key === 'posY') {
+          // The attractor drifts while its slider has focus. The slider holds still then (a screen reader
+          // would hear every change), so it catches up when focused and before each key.
+          input.addEventListener('focus', () => syncSliders(key));
+        }
         input.addEventListener('keydown', (e) => {
           if (e.metaKey || e.ctrlKey || e.altKey) return;
+          if (key === 'posX' || key === 'posY') syncSliders(key);
           if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();
             e.stopPropagation();
@@ -3386,20 +3454,49 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       else syncSliders(key);
     }
 
+    // What a touch on a slider may have to put back when it turns into a scroll. Setting a position
+    // re-anchors the attractor (it leaves its orbit), so a position keeps the whole motion state.
+    function snapshotParam(key) {
+      if (key === 'posX' || key === 'posY') {
+        const a = selectedAttractor();
+        return a ? { a, x: a.x, y: a.y, orbitIdx: a.orbitIdx, anchor: a.anchor && { ...a.anchor }, from: { ...a.from } } : null;
+      }
+      return { value: getParam(key) };
+    }
+
+    function restoreParam(key, snap) {
+      if (!snap.a) {
+        commitParam(key, snap.value);
+        return;
+      }
+      if (snap.a.dying) return;
+      const { x, y, orbitIdx, anchor, from } = snap;
+      Object.assign(snap.a, { x, y, orbitIdx, anchor, from });
+      syncSliders(key);
+    }
+
     function onSliderInput(s) {
       const pos = Number(s.input.value) / SLIDER_STEPS;
       const def = paramDefault(s.key);
       let v = posToParam(s.key, pos);
-      if (ui.sliderDrag === s.key && Math.abs(pos - paramToPos(s.key, def)) < DETENT) v = def;
+      const snap = !(SLIDER_UI[s.key] || {}).noDefault;
+      if (snap && ui.sliderDrag === s.key && Math.abs(pos - paramToPos(s.key, def)) < DETENT) v = def;
       commitParam(s.key, roundTo(v, PARAMS[s.key].dec));
     }
 
-    // Arrow keys: on coarse readouts one step can round back to the same value, so keep walking
+    // Arrow keys step from the value itself and round toward the direction of travel: a step is the same
+    // size both ways, and → then ← lands back. On coarse readouts one step can still round back to the
+    // same value, so keep walking.
     function stepSlider(s, dir, steps) {
-      const dec = PARAMS[s.key].dec;
-      const cur = roundTo(getParam(s.key), dec);
-      const valueAt = (pos) => roundTo(posToParam(s.key, clamp(pos, 0, SLIDER_STEPS) / SLIDER_STEPS), dec);
-      let pos = clamp(Number(s.input.value) + dir * steps, 0, SLIDER_STEPS);
+      const p = PARAMS[s.key];
+      const f = Math.pow(10, p.dec);
+      const live = getParam(s.key);
+      // a value the engine took past an end (an attractor drifting off the art) stays put on the way out
+      if ((dir > 0 && live >= p.max) || (dir < 0 && live <= p.min)) return;
+      const cur = roundTo(clamp(live, p.min, p.max), p.dec);
+      const toward = (x) => (dir > 0 ? Math.ceil(x * f - 1e-9) : Math.floor(x * f + 1e-9)) / f;
+      const valueAt = (pos) => clamp(toward(posToParam(s.key, clamp(pos, 0, SLIDER_STEPS) / SLIDER_STEPS)), p.min, p.max);
+      let pos = clamp(paramToPos(s.key, cur) * SLIDER_STEPS + dir * steps, 0, SLIDER_STEPS);
       let v = valueAt(pos);
       while (v === cur && pos > 0 && pos < SLIDER_STEPS) {
         pos += dir;
@@ -3567,9 +3664,9 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       if (ui.root) ui.root.inert = hidden;
       if (hidden) {
         cancelResetConfirm();
-        showToast(MQ_TOUCH.matches
-          ? 'Interface hidden · tap the art to bring it back'
-          : 'Interface hidden · press H to bring it back');
+        showToast(MQ_TOUCH.matches ? 'Interface hidden · tap the art to bring it back'
+          : ui.keysOn ? 'Interface hidden · press H to bring it back'
+            : 'Interface hidden · press Esc or click the art to bring it back');
       } else {
         ui.unhiddenAt = performance.now();
         hideToast();
@@ -3599,6 +3696,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       }
       t.textContent = text;
       t.classList.add('is-visible');
+      document.body.classList.add('has-toast');
       clearTimeout(ui.toastTimer);
       ui.toastTimer = setTimeout(hideToast, 2600);
     }
@@ -3606,6 +3704,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
     function hideToast() {
       const t = $('#toast');
       if (t) t.classList.remove('is-visible');
+      document.body.classList.remove('has-toast');
       clearTimeout(ui.toastTimer);
     }
 
@@ -3656,19 +3755,24 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       ui.swallowTimer = setTimeout(() => { ui.swallowClick = false; }, 800);
     }
 
+    function disarmClickSwallow() {
+      ui.swallowClick = false;
+      clearTimeout(ui.swallowTimer);
+    }
+
     function bindClickSwallow() {
-      const disarm = () => {
-        ui.swallowClick = false;
-        clearTimeout(ui.swallowTimer);
-      };
+      const disarm = disarmClickSwallow;
       // a new press makes a new click, which is always meant
       document.addEventListener('pointerdown', () => { if (ui.swallowClick) disarm(); }, true);
-      document.addEventListener('click', (e) => {
+      // A tap is followed by mouse events and a click, hit-tested once the interface is back. They
+      // belong to the tap that only brought it back: unswallowed, a mousedown moves a slider under the finger.
+      const swallow = (e) => {
         if (!ui.swallowClick) return;
-        disarm();
+        if (e.type === 'click') disarm();
         e.preventDefault();
         e.stopImmediatePropagation();
-      }, true);
+      };
+      ['mousedown', 'mouseup', 'click'].forEach((type) => document.addEventListener(type, swallow, true));
     }
 
     // Rotating, or resizing across a layout breakpoint, re-places the drawer, the sheet and the label:
@@ -3681,7 +3785,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
         scheduleMore();
         requestAnimationFrame(() => revealSelectedChip(true));
       };
-      [MQ_MOBILE, MQ_LABEL_UNDER, window.matchMedia('(orientation: portrait)'), window.matchMedia('(max-height: 560px)')]
+      [MQ_MOBILE, MQ_LABEL_UNDER, MQ_SIDE_SHEET, window.matchMedia('(orientation: portrait)'), window.matchMedia('(max-height: 560px)')]
         .forEach((mq) => {
           if (mq.addEventListener) mq.addEventListener('change', jump);
           else if (mq.addListener) mq.addListener(jump);
@@ -3735,6 +3839,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
           // touch has no tooltips
           if (el.matches('#btn-add-primary, #btn-add-secondary')) refuseAdd();
           else if (el.matches('#btn-delete-attractor')) deleteSelected();
+          if (e.detail > 0) dropClickFocus(el);
           return;
         }
         runAction(el);
@@ -3743,17 +3848,21 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
           rescueFocus(prev);
           return;
         }
-        // Mouse clicks hand Space and the arrows back to the page. A control the click re-rendered
-        // (an attractor row) handed its focus to its replacement: let that go as well.
-        const act = document.activeElement;
-        const drop = act === el
-          || (!el.isConnected && act && act !== document.body && ui.root.contains(act) && act.tagName === 'BUTTON');
-        if (drop && act.blur) {
-          ui.blurring = true;
-          act.blur();
-          ui.blurring = false;
-        }
+        dropClickFocus(el);
       });
+    }
+
+    // Mouse clicks hand Space and the arrows back to the page. A control the click re-rendered
+    // (an attractor row) handed its focus to its replacement: let that go as well.
+    function dropClickFocus(el) {
+      const act = document.activeElement;
+      const drop = act === el
+        || (!el.isConnected && act && act !== document.body && ui.root.contains(act) && act.tagName === 'BUTTON');
+      if (drop && act.blur) {
+        ui.blurring = true;
+        act.blur();
+        ui.blurring = false;
+      }
     }
 
     function runAction(el) {
@@ -3858,7 +3967,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       flashCount();
       flashMarkers();
       const msg = `${MAX_ATTRACTORS} of ${MAX_ATTRACTORS} attractors · delete one to add another`;
-      if (attractorPaneVisible()) announce(msg.replace(' · ', '. '));
+      if (attractorPaneVisible()) announce(`${MAX_ATTRACTORS} of ${MAX_ATTRACTORS} attractors. Delete one to add another.`);
       else showToast(msg);
     }
 
@@ -3898,8 +4007,31 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
 
     function setKeysOn(on) {
       ui.keysOn = !!on;
-      $$('#btn-keys').forEach((b) => setActive(b, ui.keysOn));
+      applyKeys();
       savePrefs();
+    }
+
+    // With single-key shortcuts off, the letters leave the hints, tooltips and names that offer them
+    function keyTip(text) {
+      return ui.keysOn || !text ? text : String(text).replace(LETTER_HINT, '');
+    }
+
+    function applyKeys() {
+      $$('#btn-keys').forEach((b) => setActive(b, ui.keysOn));
+      if (!ui.root) return;
+      ui.root.classList.toggle('keys-off', !ui.keysOn);
+      $$('[data-title]', ui.root).forEach((el) => {
+        const base = el.dataset.title;
+        if (!LETTER_HINT.test(base)) return;
+        // a reason shown in its place (why a control is unavailable) stays
+        if (el.title === base || el.title === base.replace(LETTER_HINT, '')) el.title = keyTip(base);
+      });
+      $$('[aria-label]', ui.root).forEach((el) => {
+        const base = el.dataset.label || el.getAttribute('aria-label');
+        if (!LETTER_HINT.test(base)) return;
+        el.dataset.label = base;
+        el.setAttribute('aria-label', keyTip(base));
+      });
     }
 
     function flashMarkers() {
@@ -4107,6 +4239,13 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       cnv.addEventListener('pointerup', (e) => endPointer(e, false));
       cnv.addEventListener('pointercancel', (e) => endPointer(e, true));
       cnv.addEventListener('lostpointercapture', (e) => endPointer(e, true));
+      // Cancelling the touchend of a tap that only brought the interface back stops the browser making
+      // mouse events and a click from it (the capture-phase swallow stays as the fallback)
+      cnv.addEventListener('touchend', (e) => {
+        if (!ui.swallowClick || !e.cancelable) return;
+        e.preventDefault();
+        disarmClickSwallow();
+      }, { passive: false });
       // Mouse: the system double-click (its own speed setting). Not when the first click only brought
       // the interface back, and not straight after a drag.
       cnv.addEventListener('dblclick', (e) => {
@@ -4159,14 +4298,15 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
 
         const k = key.length === 1 ? key.toLowerCase() : key;
         let handled = true;
-        if (k === 'ArrowRight' || k === 'n') stepSystem(1);
-        else if (k === 'ArrowLeft' || k === 'p') stepSystem(-1);
-        else if (k === 'o') {
+        if (k === 'ArrowRight' || k === 'n' || k === 'ArrowLeft' || k === 'p') {
+          stepSystem(k === 'ArrowRight' || k === 'n' ? 1 : -1);
+          if (!captionSpeaks('#work-name')) announce(`${SYSTEMS[currentIdx].name}, ${pad2(currentIdx + 1)} of ${pad2(SYSTEMS.length)}`);
+        } else if (k === 'o') {
           toggleOrbit();
           announce(autoOrbit ? 'Orbit on' : 'Orbit off');
         } else if (k === 'g') {
           setRenderMode(risoEnabled ? 'optical' : 'riso');
-          announce(risoEnabled ? 'Risograph print' : 'Optical glow');
+          if (!captionSpeaks('#work-meta')) announce(risoEnabled ? 'Risograph print' : 'Optical glow');
         } else if (k === 's') saveSnapshot();
         else if (k === 'r') toggleRecord();
         else if (k === 'a') addFromUI(e.shiftKey ? 'primary' : 'secondary');
@@ -4306,7 +4446,7 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       });
       $$('#btn-record').forEach((b) => {
         b.classList.toggle('is-recording', isRecording);
-        const t = isRecording ? 'Stop recording (R)' : (b.dataset.title || 'Record video (R)');
+        const t = keyTip(isRecording ? 'Stop recording (R)' : (b.dataset.title || 'Record video (R)'));
         if (!b.disabled && b.title !== t) b.title = t;
       });
       setText('[data-bind="rec-time"]', time);
@@ -4425,15 +4565,32 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       });
     }
 
+    // Chrome along the top of the art over the right pin column (the MENU bar, the badge, a coach label
+    // that runs that far): pins on the right edge start below it
+    function pinTop(r, sel = '#menu-toggle, .coach') {
+      let t = 0;
+      $$(sel, ui.root).forEach((el) => {
+        if (!el.getClientRects().length) return;
+        const b = el.getBoundingClientRect();
+        if (b.top < 160 && b.left < r && b.right > r - 60) t = Math.max(t, b.bottom);
+      });
+      return t;
+    }
+
     // The part of the art that no chrome covers
     function visibleArtRect() {
       const mobile = MQ_MOBILE.matches;
       const labelEl = $('#now-showing');
       const label = labelEl ? labelEl.getBoundingClientRect() : null;
-      if (!ui.panelOpen) return { r: window.innerWidth, b: window.innerHeight, label, mobile };
-      if (mobile) return { r: window.innerWidth, b: label ? label.top : window.innerHeight, label: null, mobile };
+      // t: below the chrome along the top; t0: below the MENU bar or badge alone (the coach is a hint
+      // that pins may cover when there is no other room)
+      const art = (r, b, lab, mob) => ({ t: pinTop(r), t0: pinTop(r, '#menu-toggle'), r, b, label: lab, mobile: mob });
+      if (!ui.panelOpen) return art(window.innerWidth, window.innerHeight, label, mobile);
+      // phones held sideways: a side sheet under the MENU bar; the label steps aside while it is open
+      if (MQ_SIDE_SHEET.matches) return art(ui.panel.getBoundingClientRect().left, window.innerHeight, null, false);
+      if (mobile) return art(window.innerWidth, label ? label.top : window.innerHeight, null, mobile);
       // 641-860px: the label steps aside while the drawer is open
-      return { r: ui.panel.getBoundingClientRect().left, b: window.innerHeight, label: MQ_LABEL_UNDER.matches ? null : label, mobile };
+      return art(ui.panel.getBoundingClientRect().left, window.innerHeight, MQ_LABEL_UNDER.matches ? null : label, mobile);
     }
 
     function pinGap(a, b) {
@@ -4460,17 +4617,113 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
       for (let j = n - 1; j >= 0; j--) list[j][k] = Math.min(list[j][k], j < n - 1 ? list[j + 1][k] - gap(j + 1) : hi);
     }
 
+    // A row so crowded that its discs would overlap (closer than `below`) staggers: every other pin
+    // steps in from the edge, the selected one among them, so its tag stays clear of the rest
+    function staggerRow(list, k, below = PIN_STAGGER_BELOW) {
+      if (list.length < 2) return;
+      let tight = Infinity;
+      for (let j = 1; j < list.length; j++) tight = Math.min(tight, list[j][k] - list[j - 1][k]);
+      if (tight >= below) return;
+      const s = list.findIndex((p) => p.sel);
+      const odd = s >= 0 ? s % 2 : 1;
+      const off = k === 'x' ? 'y' : 'x';
+      list.forEach((p, j) => { if (j % 2 === odd) p[off] -= PIN_STAGGER; });
+    }
+
+    // A row of pins along the bottom edge (or above a docked wall label). On a phone with the sheet open
+    // it splits around the grip, and pins cross to the other side (keeping their order) while that gives
+    // the tighter side more room. below(part): how crowded a part may get before it staggers.
+    function layoutEdgeRow(list, R, split, below) {
+      const hi = R.r - PIN_INSET;
+      if (!split) {
+        spreadPins(list, 'x', PIN_INSET, hi);
+        staggerRow(list, 'x', below(list));
+        return;
+      }
+      const g = window.innerWidth / 2;
+      const left = list.filter((p) => p.x < g).sort((a, b) => a.x - b.x);
+      const right = list.filter((p) => p.x >= g).sort((a, b) => a.x - b.x);
+      const leftSpan = g - GRIP_CLEAR - PIN_INSET;
+      const rightSpan = hi - g - GRIP_CLEAR;
+      // 1 = full gaps; below 1, the share of its gaps a crowded side keeps
+      const fit = (part, span) => { const need = rowNeed(part); return need > span ? span / Math.max(need, 1) : 1; };
+      const tightest = () => Math.min(fit(left, leftSpan), fit(right, rightSpan));
+      for (let guard = 0; guard < 8; guard++) {
+        const before = tightest();
+        if (before >= 1) break;
+        const fromLeft = fit(left, leftSpan) < fit(right, rightSpan);
+        if (fromLeft) right.unshift(left.pop()); else left.push(right.shift());
+        if (tightest() > before + 1e-6) continue;
+        if (fromLeft) left.push(right.shift()); else right.unshift(left.pop());   // no better: undo
+        break;
+      }
+      spreadPins(left, 'x', PIN_INSET, g - GRIP_CLEAR);
+      spreadPins(right, 'x', g + GRIP_CLEAR, hi);
+      staggerRow(left, 'x', below(left));
+      staggerRow(right, 'x', below(right));
+    }
+
+    // What a tag must not run under: the MENU bar or badge, and the wall label where it shows
+    function tagWalls(R) {
+      const walls = [];
+      const bar = $('#menu-toggle');
+      if (bar && bar.getClientRects().length) walls.push(bar.getBoundingClientRect());
+      if (R.label) walls.push(R.label);
+      return walls;
+    }
+
+    // Where the selected marker's tag reads whole: inside the art, clear of the walls and of every pin.
+    // Beside the marker first (above it, for a pin on the bottom edge), then below or above it, centred
+    // or slid along while it still spans the marker. Null where nothing fits (a short strip of art over
+    // a small phone's sheet): the tag steps out, and the open pane names the attractor.
+    function placeTag(p, el, R, pins, walls) {
+      const tw = el.tagW || 180;
+      const th = el.tagH || TAG_H;
+      const clear = (x0, y0) => {
+        const x1 = x0 + tw;
+        const y1 = y0 + th;
+        if (x0 < TAG_EDGE || x1 > R.r - TAG_EDGE || y0 < TAG_EDGE || y1 > R.b - TAG_EDGE) return false;
+        for (const b of walls) {
+          if (x0 < b.right + WALL_GAP && x1 > b.left - WALL_GAP && y0 < b.bottom + WALL_GAP && y1 > b.top - WALL_GAP) return false;
+        }
+        for (const q of pins) {
+          if (q !== p && x0 < q.x + PIN_R && x1 > q.x - PIN_R && y0 < q.y + PIN_R && y1 > q.y - PIN_R) return false;
+        }
+        return true;
+      };
+      const order = p.edge === 'bottom' ? ['above', 'right', 'left'] : ['right', 'left', 'below', 'above'];
+      for (const place of order) {
+        if (place === 'right' || place === 'left') {
+          if (clear(place === 'right' ? p.x + TAG_GAP : p.x - TAG_GAP - tw, p.y - th / 2)) return { place, dx: 0, dy: TAG_DY };
+          continue;
+        }
+        const hiX = Math.max(TAG_EDGE, R.r - TAG_EDGE - tw);
+        for (const dy of [TAG_DY, TAG_DY_MIN]) {
+          const y0 = place === 'below' ? p.y + dy : p.y - dy - th;
+          for (const x0 of [p.x - tw / 2, p.x + TAG_HOLD - tw, p.x - TAG_HOLD]) {
+            const c = clamp(x0, TAG_EDGE, hiX);
+            if (clear(c, y0)) return { place, dx: Math.round(c + tw / 2 - p.x), dy };
+          }
+        }
+      }
+      return null;
+    }
+
     // Markers hidden by the drawer, the sheet or the wall label pin to the visible edge
     function layoutMarkers(live) {
       const R = visibleArtRect();
       const w = canvasEl.clientWidth;
       const h = canvasEl.clientHeight;
-      // Read before writing: the width of a tag that is showing (cached; a hidden tag measures 0)
+      // Read before writing: the size of a tag that is showing (cached; a hidden tag measures 0)
       ui.markerEls.forEach((el) => {
         if (el.tagW) return;
         const tag = el.querySelector('.marker__tag');
         el.tagW = tag ? tag.offsetWidth : 0;
+        el.tagH = tag ? tag.offsetHeight : 0;
       });
+      const walls = tagWalls(R);
+      const tagShows = ui.root.matches('[data-tab="attractors"], .is-dragging');
+      const tagH = (q) => (ui.markerEls[q.i] && ui.markerEls[q.i].tagH) || TAG_H;
       const sel = selectedAttractor();
       const L = R.label;
       const rows = { right: [], bottom: [], label: [] };
@@ -4481,43 +4734,63 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
         if (x > R.r - 20) { x = R.r - PIN_INSET; row = 'right'; }
         if (y > R.b - 20) { y = R.b - PIN_INSET; row = 'bottom'; }
         if (L && x > L.left - 16 && x < L.right + 16 && y > L.top - 18) { y = L.top - PIN_INSET; row = 'label'; }
-        const p = { i, id: a.id, x, y, row, edge: row === 'right' ? 'right' : (row ? 'bottom' : ''), sel: !!sel && a.id === sel.id };
+        const p = { i, id: a.id, x, y, x0: x, y0: y, row, edge: row === 'right' ? 'right' : (row ? 'bottom' : ''), sel: !!sel && a.id === sel.id };
         if (row) rows[row].push(p);
         return p;
       });
 
-      // Bottom row. On a phone with the sheet open it splits around the grip, and pins cross to the
-      // other side (keeping their order) while that gives the tighter side more room.
-      const bottomHi = R.r - PIN_INSET;
-      if (R.mobile && ui.panelOpen) {
-        const g = window.innerWidth / 2;
-        const left = rows.bottom.filter((p) => p.x < g).sort((a, b) => a.x - b.x);
-        const right = rows.bottom.filter((p) => p.x >= g).sort((a, b) => a.x - b.x);
-        const leftSpan = g - GRIP_CLEAR - PIN_INSET;
-        const rightSpan = bottomHi - g - GRIP_CLEAR;
-        // 1 = full gaps; below 1, the share of its gaps a crowded side keeps
-        const fit = (list, span) => { const need = rowNeed(list); return need > span ? span / Math.max(need, 1) : 1; };
-        const tightest = () => Math.min(fit(left, leftSpan), fit(right, rightSpan));
-        for (let guard = 0; guard < 8; guard++) {
-          const before = tightest();
-          if (before >= 1) break;
-          const fromLeft = fit(left, leftSpan) < fit(right, rightSpan);
-          if (fromLeft) right.unshift(left.pop()); else left.push(right.shift());
-          if (tightest() > before + 1e-6) continue;
-          if (fromLeft) left.push(right.shift()); else right.unshift(left.pop());   // no better: undo
-          break;
-        }
-        spreadPins(left, 'x', PIN_INSET, g - GRIP_CLEAR);
-        spreadPins(right, 'x', g + GRIP_CLEAR, bottomHi);
-      } else {
-        spreadPins(rows.bottom, 'x', PIN_INSET, bottomHi);
+      // How crowded a row at height y may get before it staggers: never where its stepped pins would run
+      // under the MENU bar; where the selected pin's stepped tag would, only once the discs would hide
+      // their numbers (the tag then reads above the row; in a worse crush it steps out)
+      const below = (y) => (part) => {
+        if (y - PIN_STAGGER - PIN_R < R.t0) return 0;
+        const s = part.find((q) => q.sel);
+        if (s && tagShows && y - PIN_STAGGER - TAG_DY_MIN - tagH(s) < R.t0 + WALL_GAP) return PIN_SQUEEZE;
+        return PIN_STAGGER_BELOW;
+      };
+      const split = R.mobile && ui.panelOpen;
+      layoutEdgeRow(rows.bottom, R, split, below(R.b - PIN_INSET));
+      if (L) layoutEdgeRow(rows.label, R, false, below(L.top - PIN_INSET));
+
+      // Right column: below the MENU bar or badge (and the coach, while there is room), above the pins in
+      // the bottom-right corner and a label that runs to the right edge (phones). Where a short strip of
+      // art leaves it no room, its pins join the bottom row.
+      let colHi = R.b - PIN_INSET;
+      rows.bottom.concat(rows.label).forEach((q) => {
+        if (q.x > R.r - PIN_INSET - PIN_STAGGER - PIN_GAP) colHi = Math.min(colHi, q.y - PIN_GAP_SEL);
+      });
+      if (L && L.right > R.r - 60) colHi = Math.min(colHi, L.top - PIN_INSET);
+      rows.right.sort((a, b) => a.y - b.y);
+      const need = rowNeed(rows.right);
+      const colLo = (hi) => Math.max(R.t0 + PIN_INSET, Math.min(R.t + PIN_INSET, hi - need));
+      const fits = (hi) => hi - colLo(hi) >= need / 2;
+      const layoutColumn = (hi) => {
+        rows.right.forEach((q) => { q.x = q.x0; q.y = q.y0; });
+        spreadPins(rows.right, 'y', colLo(hi), hi);
+        staggerRow(rows.right, 'y');
+      };
+      const joinBottomRow = () => {
+        rows.right.forEach((q) => { q.row = 'bottom'; q.edge = 'bottom'; });
+        rows.bottom = rows.bottom.concat(rows.right);
+        rows.right = [];
+        rows.bottom.forEach((q) => { q.x = q.x0; q.y = R.b - PIN_INSET; });
+        layoutEdgeRow(rows.bottom, R, split, below(R.b - PIN_INSET));
+      };
+      if (rows.right.length && !fits(colHi)) joinBottomRow();
+      else if (rows.right.length) layoutColumn(colHi);
+
+      // The selected marker's tag. A selected pin in the bottom-right corner whose tag has nowhere to go
+      // asks the column to step up for it, or, with no room for that, to join the bottom row.
+      const pins = ui.markerPos.filter((q) => q.edge);
+      const s = ui.markerPos.find((q) => q.sel);
+      const sEl = s ? ui.markerEls[s.i] : null;
+      let tag = sEl ? placeTag(s, sEl, R, pins, walls) : null;
+      if (sEl && !tag && tagShows && s.edge === 'bottom' && rows.right.length) {
+        const hi = Math.min(colHi, s.y - TAG_DY - tagH(s) - PIN_R - WALL_GAP);
+        if (fits(hi)) layoutColumn(hi);
+        else if (s.row === 'bottom') joinBottomRow();
+        tag = placeTag(s, sEl, R, pins, walls);
       }
-      spreadPins(rows.label, 'x', PIN_INSET, R.r - PIN_INSET);
-      // Right column: clear of the bottom-right corner when the bottom row has pins, and above a label
-      // that runs to the right edge (phones)
-      let rightHi = R.b - PIN_INSET - (rows.bottom.length ? PIN_GAP_SEL : 0);
-      if (L && L.right > R.r - 60) rightHi = Math.min(rightHi, L.top - PIN_INSET - (rows.label.length ? PIN_GAP_SEL : 0));
-      spreadPins(rows.right, 'y', PIN_INSET, rightHi);
 
       ui.markerPos.forEach((p) => {
         const el = ui.markerEls[p.i];
@@ -4529,21 +4802,19 @@ hr.rule{border:0;height:1px;background:var(--ink);margin:26px 0 0}
         } else if (el.dataset.edge) {
           delete el.dataset.edge;
         }
-        // The tag always reads whole: right of the marker; left when only that fits; else centred
-        // below (above, on the bottom edge) and kept inside the art
-        const tw = el.tagW || 180;
-        const roomR = R.r - TAG_EDGE - (p.x + TAG_GAP);
-        const roomL = p.x - TAG_GAP - TAG_EDGE;
-        let place = 'right';
-        if (roomR < tw) place = roomL >= tw ? 'left' : (p.y + 60 <= R.b - TAG_EDGE ? 'below' : 'above');
-        const dx = place === 'below' || place === 'above'
-          ? Math.round(clamp(p.x, TAG_EDGE + tw / 2, R.r - TAG_EDGE - tw / 2) - p.x) : 0;
-        el.classList.toggle('is-flip', place === 'left');
-        el.classList.toggle('is-below', place === 'below');
-        el.classList.toggle('is-above', place === 'above');
-        if (el.tagDx !== dx) {
-          el.tagDx = dx;
-          el.style.setProperty('--tag-dx', `${dx}px`);
+        // Only the selected marker's tag shows; with nowhere clean to go it steps out
+        const t = p === s ? tag || { place: 'none', dx: 0, dy: TAG_DY } : { place: 'right', dx: 0, dy: TAG_DY };
+        el.classList.toggle('is-flip', t.place === 'left');
+        el.classList.toggle('is-below', t.place === 'below');
+        el.classList.toggle('is-above', t.place === 'above');
+        el.classList.toggle('is-tagless', t.place === 'none');
+        if (el.tagDx !== t.dx) {
+          el.tagDx = t.dx;
+          el.style.setProperty('--tag-dx', `${t.dx}px`);
+        }
+        if ((el.tagDy || TAG_DY) !== t.dy) {
+          el.tagDy = t.dy;
+          el.style.setProperty('--tag-dy', `${t.dy}px`);
         }
       });
     }
