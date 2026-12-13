@@ -138,6 +138,31 @@ counts down to the nudge. Three sliders under it set the timing: **Nudge starts 
 begin with), **A rest counts after** (3 to 15 seconds with your eyes closed, 3 to begin with; it both starts
 the minutes over and stops the nudge) and **Pitch rise per minute** (×1.05 to ×4, ×2 to begin with, which doubles it every minute).
 
+**Posture** (its own panel, on by default) raises the pitch while you slouch. On every eye check the face
+model also reports where your head is relative to the camera, in centimetres, and its angles. Compared with
+your good posture, slouching shows as the head lower, nearer the screen or further back, nodded forward or
+back, or tipped to one side. Each has its own yardstick (4 cm lower, 8 cm nearer, 16 cm further back, 20°
+nodded, 12° tipped); any one of them at its yardstick alone makes you 50% upright, and together they add
+up. A head higher than in good posture never counts against you, and with your head turned more than 30°
+away (another screen) posture isn't read. The panel shows how upright you are, with a bar and a tick at
+the strictness, and says what is off ("Your head is 2.4 cm lower, 5 cm nearer the screen…"). In the camera
+view a dashed line marks the height of your eyes in good posture; it turns amber while you slouch.
+
+Less upright than **Strictness** (30% to 95%, 60% to begin with, which lets your head alone drop about
+3 cm) for 5 seconds in a row and the cutoff's pitch starts rising slowly, doubling every minute, with no cap
+of its own. Sit up and it settles back over 3 seconds. With your face out of view for a moment, or your head
+turned away, it stays where it is; stepping away, Stop and hibernating let it go. It adds to the rest
+nudge's rise, and you hear it whenever the noise plays (with Continuous noise off, only with your eyes
+closed).
+
+**Good posture** is either learned or set. **Learned from how you sit** takes a sample of your head pose
+every 2 seconds while your face is in view and uses the middle of the quarter of the samples with your head
+highest, so time spent slouching doesn't count. It needs a minute of samples, keeps learning, and forgets
+samples after 8 hours (a new day, maybe a new desk); **Learn it again** starts it over, for example after
+moving the camera. **This is my good posture** takes your posture now (sit up straight first) and switches
+to **The posture I set**; until one is set, the learned posture is used. The samples and the set posture
+stay in this browser on this computer.
+
 **In the background.** The app keeps tracking while its window is covered, minimised or behind another
 app, so the breath and the filter stay smooth. Browsers stop a hidden page's screen frames and hold its
 timers to about one a second, so the loop is then driven by two things they don't hold back: the timer of a

@@ -136,6 +136,10 @@ h1 em { font-style: italic; color: var(--muted); }
 }
 .meter-fill.closed { background: var(--lid); }
 .meter-fill.noise { background: var(--fg); }
+.meter-fill.posture { background: var(--fg); }
+.meter-fill.posture.bad { background: var(--breath); }
+/* Posture: the strictness, as a tick on the bar. */
+.meter-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--muted); }
 .lid-meter { position: relative; height: 26px; }
 .lid-track { position: absolute; left: 0; right: 0; top: 10px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
 .lid-recent { position: absolute; top: 0; bottom: 0; width: 0; background: var(--lid-dim); }
@@ -306,6 +310,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 .check input { accent-color: var(--breath); width: 16px; height: 16px; }
 /* A checkbox that belongs to the one above it. */
 .setting > .sub-check { grid-column: 1 / -1; padding-left: 26px; }
+.setting > .note, .setting > .actions { grid-column: 1 / -1; }
 .sub-check .check { align-items: flex-start; }
 .sub-check .check input { flex: none; margin-top: 2px; }
 .sub-check .check:has(input:disabled) { color: var(--muted); cursor: default; }
@@ -486,6 +491,26 @@ kbd {
       </div>
 
       <div class="readout">
+        <div class="readout-head"><span class="label">Posture</span><span class="value" id="postureValue">Off</span></div>
+        <div class="meter" aria-hidden="true"><div class="meter-fill posture" id="postureFill"></div><div class="meter-mark" id="postureMark"></div></div>
+        <div class="setting" id="postureRow">
+          <p class="hint">Compares how you sit with your good posture, from the height, distance and angles of your head in the camera picture. Slouch for 5 seconds and the noise’s pitch starts rising slowly, doubling every minute; sit up and it settles back within 3 seconds. You hear it whenever the noise plays (with Continuous noise off, that is only with your eyes closed).</p>
+          <p class="note" id="postureNote"></p>
+        </div>
+        <div class="controls" id="postureControls">
+          <div class="setting">
+            <label for="set-postureRef">Good posture</label>
+            <select id="set-postureRef">
+              <option value="learned">Learned from how you sit</option>
+              <option value="set">The posture I set</option>
+            </select>
+            <p class="hint" id="postureRefNote"></p>
+            <div class="actions"><button type="button" class="small" id="postureSetNow">This is my good posture</button><button type="button" class="small" id="postureRelearn">Learn it again</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="readout">
         <div class="readout-head"><span class="label">Lowpass filter</span><span class="value breath" id="cutoffValue">255 Hz</span></div>
         <div class="band" aria-hidden="true"><div class="band-range" id="bandRange"></div><div class="band-now" id="bandNow"></div></div>
         <div class="band-scale" aria-hidden="true"><span style="left:0%">20</span><span style="left:25.9%">100</span><span style="left:62.9%">1k</span><span style="left:100%">10k Hz</span></div>
@@ -578,6 +603,7 @@ kbd {
 <script type="module">
 import { REST_SECONDS, HOURLY_GOAL, createRestCycle, restBand, hourKeyOf, hourStart, restTotals, pruneRests, readRests } from './rest-counter.mjs';
 import { SYNC, analyzeLidWindow, blendLidModel, syncedThreshold, readLidModel, trackOutside } from './lid-sync.mjs';
+import { POSTURE, headPose, postureScore, learnPosture, trimPostureSamples, readPoseRef, readPostureSamples } from './posture.mjs';
 // =====================================================================
 // Breathing Dark
 // Eye closure: MediaPipe Face Landmarker blendshapes, as in the
@@ -685,6 +711,10 @@ const DEFAULTS = {
   openFollow: false,
   openCutoffLow: 152,
   openCutoffHigh: 220,
+  postureOn: true,
+  postureRef: 'learned', // 'learned' from how you sit, or 'set' by you (postureSet)
+  postureSet: null,
+  postureMin: 60,        // less upright than this (percent) counts as slouching
   historyRowSec: 60,
   historySkipGaps: true,
   eyeHz: 1,
@@ -737,6 +767,9 @@ const NUDGE_SLIDERS = [
     fmt: v => `×${+v.toFixed(2)} · ${Math.round(S.cutoffLow)} → ${fmtHz(S.cutoffLow * v)}`,
     hint: 'How many times higher the pitch gets each minute once the nudge has started. ×2 doubles it; the figures show the low cutoff now and a minute into the nudge.' },
 ];
+const POSTURE_SLIDER = { key: 'postureMin', label: 'Strictness', sub: 'upright enough', min: 30, max: 95, step: 1,
+  fmt: v => `${v}% · head ${(POSTURE.dropCm * Math.log2(100 / v)).toFixed(1)} cm lower`,
+  hint: 'Less upright than this counts as slouching. Higher is stricter. The figure is how far your head alone could drop before it counts; leaning in, nodding or tipping to one side count too, and add up.' };
 const SLIDERS = [
   { key: 'fadeInSec', label: 'Fade in', min: 0.5, max: 20, step: 0.5, fmt: v => `${v.toFixed(1)} s` },
   { key: 'fadeOutSec', label: 'Fade out', min: 0.2, max: 6, step: 0.1, fmt: v => `${v.toFixed(1)} s` },
@@ -773,6 +806,9 @@ function loadSettings() {
   s.nudgeRate = clampNum(s.nudgeRate, 1.05, 4, DEFAULTS.nudgeRate);
   s.closedShift = clampNum(s.closedShift, -0.5, 0.5, DEFAULTS.closedShift);
   if (!['hold', 'brief', 'breath'].includes(s.closedShiftMode)) s.closedShiftMode = DEFAULTS.closedShiftMode;
+  s.postureMin = clampNum(s.postureMin, 30, 95, DEFAULTS.postureMin);
+  if (!['learned', 'set'].includes(s.postureRef)) s.postureRef = DEFAULTS.postureRef;
+  s.postureSet = readPoseRef(s.postureSet);
   return s;
 }
 function clampNum(v, lo, hi, fallback) {
@@ -2049,6 +2085,7 @@ function ensureModels() {
         runningMode: 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true, // the head's position and angles, for posture
         minFaceDetectionConfidence: 0.5,
         minFacePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
@@ -2276,6 +2313,8 @@ function refreshControls(dragging = null) {
     modeSel.disabled = Math.abs(S.closedShift) < 0.005;
     $('shiftModeHint').textContent = modeSel.disabled ? 'The shift is off.' : SHIFT_MODES[S.closedShiftMode][1]();
   }
+  const postureSel = $('set-postureRef');
+  if (postureSel) { postureSel.value = S.postureRef; $('postureControls').hidden = !S.postureOn; }
   for (const [key, { spec, input, out }] of Object.entries(controls)) {
     if (spec.check) { input.checked = !!S[key]; continue; }
     if (key !== dragging) input.value = spec.log ? hzToPos(S[key]) : S[key];
@@ -2370,6 +2409,15 @@ function buildControls() {
   for (const sl of OPEN_SLIDERS) makeSlider(sl, $('openFollowControls'));
   makeCheck({ key: 'restNudge', label: 'Nudge me to rest my eyes', prepend: true }, $('nudgeRow'));
   makeCheck({ key: 'nudgeNoiseIn', label: 'The noise comes in when the nudge starts, even with Continuous noise off' }, $('nudgeNoiseRow'));
+  makeCheck({ key: 'postureOn', label: 'Raise the pitch while I slouch', prepend: true, onChange: () => { posture.badSince = null; posture.msg = ''; refreshControls(); } }, $('postureRow'));
+  makeSlider(POSTURE_SLIDER, $('postureControls'));
+  $('set-postureRef').addEventListener('change', e => {
+    S.postureRef = e.target.value; posture.msg = '';
+    posture.score = postureScore(posture.cur, postureRef());
+    saveSettings(); refreshControls();
+  });
+  $('postureSetNow').addEventListener('click', setGoodPosture);
+  $('postureRelearn').addEventListener('click', relearnPosture);
   const srcSel = $('set-breathSource'), methodSel = $('set-colorMethod');
   srcSel.addEventListener('change', () => {
     S.breathSource = srcSel.value; saveSettings(); syncBreathUI();
@@ -2502,6 +2550,7 @@ function stopStream() {
 function stop() {
   restCycle.interrupt();
   saveRests();
+  if (posture.dirty) savePostureSamples();
   app.running = false;
   hibReset();
   syncReset();
@@ -2931,7 +2980,158 @@ function updateNudge(now, dt) {
   const want = nudge.active && !app.away && !S.continuousNoise && !S.openFollow && S.nudgeNoiseIn ? 1 : 0;
   nudge.level = want ? Math.min(1, nudge.level + dt / NUDGE.fadeInSec) : Math.max(0, nudge.level - dt / NUDGE.fadeOutSec);
 }
-const cutoffNow = () => clamp(cutoffAt(app.open) * nudge.factor, LOG_MIN, engine.maxHz);
+// ---------- Posture ----------
+// With "Raise the pitch while I slouch" on, the head pose from the face model is compared with your good
+// posture (posture.mjs) on every eye check. Less upright than the Strictness slider for 5 seconds in a row,
+// and the cutoff's pitch starts rising slowly, doubling every minute, until you sit up again; then it
+// settles back over 3 seconds. While your face is out of view for a moment, or your head is turned away,
+// it stays where it is; stepping away, Stop and hibernating let it go.
+// Good posture is learned from how you sit (a sample every 2 seconds while your face is in view, kept on
+// this computer for 8 hours) or set by you with "This is my good posture".
+const POSTURE_KEY = 'breathingDark.postureSamples.v1';
+const POSTURE_RISE = { graceSec: 5, perMin: 2, releaseSec: 3, smoothSec: 1.5, freshSec: 2.5, learnEverySec: 10, saveEverySec: 30 };
+const posture = {
+  cur: null, readT: -Infinity, score: null,
+  samples: [], learned: null, lastSampleT: -Infinity, lastLearnT: -Infinity, dirty: false, lastSaveT: 0,
+  badSince: null, factor: 1, gliding: true, glideRate: 0, msg: '',
+};
+try { posture.samples = readPostureSamples(localStorage.getItem(POSTURE_KEY)); } catch { /* storage blocked */ }
+posture.learned = learnPosture(posture.samples, Date.now() / 1000);
+function savePostureSamples() {
+  posture.dirty = false;
+  try { localStorage.setItem(POSTURE_KEY, JSON.stringify(posture.samples)); } catch { /* storage blocked */ }
+}
+// The good posture in use: the one you set, or the learned one (also while none has been set yet).
+const postureRef = () => (S.postureRef === 'set' && S.postureSet) || posture.learned;
+const r1 = x => Math.round(x * 10) / 10;
+const roundPose = p => ({ y: r1(p.y), dist: r1(p.dist), pitch: r1(p.pitch), roll: r1(p.roll), yaw: r1(p.yaw), ...(p.eyeY != null ? { eyeY: Math.round(p.eyeY * 1000) / 1000 } : {}) });
+
+// One fresh face result: smooth the head pose, keep a sample for learning now and then, and score it.
+function postureRead(now, faceRes) {
+  const m = faceRes?.facialTransformationMatrixes?.[0];
+  const pose = m ? headPose(m) : null;
+  if (!pose) return;
+  const fl = faceRes.faceLandmarks?.[0];
+  if (fl?.[263]) pose.eyeY = (fl[33].y + fl[263].y) / 2; // where the eyes are in the picture, for the camera view
+  const gap = now - posture.readT, c = posture.cur;
+  if (!c || gap > POSTURE_RISE.freshSec) posture.cur = { ...pose };
+  else {
+    const k = 1 - Math.exp(-gap / POSTURE_RISE.smoothSec);
+    for (const key of Object.keys(pose)) c[key] = c[key] == null ? pose[key] : c[key] + (pose[key] - c[key]) * k;
+  }
+  posture.readT = now;
+  const wall = Date.now() / 1000;
+  if (now - posture.lastSampleT >= POSTURE.sampleEverySec) {
+    posture.lastSampleT = now;
+    posture.samples.push({ t: Math.round(wall), ...roundPose(posture.cur) });
+    trimPostureSamples(posture.samples, wall);
+    posture.dirty = true;
+    if (!posture.learned && posture.samples.length >= POSTURE.minSamples) posture.lastLearnT = -Infinity; // learn now
+  }
+  if (now - posture.lastLearnT >= POSTURE_RISE.learnEverySec) {
+    posture.lastLearnT = now;
+    posture.learned = learnPosture(posture.samples, wall);
+  }
+  posture.score = postureScore(posture.cur, postureRef());
+}
+
+// Every turn of the loop: the pitch multiplier.
+function updatePosture(now, dt) {
+  const on = S.postureOn && app.running && !app.preview && !app.away && hib.mode === 'awake';
+  const fresh = on && lids.st.faceInView && now - posture.readT < POSTURE_RISE.freshSec && !!posture.score;
+  const bad = fresh && posture.score.upright < S.postureMin / 100;
+  if (bad) posture.badSince ??= now;
+  else if (fresh || !on) posture.badSince = null; // not fresh (face out of view a moment, head turned): the count waits
+  if (bad && now - posture.badSince >= POSTURE_RISE.graceSec) {
+    posture.factor = Math.min(engine.maxHz / LOG_MIN, posture.factor * Math.pow(POSTURE_RISE.perMin, dt / 60));
+    posture.gliding = false;
+  } else if (!on || (fresh && !bad)) {
+    // Back down over a few seconds, at a speed set when the glide starts, so it takes as long from any height.
+    if (!posture.gliding) { posture.gliding = true; posture.glideRate = Math.max(Math.log2(posture.factor), 0.1) / POSTURE_RISE.releaseSec; }
+    posture.factor = Math.max(1, posture.factor * Math.pow(2, -posture.glideRate * dt));
+  }
+  if (posture.dirty && (now - posture.lastSaveT > POSTURE_RISE.saveEverySec || !app.running)) { posture.lastSaveT = now; savePostureSamples(); }
+}
+
+// Samples since the last save would be lost when the page closes or reloads.
+addEventListener('pagehide', () => { if (posture.dirty) savePostureSamples(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && posture.dirty) savePostureSamples(); });
+
+function setGoodPosture() {
+  if (!app.running || !posture.cur || nowSec() - posture.readT > POSTURE_RISE.freshSec) {
+    posture.msg = 'Your face isn’t in view, so there is no posture to take. Sit in view of the camera and press it again.';
+    return;
+  }
+  S.postureSet = { ...roundPose(posture.cur), at: Date.now() };
+  S.postureRef = 'set';
+  posture.msg = '';
+  posture.score = postureScore(posture.cur, postureRef());
+  saveSettings(); refreshControls();
+}
+function relearnPosture() {
+  posture.samples.length = 0;
+  posture.learned = null;
+  posture.score = null;
+  posture.msg = '';
+  savePostureSamples();
+  S.postureRef = 'learned';
+  saveSettings(); refreshControls();
+}
+
+// How the head differs from good posture, in words; only what is clearly off.
+function postureDiffText(sc) {
+  const parts = [];
+  if (sc.drop > 0.5) parts.push(`${sc.drop.toFixed(1)} cm lower`);
+  if (sc.closer > 1) parts.push(`${sc.closer.toFixed(0)} cm nearer the screen`);
+  else if (sc.closer < -1) parts.push(`${(-sc.closer).toFixed(0)} cm further back`);
+  if (sc.nod > 3) parts.push(`nodded ${sc.nod.toFixed(0)}°`);
+  if (sc.tilt > 3) parts.push(`tipped ${sc.tilt.toFixed(0)}° to one side`);
+  return parts.length ? `Your head is ${parts.join(', ')} compared with your good posture.` : 'Your head is where it is in your good posture.';
+}
+function updatePostureReadout(now) {
+  const on = S.postureOn, ref = postureRef(), sc = posture.score;
+  const fresh = app.running && lids.st.faceInView && now - posture.readT < POSTURE_RISE.freshSec;
+  const bad = on && fresh && sc && sc.upright < S.postureMin / 100;
+  let value = 'Off', note = '';
+  if (!on) value = 'Off';
+  else if (!app.running) value = 'Not tracking';
+  else if (!ref) {
+    value = 'Learning';
+    const left = Math.max(0, POSTURE.minSamples - posture.samples.length) * POSTURE.sampleEverySec;
+    note = `Learning how you sit: ${mmss(left)} more with your face in view.`;
+  } else if (!fresh) value = lids.st.faceInView ? 'Reading' : 'No face';
+  else if (!sc) { value = 'Turned away'; note = 'Your head is turned away from the camera, so posture isn’t read. The pitch stays where it is.'; }
+  else {
+    value = `${Math.round(sc.upright * 100)}% upright`;
+    note = postureDiffText(sc);
+    if (bad && posture.badSince != null) {
+      const held = now - posture.badSince;
+      note += held < POSTURE_RISE.graceSec
+        ? ` Slouching: the pitch starts rising in ${Math.ceil(POSTURE_RISE.graceSec - held)} s unless you sit up.`
+        : ` Slouching for ${Math.round(held)} s: the pitch is ×${posture.factor.toFixed(2)} and doubles every minute until you sit up.`;
+    } else if (posture.factor > 1.01) note += ' Upright again: the pitch is settling back.';
+  }
+  if (posture.msg) note = `${posture.msg} ${note}`.trim();
+  const valueEl = $('postureValue'), noteEl = $('postureNote');
+  if (valueEl.textContent !== value) valueEl.textContent = value;
+  valueEl.classList.toggle('breath', !!bad);
+  if (noteEl.textContent !== note) noteEl.textContent = note;
+  const fill = $('postureFill');
+  fill.style.width = `${on && fresh && sc ? sc.upright * 100 : 0}%`;
+  fill.classList.toggle('bad', !!bad);
+  $('postureMark').style.left = `${S.postureMin}%`;
+  let refNote;
+  if (S.postureRef === 'set' && S.postureSet) {
+    const t = S.postureSet.at ? new Date(S.postureSet.at) : null;
+    refNote = `Set by you${t ? ` on ${t.toLocaleDateString()} at ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}. Sit up straight and press “This is my good posture” to set it again.`;
+  } else if (S.postureRef === 'set') refNote = 'Not set yet: sit up straight and press “This is my good posture”. Until then the learned posture is used.';
+  else if (posture.learned) refNote = `Learned from ${minutes(Math.max(1, Math.round(posture.learned.samples * POSTURE.sampleEverySec / 60)))} with your face in view: the way you sit while your head is at its highest, so time spent slouching doesn’t count. It keeps learning, and forgets after 8 hours.`;
+  else refNote = 'Learned from how you sit: the way you sit while your head is at its highest. It needs a minute with your face in view.';
+  const refEl = $('postureRefNote');
+  if (refEl.textContent !== refNote) refEl.textContent = refNote;
+}
+
+const cutoffNow = () => clamp(cutoffAt(app.open) * nudge.factor * posture.factor, LOG_MIN, engine.maxHz);
 const minutes = n => n === 1 ? '1 minute' : `${n} minutes`;
 const rateWords = () => Math.abs(S.nudgeRate - 2) < 0.001 ? 'doubles' : `rises ×${+S.nudgeRate.toFixed(2)}`;
 const nudgeHint = () => `After ${minutes(S.nudgeAfterMin)} in view of the camera without closing your eyes for ${S.nudgeRestSec} seconds, the noise’s pitch starts rising from the low cutoff. It ${rateWords()} every minute, with no upper limit, until you close your eyes and hold them closed for ${S.nudgeRestSec} seconds. The pitch settles back to normal once they have been closed for ${NUDGE.easeSec} second${NUDGE.easeSec === 1 ? '' : 's'}, and returns if you open them before the ${S.nudgeRestSec} are up.`;
@@ -2981,6 +3181,17 @@ function drawCamera() {
       cam.globalAlpha = 0.95; cam.stroke();
     }
     cam.globalAlpha = 1;
+  }
+
+  // Posture: a dashed line at the height of your eyes in good posture, when that is known.
+  const pref = S.postureOn ? postureRef() : null;
+  if (fl && pref?.eyeY != null) {
+    const y = pref.eyeY * H, bad = posture.score && posture.score.upright < S.postureMin / 100;
+    cam.save();
+    cam.setLineDash([lw * 5, lw * 4]); cam.lineWidth = lw;
+    cam.strokeStyle = bad ? COLORS.breath : COLORS.muted; cam.globalAlpha = 0.85;
+    cam.beginPath(); cam.moveTo(0, y); cam.lineTo(W, y); cam.stroke();
+    cam.restore();
   }
 
   // Shoulder points from the pose model (faint), and the two windows the breath is read from.
@@ -3162,6 +3373,7 @@ function updateReadouts(now) {
       : app.gateTarget ? 'Opening' : 'Gliding to low cutoff';
   }
   if (nudge.active && nudgeHeard() && !app.armed && !app.preview) noiseText = `Rest nudge ×${nudge.factor.toFixed(2)}`;
+  if (posture.factor > 1.01 && !app.preview) noiseText += ` · posture ×${posture.factor.toFixed(2)}`;
   if (app.away) noiseText = app.level > 0.01 ? 'Stopping, nobody in view' : 'Off while you’re away';
   ui.noiseValue.textContent = noiseText;
   const nn = nudgeText();
@@ -3217,6 +3429,7 @@ function updateReadouts(now) {
   updatePoseInfo();
   ui.qualityNote.textContent = app.running && !app.breathPaused ? qualityText() : '';
   ui.bgNote.textContent = bgText(now);
+  updatePostureReadout(now);
   updateRestReadout(now);
 
   $('cameraSleep').hidden = !(app.running && hib.mode === 'sleeping');
@@ -3238,7 +3451,8 @@ function updateReadouts(now) {
     const eyes = L.closed ? `eyes closed ${(now - L.closedSince).toFixed(1)} s` : 'eyes open';
     const br = B.tracked ? `breath ${(B.out * 100).toFixed(0)}%` : 'breath lost';
     const rate = sum ? ` · ${sum.avg.toFixed(1)} s per breath` : '';
-    ui.hud.textContent = `${eyes} · ${br} · lowpass ${hz} Hz${rate}`;
+    const pos = S.postureOn && posture.score && lids.st.faceInView ? ` · posture ${Math.round(posture.score.upright * 100)}%` : '';
+    ui.hud.textContent = `${eyes} · ${br} · lowpass ${hz} Hz${rate}${pos}`;
   }
 }
 
@@ -3972,6 +4186,7 @@ function loop(viaTick) {
       if (lidSync.active && blend) lidSync.samples.push({ t: now, v: lids.st.raw });
       if (lidSync.rest) { const cut = lidSync.samples.findIndex(x => x.t >= now - SYNC_REST_KEEP_SEC); if (cut > 300) lidSync.samples.splice(0, cut); }
       syncWatchOutside(now, blend);
+      if (S.postureOn) postureRead(now, app.faceRes);
       app.lidHist.push({ t: now, v: lids.st.lid });
       while (app.lidHist.length && app.lidHist[0].t < now - 15) app.lidHist.shift();
     }
@@ -4003,9 +4218,10 @@ function loop(viaTick) {
   updateAway(now);
   updateArming(now, slowDt);
   updateNudge(now, realDt);
+  updatePosture(now, realDt);
   updateSound(slowDt);
   updateRests(now, dt);
-  engine.update(app.level, app.open, nudge.factor);
+  engine.update(app.level, app.open, nudge.factor * posture.factor);
 
   if (app.running) {
     app.traceBuf.push({ t: now, b: breath.st.out, m: breath.st.fast, tracked: breath.st.tracked });
@@ -4087,7 +4303,7 @@ document.addEventListener('visibilitychange', scheduleLoop);
 
 // ---------- Boot ----------
 // Shown in the footnote, so it's plain which version is running. Raise it together with SHELL_CACHE in sw.js.
-const BUILD = 27;
+const BUILD = 28;
 $('buildTag').textContent = `Version ${BUILD}`;
 buildControls();
 updateStaticCopy();
@@ -4136,7 +4352,7 @@ installBtn.addEventListener('click', async () => {
 addEventListener('appinstalled', () => { installBtn.hidden = true; $('installHint').hidden = true; });
 
 // A handle for tuning from the browser console.
-window.breathingDark = { bg, cost, turn, LOOP, GLIDE, settings: S, track: TRACK, hib, HIB, hibSleep, lidSync, SYNC, nudge, NUDGE, lids: lids.st, breath: breath.st, motion: motion.st, pulse: pulse.st, app, engine, breathLog, buildNoiseGraph, loopFromRecording, rests, restState };
+window.breathingDark = { posture, POSTURE, POSTURE_RISE, bg, cost, turn, LOOP, GLIDE, settings: S, track: TRACK, hib, HIB, hibSleep, lidSync, SYNC, nudge, NUDGE, lids: lids.st, breath: breath.st, motion: motion.st, pulse: pulse.st, app, engine, breathLog, buildNoiseGraph, loopFromRecording, rests, restState };
 </script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 // on the next launch. The CDN files are pinned versions that never change, so they are served from
 // the cache once stored.
 
-const SHELL_CACHE = 'breathing-dark-shell-v27';
+const SHELL_CACHE = 'breathing-dark-shell-v28';
 const CDN_CACHE = 'breathing-dark-cdn-v2';
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35';
 
@@ -13,6 +13,7 @@ const SHELL = [
   './index.html',
   './rest-counter.mjs',
   './lid-sync.mjs',
+  './posture.mjs',
   './brown-noise.mp3',
   './manifest.webmanifest',
   './icon-192.png',
