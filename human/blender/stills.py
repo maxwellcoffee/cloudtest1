@@ -8,7 +8,7 @@ import human, scene
 out, names = sys.argv[1], sys.argv[2].split(',')
 Z = float(sys.argv[3]) if len(sys.argv) > 3 else 1.; SPP = int(sys.argv[4]) if len(sys.argv) > 4 else 160
 h = human.build(1.25); a = scene.setup(h, (100, 100), SPP); sc = bpy.context.scene
-sc.cycles.adaptive_threshold = .012; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .0
+sc.cycles.adaptive_threshold = .025; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35
 h['body'].modifiers['Subdivide'].render_levels = 3
 bounce = bpy.data.objects['Bounce']
 w = human.link(bpy.data.objects.new('Witness', bpy.data.cameras.new('Witness'))); sc.camera = w
@@ -28,7 +28,7 @@ for n in names:
     a.pose(t, hands=n != 'portrait')
     if n == 'figure': scene.lid = lid
     T, O = tgt(), Vector(off)
-    for o in h['front']: o.visible_camera = n == 'hands' and o.name != 'Mirror'
+    for o in h['front']: o.hide_render = n == 'hands' and o.name != 'WallFront'; o.visible_camera = n == 'hands'
     bounce.data.energy = 12 if n == 'hands' else 3.5
     if n == 'hands':   # seen from between the eyes: the head must not block the lens
         for o in bpy.data.objects:
