@@ -1,0 +1,27 @@
+# The set: every prop shares the renderer's PBR material library by material name.
+smooth(40)
+
+# plinth beside the figure, with a polished sphere on it
+plinth = box(0.46, 0.46, 0.92, at=(1.15, 0.55, 0), z0=0) | bevel(sharp, 0.008, segs=3) | mat("concrete", color=(0.55, 0.54, 0.52), roughness=0.8)
+orb = sphere(0.17, segs=96, rings=48, at=(1.15, 0.55, 1.09)) | mat("chrome", color=(0.92, 0.92, 0.94), metallic=1, roughness=0.05) | smooth(80)
+
+# low marble block and a terracotta vessel
+slab = box(0.95, 0.42, 0.34, at=(-1.25, 0.75, 0), z0=0) | bevel(sharp, 0.012, segs=4) | mat("marble", color=(0.86, 0.85, 0.83), roughness=0.25)
+vase = revolve([(0.0, 0.0), (0.062, 0.0), (0.070, 0.006), (0.105, 0.09), (0.122, 0.17), (0.110, 0.25), (0.066, 0.31), (0.046, 0.345), (0.050, 0.385), (0.066, 0.405), (0.060, 0.407), (0.042, 0.385), (0.037, 0.345), (0.055, 0.30), (0.100, 0.24), (0.110, 0.17), (0.095, 0.09), (0.0, 0.03)], segs=96)
+  | move(-1.42, 0.75, 0.34) | mat("terracotta", color=(0.62, 0.32, 0.21), roughness=0.75) | smooth(50)
+
+# gyroscope: three nested brass rings, each its own part so the viewer can spin it
+_gx = -1.85
+_gy = 2.3
+_gz = 1.55
+ring_a = torus(0.78, 0.026, segs=96, rings=24) | rot(90, 0, 0) | move(_gx, _gy, _gz) | mat("brass", color=(0.86, 0.62, 0.30), metallic=1, roughness=0.22) | smooth(80) | pivot((_gx, _gy, _gz))
+ring_b = torus(0.64, 0.022, segs=96, rings=24) | rot(90, 0, 0) | move(_gx, _gy, _gz) | mat("brass", color=(0.86, 0.62, 0.30), metallic=1, roughness=0.22) | smooth(80) | pivot((_gx, _gy, _gz))
+ring_c = torus(0.51, 0.018, segs=96, rings=24) | rot(90, 0, 0) | move(_gx, _gy, _gz) | mat("brass", color=(0.86, 0.62, 0.30), metallic=1, roughness=0.22) | smooth(80) | pivot((_gx, _gy, _gz))
+gyro_core = icosphere(0.13, 4) | move(_gx, _gy, _gz) | mat("chrome", color=(0.92, 0.92, 0.94), metallic=1, roughness=0.05) | smooth(80)
+gyro_stand = cyl(0.028, 0.72, z0=0) | add(cyl(0.24, 0.035, segs=96, z0=0) | bevel(top_rim, 0.006, segs=3)) | move(_gx, _gy, 0) | mat("steel", color=(0.42, 0.43, 0.45), metallic=1, roughness=0.38)
+
+# colonnade: slabs that recede into the haze, and light tubes between them
+_col = box(0.7, 0.34, 5.2, z0=0) | bevel(sharp, 0.02, segs=3) | mat("concrete", color=(0.55, 0.54, 0.52), roughness=0.8)
+inst(_col, at=[(3.3, 1.2 + 3.1 * k, 0) for k in range(9)] + [(-3.9, 1.2 + 3.1 * k, 0) for k in range(9)], name="column")
+_tube = cyl(0.022, 2.9, segs=24, z0=0.45) | mat("light", color=(1, 0.86, 0.68), emissive=(1, 0.72, 0.42), emissive_strength=9)
+inst(_tube, at=[(2.75, 2.75 + 6.2 * k, 0) for k in range(4)] + [(-3.35, 5.85 + 6.2 * k, 0) for k in range(4)], name="tube")
