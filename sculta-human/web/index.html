@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Figure in a colonnade</title>
+<meta name="claude:search" content="A real-time 3D scene of a man in a navy sweater, herringbone trousers and leather boots standing in a hazy concrete colonnade. Orbit the camera, jump between shots, make him walk, and switch each rendering effect or buffer on and off. Dark, cinematic look; a character viewer or rendering demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+"three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+"three/tsl":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the figure. Drag to orbit, scroll to zoom."></canvas>
+<div id="load"><p>Loading the scene</p><div><i id="bar"></i></div></div>
+<p id="error" role="alert"></p>
+<nav aria-label="Camera and motion">
+  <button data-shot="full">Full figure</button><button data-shot="portrait">Portrait</button><button data-shot="fabric">Fabric</button><button data-shot="boots">Boots</button>
+  <button id="walk" aria-pressed="false">Walk</button>
+</nav>
+<details id="panel">
+  <summary>Rendering</summary>
+  <div id="effects"></div>
+  <button id="all">Turn all off</button>
+  <label class="row">Show <select id="buffer"></select></label>
+  <label class="row">Quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  <p><span id="backend"></span> <span id="fps"></span></p>
+</details>
+<script>if (innerWidth > 900) document.getElementById('panel').open = true</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
