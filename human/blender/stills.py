@@ -30,10 +30,10 @@ for n in names:
     T, O = tgt(), Vector(off)
     for o in h['front']: o.hide_render = n == 'hands' and o.name != 'WallFront'; o.visible_camera = n == 'hands'
     bounce.data.energy = 12 if n == 'hands' else 3.5
-    if n == 'hands':   # seen from between the eyes: the head must not block the lens
-        for o in bpy.data.objects:
-            if o.type == 'CURVES' and o.name != 'ArmHair' or o.name.startswith(('Eye.', 'Cornea')): o.visible_camera = False
-        w.data.clip_start = .22
+    # the hands are seen from between the eyes, so the head must not block that lens
+    for o in bpy.data.objects:
+        if o.type == 'CURVES' and o.name != 'ArmHair' or o.name.startswith(('Eye.', 'Cornea')): o.visible_camera = n != 'hands'
+    w.data.clip_start = .22 if n == 'hands' else .02
     w.data.lens = lens; w.location = T + O; w.rotation_euler = (-O).to_track_quat('-Z', 'Y').to_euler()
     w.data.dof.focus_distance = O.length - (.075 if n == 'portrait' else .0); w.data.dof.aperture_fstop = stop
     rim.location = T + Vector((-.55, .75, .45)); rim.rotation_euler = (T - rim.location).to_track_quat('-Z', 'Y').to_euler(); rim.hide_render = n == 'hands'

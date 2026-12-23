@@ -35,5 +35,5 @@ ffmpeg -framerate 24 -i graded/%04d.png -i film.wav -c:v libx264 -crf 17 -pix_fm
 ```
 
 ```bash
-python blender/stills.py renders portrait,eye,hands,figure
+python blender/stills.py renders portrait,hands,eye,figure .8 40
 ```
