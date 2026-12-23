@@ -1,0 +1,111 @@
+# Standing adult, 1.8 m, casual clothes. Z-up, metres, facing -Y.
+# Organic forms: subdivided elliptical lofts + SDF smooth_add. Clothing is modelled as its own solids.
+units("m")
+
+def el(cx, cy, rx, ry) = ellipse2d(rx, ry, at=(cx, cy), segs=24)
+def ball(x, y, z, rx, ry, rz) = sphere(1, segs=48, rings=32) | scale(rx, ry, rz) | move(x, y, z)
+def skinmat(m) = m | smooth(80) | mat("skin", color=(0.72, 0.46, 0.34), roughness=0.6)
+def hairmat(m) = m | smooth(80) | mat("hair", color=(0.10, 0.06, 0.04), roughness=0.85)
+def flip(m) = m | scale(-1, 1, 1)
+
+# ---------- head, neck (modelled at 1:1, then hd() enlarges 7% and seats it on the collar) ----------
+def hd(m) = m | move(0, 0, -1.68) | scale(1.07, 1.05, 1.05) | move(0, 0, 1.655)
+_neck = loft([(1.42, el(0,0.028,0.074,0.064)), (1.47, el(0,0.024,0.056,0.056)), (1.52, el(0,0.018,0.0485,0.052)), (1.58, el(0,0.016,0.0465,0.052)), (1.64, el(0,0.016,0.046,0.052))]) | subsurf(2)
+_skull = ball(0, 0.014, 1.704, 0.0740, 0.0930, 0.092)
+_face = loft([(1.556, el(0,-0.052,0.014,0.014)), (1.560, el(0,-0.050,0.022,0.022)), (1.578, el(0,-0.041,0.041,0.041)), (1.600, el(0,-0.027,0.056,0.056)), (1.630, el(0,-0.018,0.0615,0.066)), (1.665, el(0,-0.012,0.063,0.071)), (1.70, el(0,-0.010,0.062,0.073)), (1.735, el(0,-0.004,0.054,0.066))]) | subsurf(2)
+_cheeks = ball(0.036, -0.056, 1.652, 0.020, 0.020, 0.018)
+_brow = ball(0.027, -0.070, 1.703, 0.026, 0.014, 0.009)
+_nose = sweep(circle2d(0.0085, segs=20), bezier([(0,-0.074,1.692),(0,-0.088,1.672),(0,-0.112,1.650),(0,-0.092,1.639)], segs=14), scales=[0.65,0.8,1.15,0.9], cap="round")
+_wing = ball(0.0105, -0.0885, 1.6455, 0.0062, 0.0085, 0.0058)
+_ear = ball(0, 0, 0, 0.0075, 0.0175, 0.031)
+  | smooth_cut(ball(0.008, -0.003, 0.003, 0.0065, 0.0095, 0.019), 0.004, voxel_size=0.0015)
+  | rot(-8, 6, 24) | move(0.0775, 0.016, 1.668)
+_lid = sphere(0.0158, segs=40, rings=28, at=(0.031, -0.0675, 1.680))
+_slit = ball(0, 0, 0, 0.0142, 0.02, 0.0062) | rot(0, -4, 0) | move(0.0312, -0.086, 1.6800)
+_ridge = ball(0, -0.073, 1.6135, 0.024, 0.0155, 0.014)
+
+head = _skull
+  | smooth_add(_face, 0.018, voxel_size=0.003)
+  | smooth_add(_neck, 0.020, voxel_size=0.003)
+  | smooth_add(union([_cheeks, flip(_cheeks)]), 0.018, voxel_size=0.003)
+  | smooth_add(union([_brow, flip(_brow)]), 0.014, voxel_size=0.003)
+  | smooth_add(_ridge, 0.012, voxel_size=0.0025)
+  | smooth_add(_nose, 0.010, voxel_size=0.002)
+  | smooth_add(union([_wing, flip(_wing)]), 0.004, voxel_size=0.002)
+  | smooth_add(union([_ear, flip(_ear)]), 0.005, voxel_size=0.002)
+  | smooth_add(union([_lid, flip(_lid)]), 0.006, voxel_size=0.0018)
+  | smooth_cut(union([_slit, flip(_slit)]), 0.0012, voxel_size=0.0016)
+  | hd() | skinmat()
+
+_lipu = sweep(circle2d(0.0042, segs=16), bezier([(-0.024,-0.0795,1.6130),(-0.010,-0.0905,1.6195),(0,-0.0905,1.6150),(0.010,-0.0905,1.6195),(0.024,-0.0795,1.6130)], segs=20), scales=[0.25,0.9,1,0.9,0.25], cap="round")
+_lipl = sweep(circle2d(0.0050, segs=16), bezier([(-0.022,-0.0795,1.6120),(-0.011,-0.0890,1.6050),(0.011,-0.0890,1.6050),(0.022,-0.0795,1.6120)], segs=20), scales=[0.2,1,1,0.2], cap="round")
+lips = _lipu | smooth_add(_lipl | move(0, 0, 0.0012), 0.0015, voxel_size=0.0009)
+  | hd() | smooth(80) | mat("lips", color=(0.60, 0.31, 0.26), roughness=0.5)
+
+def eye(r) = sphere(r, segs=40, rings=28, at=(0.031, -0.0675, 1.680))
+def plug(r) = cyl(r, 0.03, axis=y, at=(0.031, -0.085, 1.680))
+eyes = union([eye(0.0143), flip(eye(0.0143))]) | hd() | smooth(80) | mat("sclera", color=(0.90, 0.88, 0.85), roughness=0.2)
+_iris = eye(0.0146) | intersect(plug(0.0066))
+irises = union([_iris, flip(_iris)]) | hd() | smooth(60) | mat("iris", color=(0.30, 0.17, 0.09), roughness=0.2)
+_pupil = eye(0.0148) | intersect(plug(0.0030))
+pupils = union([_pupil, flip(_pupil)]) | hd() | smooth(60) | mat("pupil", color=(0.01, 0.01, 0.01), roughness=0.1)
+_eb = sweep(ellipse2d(0.0036, 0.0036, segs=16), bezier([(0.012,-0.0866,1.7010),(0.026,-0.0950,1.7080),(0.042,-0.0868,1.7100),(0.054,-0.0635,1.7000)], segs=16), scales=[0.9,1.1,0.9,0.4], cap="round")
+brows = union([_eb, flip(_eb)]) | hd() | hairmat()
+
+# Short crop: a shell around the skull, trimmed at the forehead, temples, ears and nape
+hair = ball(0, 0.017, 1.711, 0.0815, 0.0990, 0.0975)
+  | smooth_cut(box(0.30, 0.10, 0.20, at=(0, 0, 0)) | rot(-12, 0, 0) | move(0, -0.108, 1.655), 0.014, voxel_size=0.0025)
+  | smooth_cut(box(0.30, 0.090, 0.12, at=(0, -0.012, 1.638)), 0.012, voxel_size=0.0025)
+  | smooth_cut(box(0.30, 0.30, 0.10, at=(0, 0.02, 1.585)), 0.010, voxel_size=0.0025)
+  | hd() | hairmat()
+
+# ---------- arms: built hanging from the shoulder origin, then swung out ----------
+sh_x = 0.170
+sh_z = 1.402
+def place(m) = m | rot(0, -9, 0) | move(sh_x, 0.014, sh_z)
+_arm = loft([(-0.668, el(-0.005,-0.063,0.0085,0.036)), (-0.655, el(-0.004,-0.062,0.0125,0.040)), (-0.625, el(-0.003,-0.059,0.0145,0.039)), (-0.590, el(0,-0.053,0.0165,0.030)), (-0.560, el(0,-0.048,0.0190,0.0255)), (-0.52, el(0,-0.041,0.0225,0.0285)), (-0.44, el(0,-0.028,0.034,0.037)), (-0.37, el(0,-0.015,0.041,0.043)), (-0.30, el(0,-0.003,0.038,0.041)), (-0.22, el(0,0,0.042,0.047)), (-0.12, el(0,0,0.046,0.052)), (-0.03, el(0,0,0.044,0.050)), (-0.02, el(0,0,0.042,0.048))]) | subsurf(2)
+def finger(y, l, r, c, s) = sweep(circle2d(r, segs=16), bezier([(-0.004,y,-0.645),(-0.004,y+s*0.3,-0.665-l*0.45),(-0.010-c*0.4,y+s*0.7,-0.665-l*0.8),(-0.014-c,y+s,-0.665-l)], segs=12), scales=[1.05,1,0.94,0.80], cap="round")
+_fingers = [finger(-0.0925,0.068,0.0082,0.010,-0.004), finger(-0.0715,0.077,0.0086,0.014,-0.001), finger(-0.0505,0.071,0.0082,0.018,0.001), finger(-0.0310,0.055,0.0072,0.021,0.005)]
+_thumb = sweep(circle2d(0.0100, segs=16), bezier([(-0.002,-0.064,-0.592),(-0.010,-0.098,-0.612),(-0.018,-0.114,-0.645),(-0.022,-0.115,-0.680)], segs=12), scales=[1.25,1.15,0.98,0.75], cap="round")
+_limb = _arm
+  | smooth_add(_thumb, 0.014, voxel_size=0.0025)
+  | smooth_add(union(_fingers), 0.004, voxel_size=0.002)
+  | place() | skinmat()
+arm_l = _limb
+arm_r = flip(_limb)
+
+# ---------- T-shirt ----------
+_torso = loft([(0.895, el(0,0.006,0.170,0.121)), (0.905, el(0,0.006,0.171,0.122)), (0.98, el(0,0.004,0.164,0.116)), (1.08, el(0,0.002,0.153,0.108)), (1.18, el(0,0.002,0.160,0.113)), (1.28, el(0,0.003,0.172,0.121)), (1.36, el(0,0.010,0.170,0.112)), (1.415, el(0,0.017,0.142,0.088)), (1.450, el(0,0.020,0.100,0.073)), (1.480, el(0,0.020,0.074,0.066)), (1.494, el(0,0.020,0.068,0.063))]) | subsurf(2)
+_sleeve = loft([(-0.236, el(0,0,0.062,0.069)), (-0.226, el(0,0,0.0625,0.070)), (-0.13, el(0,0,0.060,0.068)), (-0.05, el(0,0.001,0.058,0.066)), (0.00, el(-0.004,0.002,0.050,0.058)), (0.030, el(-0.012,0.002,0.028,0.036))]) | subsurf(2) | place()
+tshirt = _torso
+  | smooth_add(union([_sleeve, flip(_sleeve)]), 0.035, voxel_size=0.0055)
+  | smooth(80) | mat("cotton", color=(0.20, 0.42, 0.52), roughness=0.9)
+collar = torus(0.0650, 0.0065, segs=64, rings=16) | scale(1, 0.95, 1.1) | rot(9, 0, 0) | move(0, 0.019, 1.488)
+  | smooth(80) | mat("rib", color=(0.13, 0.30, 0.38), roughness=0.9)
+
+# ---------- jeans ----------
+_pelvis = loft([(0.80, el(0,0.010,0.120,0.085)), (0.86, el(0,0.010,0.148,0.106)), (0.92, el(0,0.008,0.152,0.108)), (0.985, el(0,0.004,0.145,0.100))]) | subsurf(2)
+_leg = loft([(0.070, el(0.112,0.026,0.053,0.060)), (0.080, el(0.112,0.026,0.054,0.061)), (0.16, el(0.111,0.026,0.054,0.061)), (0.32, el(0.107,0.026,0.061,0.068)), (0.42, el(0.103,0.014,0.061,0.067)), (0.50, el(0.100,0.004,0.063,0.069)), (0.62, el(0.094,0.003,0.072,0.080)), (0.74, el(0.087,0.006,0.079,0.092)), (0.86, el(0.080,0.008,0.074,0.096)), (0.90, el(0.078,0.008,0.066,0.090))]) | subsurf(2)
+jeans = _pelvis
+  | smooth_add(union([_leg, flip(_leg)]), 0.020, voxel_size=0.0055)
+  | smooth(80) | mat("denim", color=(0.16, 0.22, 0.36), roughness=0.85)
+
+# ---------- shoes (toes out 7 degrees) ----------
+_foot = [(0.022,0.092),(-0.022,0.092),(-0.041,0.060),(-0.040,0.010),(-0.040,-0.040),(-0.047,-0.100),(-0.041,-0.150),(-0.018,-0.184),(0.014,-0.186),(0.040,-0.158),(0.050,-0.105),(0.044,-0.045),(0.040,0.010),(0.041,0.060)]
+_sole = loft([(0, _foot), (0.002, _foot | offset2d(0.0015)), (0.024, _foot | offset2d(0.0015)), (0.027, _foot)]) | subsurf(2) | align_z0(0)
+_upper = ball(0.001, -0.090, 0.026, 0.045, 0.094, 0.044)
+  | smooth_add(ball(0, 0.030, 0.046, 0.038, 0.058, 0.056), 0.04, voxel_size=0.0035)
+  | smooth_add(cyl(0.040, 0.075, at=(0, 0.030, 0.085)), 0.025, voxel_size=0.0035)
+  | cut(box(0.4, 0.6, 0.2, at=(0, 0, -0.085)))
+_laces = _upper | move(0, -0.0015, 0.0025)
+  | intersect(union([box(0.040, 0.0075, 0.2, at=(0, y, 0.12)) for y in [-0.092, -0.074, -0.056, -0.038]]))
+def toe(m) = m | rot(0, 0, 7) | move(0.112, 0.010, 0)
+sole_l = toe(_sole) | smooth(50) | mat("rubber", color=(0.88, 0.87, 0.83), roughness=0.7)
+shoe_l = toe(_upper) | smooth(60) | mat("canvas", color=(0.60, 0.20, 0.15), roughness=0.85)
+laces_l = toe(_laces) | smooth(40) | mat("lace", color=(0.92, 0.91, 0.88), roughness=0.9)
+sole_r = flip(sole_l)
+shoe_r = flip(shoe_l)
+laces_r = flip(laces_l)
+
+assert grounded(sole_l)
+assert grounded(sole_r)
