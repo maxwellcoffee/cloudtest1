@@ -1,18 +1,18 @@
 from common import *
 
-def skin(tex, eyeC):
+def skin(tex, eyeC, value=.80, tan=(1.0, .87, .77), lip=(.36, .115, .085), lip_amt=.55, freckle=.22):
     n = NT("Skin"); co = n.attr("rest_co", "Vector")
     base = n.img(tex)
     big, mid = n.noise(co, 45, 5), n.noise(co, 260, 4)
-    c = n("ShaderNodeHueSaturation", {"Saturation": 1.02, "Value": .80, "Color": base}).outputs[0]
-    c = n.mix(1.0, c, (1.0, .87, .77), "MULTIPLY")                                    # sun-tanned
+    c = n("ShaderNodeHueSaturation", {"Saturation": 1.02, "Value": value, "Color": base}).outputs[0]
+    c = n.mix(1.0, c, tan, "MULTIPLY")                                    # sun-tanned
     c = n.mix(n.math("MULTIPLY", n.ramp(big, .35, .7), .30), c, (.40, .155, .085))    # blotchy tone
     red = n.math("MULTIPLY", n.attr("redness"), n.ramp(mid, .25, .75, .35, .8))
     c = n.mix(n.math("MULTIPLY", red, .55), c, (.50, .125, .075))
     fre = n("ShaderNodeTexVoronoi", {"Vector": n("ShaderNodeVectorMath", {0: co, 1: n.scale(n.noise(co, 300, 2, out=1), (.004,)*3)}, operation="ADD").outputs[0], "Scale": 260, "Randomness": 1}).outputs[0]
     spots = n.math("MULTIPLY", n.ramp(fre, .30, .12), n.ramp(n.noise(co, 60, 2), .50, .62))
-    c = n.mix(n.math("MULTIPLY", spots, .22), c, (.17, .062, .03))                    # freckles / sun spots
-    c = n.mix(n.math("MULTIPLY", n.attr("liptint"), .55), c, (.36, .115, .085))
+    c = n.mix(n.math("MULTIPLY", spots, freckle), c, (.17, .062, .03))                    # freckles / sun spots
+    c = n.mix(n.math("MULTIPLY", n.attr("liptint"), lip_amt), c, lip)
     c = n.mix(n.math("MULTIPLY", n.attr("undereye"), .40), c, (.24, .095, .075))
     c = n.mix(n.math("MULTIPLY", n.attr("stubble"), .30), c, (.085, .055, .043))      # follicles under the beard
     # pores + micro creases, measured in metres

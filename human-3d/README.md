@@ -33,3 +33,26 @@ Face shape is the `FACE` table in `build_human.py`; age, build and height are `m
 
 ## Sources
 Body, skin photos and base clothes: MakeHuman / MPFB (their licence releases exported characters as CC0). Sky: Poly Haven "Goegap Road" (CC0). The face is invented, not a likeness of anyone.
+
+## Playable version (`play/`)
+
+Two people walk a Joshua Tree style desert together in the browser. One controller moves both at once.
+
+| | Gamepad | Keyboard and mouse | Touch |
+|---|---|---|---|
+| Walk | left stick or D-pad | WASD or arrows | drag on the left half |
+| Look | right stick | drag, or click to capture the mouse | drag on the right half |
+| Jog | A, B, RB, R2 or stick click | Shift or Space | push the drag further |
+
+- `build_couple.py` builds each walker (`WHO=him` or `WHO=her`, `FAST=1` for a quick draft) and writes `play/him.glb` and `play/her.glb`. These two files are git-ignored, so run it before serving `play/`.
+- `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also simulates the long hair and sash.
+- `play/world.js`: terrain, sky, sun, footprints, wreck, ruins and collisions.
+- `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
+- `play/game.js`: walking the pair side by side, and the camera. `play/input.js`: controls.
+
+To run it locally:
+
+```bash
+python3 -m http.server -d human-3d/play 8000
+```
+

@@ -1,2 +1,5 @@
 .cache/
 __pycache__/
+
+# playable characters: rebuilt by build_couple.py, kept out of the public repository
+play/*.glb
