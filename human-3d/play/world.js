@@ -8,16 +8,23 @@ const { sin, cos, PI, abs, min, max, hypot, floor } = Math;
 export const SUN = new THREE.Vector3(-.42, .235, .88).normalize(), WIND = new THREE.Vector3(.93, 0, -.36).normalize();
 const mix = (a, b, t) => a + (b - a) * t, sat = x => min(1, max(0, x)); export const smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-export function height(x, z) {
+// ---- where the house stands: the sand is levelled there, and indoors the floor is whatever house.js says it is
+export const HOME = { x: 2, z: -26, x0: -11.6, z0: -7.6, x1: 7.8, z1: 6.2, y: 0 };
+let floorAt = null; export const setFloor = f => { floorAt = f; };
+export const padDist = (x, z) => hypot(max(HOME.x + HOME.x0 - x, 0, x - HOME.x - HOME.x1), max(HOME.z + HOME.z0 - z, 0, z - HOME.z - HOME.z1));
+export function height(x, z) { const d = padDist(x, z); if (d > 9) return dune(x, z); const k = smooth(1, 9, d), g = HOME.y + (dune(x, z) - HOME.y) * k, f = d < .1 && floorAt ? floorAt(x, z) : null; return f === null ? g : f; }
+function dune(x, z) {
   const a = x * .024 + 1.25 * sin(z * .0135 + .7) + .5 * sin(x * .017 - z * .021), c = .5 + .5 * sin(a + .35 * sin(a));
   const r = hypot(x, z - 60), m = smooth(330, 820, r), q = abs(sin(x * .0061 + 1.7 * sin(z * .0047))) * abs(sin(z * .0073 + 1.3 * sin(x * .0052) + 1.)), f = abs(sin(x * .021 + z * .017 + 2. * sin(z * .013)));   // the ring of bare mountains
   let h = 150 * m * (.22 + q) * (.78 + .22 * f) + 3.2 * c * c * (.62 + .38 * sin(z * .009 + x * .004 + 1.)) + .9 * sin(x * .045 + z * .03 + 1.2 * sin(z * .02)) + .28 * sin(x * .13 + .8 * sin(z * .09)) * sin(z * .11);
   return h;
 }
-const HGLSL = `
-float H(vec2 p){float x=p.x,z=p.y;float a=x*.024+1.25*sin(z*.0135+.7)+.5*sin(x*.017-z*.021);float c=.5+.5*sin(a+.35*sin(a));
+HOME.y = dune(HOME.x, HOME.z);
+const F_ = v => v.toFixed(5), HGLSL = `
+float H0(vec2 p){float x=p.x,z=p.y;float a=x*.024+1.25*sin(z*.0135+.7)+.5*sin(x*.017-z*.021);float c=.5+.5*sin(a+.35*sin(a));
  float r=length(vec2(x,z-60.)),m=smoothstep(330.,820.,r),q=abs(sin(x*.0061+1.7*sin(z*.0047)))*abs(sin(z*.0073+1.3*sin(x*.0052)+1.)),f=abs(sin(x*.021+z*.017+2.*sin(z*.013)));
  return 150.*m*(.22+q)*(.78+.22*f)+3.2*c*c*(.62+.38*sin(z*.009+x*.004+1.))+.9*sin(x*.045+z*.03+1.2*sin(z*.02))+.28*sin(x*.13+.8*sin(z*.09))*sin(z*.11);}
+float H(vec2 p){vec2 q=max(max(vec2(${F_(HOME.x + HOME.x0)},${F_(HOME.z + HOME.z0)})-p,p-vec2(${F_(HOME.x + HOME.x1)},${F_(HOME.z + HOME.z1)})),0.);float d=length(q);return d>9.?H0(p):mix(${F_(HOME.y)},H0(p),smoothstep(1.,9.,d));}
 vec3 HN(vec2 p){float e=.12;return normalize(vec3(H(p-vec2(e,0.))-H(p+vec2(e,0.)),2.*e,H(p-vec2(0.,e))-H(p+vec2(0.,e))));}`;
 export function normalAt(x, z, out) { const e = .15; return out.set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)).normalize(); }
 const NOISE = `
@@ -172,15 +179,16 @@ export function createWorld(scene, renderer) {
   }
   { // wind-worn rocks
     const mk = s => { const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + .26 * sin(v.x * 2.3 + s) * sin(v.y * 2.9 + s * 2) + .13 * sin(v.z * 5.1 + s * 3 + v.x * 3) + .05 * sin(v.y * 13 + v.x * 7 + s); const st = 1 - .05 * (abs(sin(v.y * 9 + s))); v.multiplyScalar(f * st); p.setXYZ(i, v.x, v.y * .66, v.z); } g.computeVertexNormals(); return g; };
-    for (let k = 0; k < 3; k++) { const N = 90, o = new THREE.InstancedMesh(mk(k * 2.1 + 1), rockM, N); for (let i = 0; i < N; i++) { const cl = floor(rnd() * 14), ca = cl * 2.4, cr = 14 + cl * 15, sc = i % 30 === 0 ? 1 + rnd() * 1.2 : .05 + rnd() ** 3 * .6; let x = sin(ca) * cr + (rnd() - .5) * 17, z = 30 + cos(ca) * cr + (rnd() - .5) * 17; if (hypot(x, z) < 5) x += 9; M.compose(P.set(x, height(x, z) - sc * .18, z), Q.setFromEuler(new THREE.Euler(rnd() * .5, rnd() * 6.3, rnd() * .5)), One.set(sc * (.8 + rnd() * .5), sc * (.7 + rnd() * .5), sc)); o.setMatrixAt(i, M); if (sc > .3) block(x, z, sc * 1.05); } o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); }
+    for (let k = 0; k < 3; k++) { const N = 90, o = new THREE.InstancedMesh(mk(k * 2.1 + 1), rockM, N); for (let i = 0; i < N; i++) { const cl = floor(rnd() * 14), ca = cl * 2.4, cr = 14 + cl * 15, sc = i % 30 === 0 ? 1 + rnd() * 1.2 : .05 + rnd() ** 3 * .6; let x = sin(ca) * cr + (rnd() - .5) * 17, z = 30 + cos(ca) * cr + (rnd() - .5) * 17; if (hypot(x, z) < 5) x += 9; if (padDist(x, z) < 4 + sc) { x += 34; z -= 12; } M.compose(P.set(x, height(x, z) - sc * .18, z), Q.setFromEuler(new THREE.Euler(rnd() * .5, rnd() * 6.3, rnd() * .5)), One.set(sc * (.8 + rnd() * .5), sc * (.7 + rnd() * .5), sc)); o.setMatrixAt(i, M); if (sc > .3) block(x, z, sc * 1.05); } o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); }
   }
   One.set(1, 1, 1);
-  const flora = plants(scene, { height, uTime, colliders, solid, solids, smooth });
+  const flora = plants(scene, { height, padDist, uTime, colliders, solid, solids, smooth });
   // ---- exact hits against the static meshes
   scene.updateMatrixWorld(true); const ray = new THREE.Raycaster(); for (const o of solids) { o.geometry.computeBoundingSphere(); o.geometry.computeBoundsTree(); o.computeBoundingSphere?.(); } ray.firstHitOnly = true; const _m = new THREE.Matrix3();
   function hit(from, dir, far) { ray.set(from, dir); ray.near = 0; ray.far = far; let best = null; for (const o of solids) { const r = []; o.raycast(ray, r); for (const h of r) if (!best || h.distance < best.d) { best = { d: h.distance, n: h.face.normal, o: h.object, i: h.instanceId }; } } if (best) { { const mw = best.i === undefined ? best.o.matrixWorld : new THREE.Matrix4().fromArray(best.o.instanceMatrix.array, best.i * 16).premultiply(best.o.matrixWorld); best.n = best.n.clone().applyNormalMatrix(_m.getNormalMatrix(mw)); } if (best.n.dot(dir) > 0) best.n.negate(); } return best; }
   const snap = new THREE.Vector3();
-  return { detail: 1, colliders, hit, print, puff, sun, update(dt, p) {
+  return { detail: 1, indoors: false, colliders, solids, hit, print, puff, sun, sky, skyMat, dunes, resolve: null, update(dt, p) {
+    sm_.visible = !this.indoors;
     flora(p, this.detail); uTime.value += dt; uC.value.set(p.x, p.z);
     snap.copy(p).multiplyScalar(4).round().divideScalar(4); sun.target.position.copy(snap); sun.position.copy(snap).addScaledVector(SUN, 130);
     for (const s of puffs) if (s.visible) { const u = s.userData; u.t += dt; const a = u.t / .9; if (a > 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.z += u.vz * dt; s.position.y += (.22 - .12 * a) * dt; s.scale.setScalar((.10 + .55 * a) * (.7 + .5 * u.k)); s.material.opacity = .30 * u.k * (1 - a) * smooth(0, .12, a); s.material.rotation = u.r + a; }

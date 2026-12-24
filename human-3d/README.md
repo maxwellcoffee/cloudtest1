@@ -50,6 +50,17 @@ Two people walk a Joshua Tree style desert together in the browser. One controll
 - `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
 - `play/game.js`: walking the pair side by side, and the camera. `play/input.js`: controls.
 
+### The house (in progress)
+
+The new version starts indoors, in first person, in front of a mirror. These parts are being built and will keep changing:
+
+- `play/house.js` and `play/house/`: loads the floor plan (`plan.json`) and each room (`<room>.glb` plus `<room>.js` for the things you can touch). Handles walls, mirrors and which rooms are drawn.
+- `house/`: Blender scripts that model each room, sharing `kit.py`. Every texture is generated.
+- `play/demons/` and `demons/`: nine emotions as floating heads, and the scripts that sculpt them.
+- `play/moves.js`, `play/arms.js`: body movement, and swords and magic. `play/interact.js`, `play/ui.js`: touching things, captions and choices.
+
+Room scripts run in the same environment as `build_couple.py`, for example `.cache/v/bin/python house/kitchen.py`.
+
 To run it locally:
 
 ```bash

@@ -60,7 +60,7 @@ function boulder(seed, far) {   // weathered monzogranite: a jointed block with 
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setIndex(idx); o.computeVertexNormals(); return o;
 }
 
-export function plants(scene, { height, uTime, colliders, solid, solids, smooth }) {
+export function plants(scene, { height, padDist, uTime, colliders, solid, solids, smooth }) {
   const small = innerWidth < 800, R = rng(2024), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), Sc = V(), E = new THREE.Euler();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide });
   mat.onBeforeCompile = s => { s.uniforms.uTime = uTime;   // wind sway, and sun glowing through thin leaves
@@ -72,14 +72,14 @@ export function plants(scene, { height, uTime, colliders, solid, solids, smooth 
   const kinds = [];
   const kind = (make, seeds, near, caps, shadow = true) => seeds.map(sd => { const k = { items: [], near, m: [false, true].map((far, l) => { const o = new THREE.InstancedMesh(make(sd, far), mat, caps[l]); o.count = 0; o.frustumCulled = false; o.castShadow = shadow && !far; o.receiveShadow = true; scene.add(o); return o; }) }; kinds.push(k); return k; });
   const put = (k, x, z, s, tilt = .06, sink = 0) => { M.compose(P.set(x, height(x, z) - sink, z), Q.setFromEuler(E.set((R() - .5) * tilt, R() * 6.3, (R() - .5) * tilt)), Sc.setScalar(s)); k.items.push({ x, z, m: M.clone() }); };
-  const free = (x, z, r) => { for (const c of colliders) if (hypot(x - c.x, z - c.z) < c.r + r) return false; return hypot(x, z) > 2.6 + r; };
+  const free = (x, z, r) => { for (const c of colliders) if (hypot(x - c.x, z - c.z) < c.r + r) return false; return hypot(x, z) > 2.6 + r && padDist(x, z) > 1.4 + r * 2; };
 
   // ---- boulder piles
   const granite = solid('.47,.355,.265', '.64,.51,.395', { bump: .055, dust: .35, lines: 'float sp=vn(vW.xz*34.+vW.y*21.);diffuseColor.rgb*=.88+.24*sp;float st=smoothstep(.55,.72,fbm(vec2(vW.x*1.1+vW.z*.9,vW.y*.16)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.135,.095),.50*st*smoothstep(.55,-.1,abs(wn.y)-.15));' });
   const rocks = [], add = (x, y, z, sx, sy, sz, ry, t = .22) => rocks.push([x, y, z, sx, sy, sz, ry, (R() - .5) * t, (R() - .5) * t]);
   const pile = (cx, cz, S, n) => { const got = []; for (let i = 0; i < n; i++) { const t = i / n, a = i * 2.4 + R(), d = S * (1 - t) ** .7 * (.30 + .95 * R()), s = S * (.52 - .26 * t) * (.65 + .6 * R()), x = cx + cos(a) * d, z = cz + sin(a) * d; let y = height(x, z) + s * .30; for (const g of got) { const h = hypot(x - g.x, z - g.z), rr = (s + g.s) * .80; if (h < rr) y = max(y, g.y + (s + g.s) * .50 * sqrt(max(0, 1 - (h / rr) ** 2))); y = min(y, height(cx, cz) + S * (1.05 - .55 * d / S)); } got.push({ x, y, z, s }); add(x, y, z, s * (.9 + .5 * R()), s * (.68 + .3 * R()), s * (.85 + .35 * R()), R() * 6.3); }
     for (let i = 0; i < n * 2; i++) { const a = R() * 6.3, d = S * (1.15 + .9 * R()), s = S * (.04 + .12 * R() ** 2), x = cx + cos(a) * d, z = cz + sin(a) * d; add(x, height(x, z) + s * .25, z, s, s * .75, s, R() * 6, .8); } colliders.push({ x: cx, z: cz, r: S * .55 }); };
-  [[-17, 20, 3.4, 13], [21, 33, 5.2, 20], [-27, -14, 7, 20], [30, -8, 5.4, 16], [-14, 64, 7, 26], [60, 62, 13, 34], [4, -42, 9, 24], [-66, 22, 12, 32], [70, 6, 9, 22], [-36, 142, 14, 36], [96, 128, 16, 36], [-120, 60, 18, 38], [22, 104, 6, 15], [118, 40, 14, 30], [-70, -60, 15, 34], [58, -66, 13, 30], [0, 240, 20, 40], [-150, 170, 24, 44], [170, 190, 24, 44]].forEach(a => pile(...a));
+  [[-17, 20, 3.4, 13], [21, 33, 5.2, 20], [-33, -14, 7, 20], [30, -8, 5.4, 16], [-14, 64, 7, 26], [60, 62, 13, 34], [8, -60, 9, 24], [-66, 22, 12, 32], [70, 6, 9, 22], [-36, 142, 14, 36], [96, 128, 16, 36], [-120, 60, 18, 38], [22, 104, 6, 15], [118, 40, 14, 30], [-70, -60, 15, 34], [58, -66, 13, 30], [0, 240, 20, 40], [-150, 170, 24, 44], [170, 190, 24, 44]].forEach(a => pile(...a));
   const stones = []; for (let k = 0; k < 4; k++) { const L = rocks.filter((_, i) => i % 4 === k), o = [false, true].map(far => { const m = new THREE.InstancedMesh(boulder(k * 7 + 3, far), granite, L.length); m.count = 0; m.castShadow = !far; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; }); solids.push(o[0]);
     stones.push({ near: 34, rock: true, m: o, items: L.map(([x, y, z, sx, sy, sz, ry, rx, rz]) => ({ x, z, s: max(sx, sz), m: new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), Sc.set(sx, sy, sz)) })) }); }
 

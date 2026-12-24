@@ -1,0 +1,294 @@
+"""The office and guest room: bed with a rumpled duvet, shoji screens, pink floor mattress, futon pile, long oak desk under the forest picture, red cabinets.
+   office_art.py paints the pictures and cloth. x -9.6..-5, z 0.6..5.0, door in the north wall at x -7.45..-6.6, window in the south wall."""
+import sys, pathlib, hashlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from kit import *
+import office_art as A
+DRAFT = "draft" in sys.argv; F = room("office")["y"]; CEIL = room("office")["ceil"]; start("office"); sin, cos, pi = math.sin, math.cos, math.pi
+lin = lambda *c: tuple((v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (q / 255 for q in c))
+
+# ------------------------------------------------------------------ materials
+forest = mat("forest", rough=.30, image=image("forest", A.flip(A.keep("forest", 3, A.forest)))); art = mat("paper", rough=.80, image=image("paper", A.flip(A.keep("atlas", 1, A.atlas))), two=True)
+oak = mat("oak", rough=.52, image=image("oak", A.keep("oak", 2, A.oak)), scale=.8); pine = mat("pine", rough=.55, image=image("pine", A.keep("pine", 1, A.pine)), scale=1.6)
+pk = A.keep("pink", 2, A.pink); pink = mat("pink", rough=.80, image=image("pink_c", pk[..., :3]), normal=image("pink_n", pk[..., 3:], True), scale=1 / .30)
+cotN = image("cotton_n", A.keep("cotton", 2, A.cotton), True); cotton = mat("cotton", (.80, .775, .74), .92, normal=cotN, scale=2.0); futon = mat("futon", (.80, .735, .67), .94, normal=cotN, scale=2.6)
+for m, k in ((cotton, .20), (futon, .14), (pink, .6)): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]
+matte = vcol("matte", .82); gloss = vcol("gloss", .34); red = mat("red_lacquer", lin(172, 10, 28), .20); chrome = mat("chrome", (.62, .60, .57), .25, 1.); gold = mat("gold", lin(206, 158, 70), .28, 1.)
+paper = mat("shoji_paper", (.80, .775, .735), .95, two=True); white = mat("paint", (.80, .785, .75), .45); wall = mat("closet_wall", (.655, .612, .562), .9); leather = mat("leather", lin(188, 78, 34), .42); opal = mat("opal", (.86, .85, .82), .32); blue = mat("blue_glass", lin(18, 132, 176), .08)
+def furmat():
+    a = A.keep("fur", 1, A.fur)[::-1]; h, w = a.shape[:2]; im = bpy.data.images.new("fur", w, h, alpha=True); im.pixels.foreach_set(np.ascontiguousarray(a, np.float32).ravel()); im.update(); im.pack(); m = mat("fleece", rough=.95, image=im, two=True); nt = m.node_tree
+    t = next(n for n in nt.nodes if n.type == "TEX_IMAGE"); r = nt.nodes.new("ShaderNodeMath"); r.operation = "ROUND"; nt.links.new(t.outputs["Alpha"], r.inputs[0]); nt.links.new(r.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"]); return m
+fleece = furmat()
+BLACK, GREY, WHITE = lin(26, 26, 28), lin(70, 72, 78), lin(236, 233, 226)
+
+# ------------------------------------------------------------------ helpers
+def n3(p, f, seed=0):                                               # smooth value noise at points (n, 3)
+    r = np.random.default_rng(seed); o = 0
+    for k in range(7): d = r.normal(size=3); d *= f * r.uniform(.6, 1.6) / np.linalg.norm(d); o = o + np.sin(p @ d + r.uniform(0, 6.28) + 1.1 * np.sin(p @ (np.roll(d, 1) * .6) + k))
+    return o / 2.6
+def verts(o): a = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get("co", a); return a.reshape(-1, 3)
+def setv(o, a): o.data.vertices.foreach_set("co", np.asarray(a, np.float32).ravel()); o.data.update(); return o
+def move(objs, M):
+    for o in objs: o.matrix_world = M @ o.matrix_world
+    bpy.context.view_layer.update(); return objs
+def place(objs, x, y, z, ry=0, rx=0, rz=0):                         # built round the origin, then set down
+    return move(objs, Matrix.Translation(P(x, y, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z") @ Matrix.Rotation(math.radians(rx), 4, "X") @ Matrix.Rotation(math.radians(-rz), 4, "Y"))
+def cell(o, name):                                                  # squeeze 0..1 UVs into one cell of the atlas
+    x, y, w, h = A.ATLAS[name]; uv = o.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get("uv", a); a = np.clip(a.reshape(-1, 2), .01, .99); a = np.stack([(x + a[:, 0] * w) / 1024, 1 - (y + (1 - a[:, 1]) * h) / 1024], 1); uv.foreach_set("uv", a.astype(np.float32).ravel()); return o
+def pic(name, w, h, at, ry=0, rx=0): return cell(picture("pic_" + name, w, h, art, at, ry, rx), name)
+def leaf(name, w, d, at, ry=0, curl=.004, seed=0):                  # a sheet of paper lying down, picture side up
+    r = np.random.default_rng(seed); a, b = r.uniform(-1, 1, 2); return cell(grid("sheet", w, d, 5, 6, art, at, ry, lambda x, z: (0, .0015 + curl * (a * (x / w) + b * (z / d)) ** 2 * 4 + curl * .3 * abs(sin(x * 30 + z * 22)), 0)), name)
+def pad(w, h, d, at, ry, col, m=None): return tint(box("pad", w, h, d, at, None, ry, bevel=.0015, seg=1), col, m or matte)
+def plump(name, w, h, d, m, n=(26, 8, 24), ribs=0, r=.06, wr=.004, seed=1, seam=0):
+    """a soft slab round the origin, base at y 0: rounded sides, optional stitched channels across z, a seam round the middle"""
+    bm = bmesh.new(); G = {}; nx, ny, nz = n
+    def vert(*k): return G.get(k) or G.setdefault(k, bm.verts.new((0, 0, 0)))
+    for a, b, f in ((nx, nz, lambda i, k: (i, ny, nz - k)), (nx, nz, lambda i, k: (i, 0, k)), (nx, ny, lambda i, j: (i, j, nz)), (nx, ny, lambda i, j: (nx - i, j, 0)), (nz, ny, lambda k, j: (nx, j, nz - k)), (nz, ny, lambda k, j: (0, j, k))):
+        for i in range(a):
+            for j in range(b): bm.faces.new([vert(*f(*q)) for q in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+    q = np.array([(2 * i / nx - 1, 2 * j / ny - 1, 2 * k / nz - 1) for i, j, k in G]); H = np.array([w, h, d]) / 2; p = q * H; rr = min(r, *(H * .98)); c = np.clip(p, -(H - rr), H - rr); e = p - c; L = np.linalg.norm(e, axis=1); p = np.where(L[:, None] > 1e-6, c + e / np.maximum(L, 1e-6)[:, None] * rr, p); up = q[:, 1]
+    if ribs: t = (q[:, 2] * .5 + .5) * ribs; k = np.abs(np.sin(t * pi)) ** .55; p[:, 1] += np.where(up > 0, 1, .35) * np.abs(up) ** 2 * np.sign(up) * (k - .75) * .030; p[:, 0] -= np.sign(q[:, 0]) * (1 - k) * .012 * np.abs(q[:, 0]) ** 6
+    p[:, 1] += np.sign(up) * np.abs(up) ** 3 * (1 - np.abs(q[:, 0]) ** 4) * (1 - np.abs(q[:, 2]) ** 4) * h * .06
+    if seam: g = np.exp(-(up / .16) ** 2) * (np.maximum(np.abs(q[:, 0]), np.abs(q[:, 2])) > .98); p[:, [0, 2]] *= (1 - seam * g)[:, None]
+    s = p + seed * 3.1; ridge = 1 - 2 * np.abs(np.clip(n3(s * np.array([1, 1, 1.3]), 24, seed), -1, 1)); dirv = p / np.maximum(np.linalg.norm(p / H, axis=1), 1e-6)[:, None] / H; dirv /= np.linalg.norm(dirv, axis=1)[:, None] + 1e-9; p += dirv * (wr * ridge + wr * n3(s, 60, seed + 1) * .5)[:, None]; p[:, 1] += h / 2
+    for v, a in zip(G.values(), p): v.co = (a[0], -a[2], a[1])
+    uvbox(bm); return from_bm(name, bm, m)
+def cloth(name, o, solids, frames=60, bend=.6, stretch=20, mass=.25, dist=.008, ver=0, shrink=0., pin=None):
+    """lets a sheet fall over solids and keeps the shape (cached)"""
+    v = verts(o); key = hashlib.md5(repr((ver, frames, bend, stretch, mass, dist, shrink, v.shape, np.round(v, 3).tobytes(), [np.round(np.array(s.matrix_world.translation), 3).tolist() + [len(s.data.vertices)] for s in solids])).encode()).hexdigest()[:10]; f = A.CACHE / f"cloth_{name}_{key}.npy"
+    if f.exists(): return setv(o, np.load(f))
+    sc = bpy.context.scene; sc.frame_start, sc.frame_end = 1, frames; bpy.context.view_layer.update()
+    for s in solids: s.modifiers.new("hit", "COLLISION"); s.collision.thickness_outer = dist; s.collision.cloth_friction = 20; s.collision.use_culling = False
+    m = o.modifiers.new("c", "CLOTH"); q = m.settings; q.quality = 6; q.mass = mass; q.tension_stiffness = q.compression_stiffness = stretch; q.shear_stiffness = stretch * .5; q.bending_stiffness = bend; q.tension_damping = q.compression_damping = 10; q.air_damping = 2; q.shrink_min = shrink; m.collision_settings.distance_min = dist; m.collision_settings.collision_quality = 3; m.collision_settings.use_self_collision = True; m.collision_settings.self_distance_min = dist * .8; m.point_cache.frame_start = 1; m.point_cache.frame_end = frames
+    if pin is not None: g = o.vertex_groups.new(name="pin"); g.add([int(i) for i in pin], 1., "REPLACE"); q.vertex_group_mass = "pin"
+    for k in range(1, frames + 1): sc.frame_set(k); k % 15 == 0 and log(name, k)
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); a = np.empty(len(e.data.vertices) * 3, np.float32); e.data.vertices.foreach_get("co", a); o.modifiers.clear(); [s.modifiers.clear() for s in solids]; sc.frame_set(1); a = a.reshape(-1, 3); np.save(f, a); return setv(o, a)
+def poly(name, pts, t, m, at=(0, 0, 0), ry=0, bevel=.004, holes=()):
+    """a flat board of thickness t with this outline, standing in the x,y plane, face to +z"""
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = t / 2 - bevel; cu.bevel_depth = bevel; cu.bevel_resolution = 1; cu.offset = -bevel
+    for L in (pts, *holes):
+        sp = cu.splines.new("POLY"); sp.points.add(len(L) - 1); sp.use_cyclic_u = True
+        for q, (x, y) in zip(sp.points, L): q.co = (x, y, 0, 1)
+    o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); me.materials.clear(); me.transform(Matrix.Rotation(pi / 2, 4, "X")); bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); o = from_bm(name, bm, m, at, ry); bpy.data.meshes.remove(me); return sharp(o, 30)
+def rrect(w, h, r, n=6, x=0, y=0): return [(x + sx * (w / 2 - r) + r * cos(a), y + sy * (h / 2 - r) + r * sin(a)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for a in np.radians(np.linspace(a0, a0 + 90, n + 1))]
+def V(shape, *a, col, m=None, **k): shape is box and k.setdefault("seg", 1); i = max(j for j, q in enumerate(a) if isinstance(q, (tuple, list))); return tint(shape(*a[:i + 1], None, *a[i + 1:], **k), col, m or matte)    # a tinted prop: the usual arguments, without the material
+
+def one(name, *objs):                                                # ix() for a mix of tinted and textured pieces: the textured ones get plain white, or they would turn black
+    for o in objs:
+        if not o.data.color_attributes.get("Col"): a = o.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER"); a.data.foreach_set("color_srgb", np.ones(len(a.data) * 4, np.float32))
+    return ix(name, *objs)
+
+# ------------------------------------------------------------------ the closet beside the door; the bed stands against it
+cx0, cz1 = -6.46, 1.98; box("closet", -5.0 - cx0, CEIL - F + .02, cz1 - .60, ((cx0 - 5.0) / 2, F - .01, (cz1 + .60) / 2), wall, bevel=.003)
+dz, dw, dh = 1.62, .50, 2.0; box("closet_door", .022, dh, dw, (cx0 - .012, F + .012, dz), white, bevel=.003)
+for z, w, y, h in ((dz - dw / 2 - .032, .055, 0, dh + .07), (dz + dw / 2 + .032, .055, 0, dh + .07), (dz, dw + .008, dh + .017, .053)): box("casing", .026, h, w, (cx0 - .012, F + y, z), white, bevel=.005)
+lathe("knob", [(0, 0), (.026, 0), (.027, .004), (.012, .010), (.010, .026), (.022, .034), (.026, .046), (.020, .056), (0, .058)], (0, 0, 0), gold, 20); place([bpy.context.scene.objects["knob"]], cx0 - .022, F + .98, dz + .19, 0, 0, 90)
+box("skirt", -5.07 - cx0, .07, .012, ((cx0 - 5.07) / 2, F, cz1 + .005), white, bevel=.003); box("skirt", .012, .07, .06, (cx0 - .006, F, cz1 - .03), white, bevel=.003)
+
+# ------------------------------------------------------------------ the low bed: black steel, a mattress, and a duvet nobody straightened
+bx0, bx1, bz0, bz1, BY = -7.10, -5.12, 2.15, 3.45, F + .30
+for z in (bz0 + .03, bz1 - .03): V(box, "rail", bx1 - bx0, .035, .035, ((bx0 + bx1) / 2, BY - .035, z), col=BLACK, m=gloss)
+for x in (bx0 + .02, -6.1, bx1 - .03): V(box, "rail", .035, .035, bz1 - bz0, (x, BY - .036, (bz0 + bz1) / 2), col=BLACK, m=gloss)
+for x in np.linspace(bx0 + .16, bx1 - .16, 11): V(box, "slat", .055, .010, bz1 - bz0 - .04, (x, BY - .004, (bz0 + bz1) / 2), col=BLACK)
+for x in (bx0 + .03, -6.1, bx1 - .04):
+    for z in (bz0 + .03, bz1 - .03): V(box, "leg", .035, BY - F - .03, .035, (x, F, z), col=BLACK, m=gloss)
+V(box, "head", .03, .10, bz1 - bz0, (bx1 + .012, BY - .02, (bz0 + bz1) / 2), col=BLACK, m=gloss)
+place([plump("mattress", 1.93, .17, 1.28, cotton, (20, 6, 16), r=.05, wr=.003, seed=5)], (bx0 + bx1) / 2, BY + .006, (bz0 + bz1) / 2)
+p1, p2 = plump("pillow", .46, .13, .66, cotton, (14, 6, 16), r=.10, wr=.009, seed=8), plump("pillow", .42, .12, .60, cotton, (14, 6, 16), r=.10, wr=.009, seed=12); place([p1], -5.42, BY + .17, 2.42, 6, 0, -7); place([p2], -5.40, BY + .165, 3.05, -9, 0, -5)
+for x, z, w, d, h, c in ((-6.55, 2.45, .52, .40, .17, lin(214, 214, 210)), (-5.95, 2.6, .44, .36, .19, lin(120, 96, 70)), (-6.62, 3.05, .36, .30, .14, lin(66, 74, 92))): V(box, "under_bed", w, h, d, (x, F, z), 6 * (x + 6), bevel=.012, col=c); V(box, "under_bed", w + .015, .022, d + .015, (x, F + h, z), 6 * (x + 6), bevel=.006, col=tuple(.8 * q for q in c))
+def duvet():
+    n = 58 if DRAFT else 76; w, d = 1.94, 1.90; X0, Z0 = -6.36, 2.80
+    def fall(x, z):                                                  # thrown on, not made: ridges, a turned-back corner, a heap towards the wall. Round corners, so none trails on the carpet
+        y = .045 * sin(5 * z + 3 * x + 1) + .050 * sin(8 * x + 4 * z + 1) + .035 * sin(13 * z - 6 * x) + .20 * math.exp(-((x - .55) / .22) ** 2) * (.6 + .4 * sin(4 * z)) + .10 * math.exp(-((x + .35 + .4 * z) / .12) ** 2); q = max(1, ((2 * x / w) ** 4 + (2 * z / d) ** 4) ** .25) - 1
+        return .04 * sin(6 * z) + .04 * sin(11 * z + 4 * x) - .16 * max(0, x) ** 2 - x * q, max(-.1, y), .04 * sin(9 * x + 2) - z * q
+    o = grid("duvet", w, d, n, n, cotton, (X0, BY + .36, Z0), 0, fall)
+    hit = [box("hit", bx1 - bx0 + .02, .18, bz1 - bz0 + .02, ((bx0 + bx1) / 2, BY, (bz0 + bz1) / 2), None, bevel=.03, seg=2), box("hit", 1.6, 1.2, .1, (-5.8, F, cz1 - .042), None, bevel=0), box("floor", 4, .04, 3, (-6, F - .04, 2.8), None, bevel=0)]
+    q = p1.copy(); q.data = p1.data.copy(); bpy.context.collection.objects.link(q); hit.append(q); cloth("duvet", o, hit, 60, bend=2.2, stretch=16, mass=.40, dist=.014, shrink=-.09, ver=4); [bpy.data.objects.remove(h) for h in hit]
+    o = subsurf(o, 1); v = verts(o); me = o.data; N = np.empty(len(v) * 3, np.float32); me.vertices.foreach_get("normal", N); N = N.reshape(-1, 3); v += N * (.016 * n3(v, 11, 6) + .008 * (1 - 2 * np.abs(np.clip(n3(v, 17, 4), -1, 1))) + .003 * n3(v, 60, 5) + .016)[:, None]; setv(o, v); mod(o, "DECIMATE", ratio=.30); v = verts(o)
+    mod(o, "SOLIDIFY", thickness=.034, offset=-1); bm = bmesh.new(); bm.from_mesh(o.data); half = len(v); edge = {e.verts[0].index % half for e in bm.edges if (e.verts[0].index < half) != (e.verts[1].index < half)}; kill = [f for f in bm.faces if all(q.index >= half for q in f.verts) and min(q.co.z for q in f.verts) > BY + .15]; bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); return o
+duvet()
+ob = grid("open_l", .15, .21, 6, 4, art, (0, 0, 0), 0, lambda x, z: (0, .012 * sin((x / .15 + .5) * pi) + .004, 0)), grid("open_r", .15, .21, 6, 4, art, (.15, 0, 0), 0, lambda x, z: (0, .014 * sin((x / .15 + .5) * pi) + .004, 0)); cell(ob[0], "book_l"); cell(ob[1], "book_r")
+cv = V(box, "cover", .315, .004, .22, (.075, -.004, 0), bevel=.0015, col=lin(120, 60, 52)); BOOK = [*ob, cv]                                   # someone's place, kept open on the pillow side
+
+# ------------------------------------------------------------------ shoji: one screen folded beside the bed, one flat against the east wall
+def panel(w, h, cols, rows, back=False):
+    L = []; s, t = .030, .020
+    for x in (-w / 2 + s / 2, w / 2 - s / 2): L.append(box("stile", s, h, t, (x, 0, 0), pine, bevel=.002, seg=1))
+    for o in L:                                                      # grain runs up the stiles
+        u = o.data.uv_layers.active.data; a = np.empty(len(u) * 2, np.float32); u.foreach_get("uv", a); u.foreach_set("uv", a.reshape(-1, 2)[:, ::-1].ravel())
+    for y in (.04, h - s - .001): L.append(box("rail", w - 2 * s, s, t, (0, y, 0), pine, bevel=.002, seg=1))
+    if not back:
+        for i in range(1, cols): L.append(box("mullion", .009, h - .07 - s, .008, (-w / 2 + s + (w - 2 * s) * i / cols, .07, .005), pine, bevel=0))
+        for j in range(1, rows): L.append(box("mullion", w - 2 * s, .009, .007, (0, .07 + (h - .07 - s) * j / rows, .0045), pine, bevel=0))
+    L.append(box("paper", w - 2 * s + .004, h - .07 - s + .004, .002, (0, .069, -.001), paper, bevel=0)); L[-1].name = "paper"; return L
+SH = 1.76
+def screen(x, z, ang, w, back=False, hinge=True, h=SH):               # panels end to end; ang = heading of each
+    hd = 0
+    for k, a in enumerate(ang):
+        a_ = math.radians(a); mx, mz = x + cos(a_) * w / 2, z - sin(a_) * w / 2; place(panel(w, h, 4, 13, back), mx, F, mz, a + (180 if back else 0)); x += cos(a_) * (w + .006); z -= sin(a_) * (w + .006)
+        if hinge and k < len(ang) - 1:
+            for y in (.35, h - .35): cyl("pin", .006, .05, (x, F + y, z), gold, n=10, bevel=0)
+screen(-5.13, 3.62, (176, 2, 174.5), .46)                             # zigzag, nearly closed
+place([], 0, 0, 0)
+for k, z in enumerate((3.98, 4.43)): place(panel(.44, SH, 4, 13, True), -5.115 - .012 * k, F, z, -90, 0, 0)
+
+# ------------------------------------------------------------------ on the floor along the window wall
+place([plump("mattress_pink", 1.86, .115, .76, pink, (30, 6, 16), r=.045, wr=.0035, seed=3, seam=.006)], -6.20, F, 4.40, .8)
+fan = [V(cyl, "fan", .165, .045, (0, 0, 0), bevel=.012, n=40, col=BLACK), V(cyl, "fan", .148, .006, (0, .044, 0), bevel=.002, n=40, col=lin(40, 40, 42))]
+for k in range(5): fan.append(tint(tube("ring", [(.13 * (1 - k * .19) * cos(a), .052, .13 * (1 - k * .19) * sin(a)) for a in np.linspace(0, 2 * pi, 8, endpoint=False)], .0022, None, 4, True, res=3), lin(16, 16, 17)))
+place(fan, -5.44, F + .168, 4.868, 0, 80)
+V(box, "outlet", .072, .115, .008, (-7.33, F + .27, 4.926), bevel=.003, col=WHITE); V(box, "plug", .03, .035, .04, (-7.33, F + .30, 4.905), bevel=.006, col=BLACK)
+tint(tube("cord", [(-7.33, F + .31, 4.885), (-7.35, F + .20, 4.86), (-7.42, F + .012, 4.87), (-7.70, F + .010, 4.83), (-8.1, F + .010, 4.88), (-8.42, F + .05, 4.84)], .0045, None, 6), BLACK)
+
+# the oil heater, with two foam blocks on it
+hx, hz = -8.46, 4.72
+for k in range(7): V(box, "fin", .012, .42, .15, (hx - .13 + k * .043, F + .10, hz), bevel=.006, col=lin(34, 34, 36), m=gloss); V(box, "fin", .040, .05, .15, (hx - .13 + k * .043, F + .10, hz), bevel=.012, col=BLACK, m=gloss); V(box, "fin", .040, .05, .15, (hx - .13 + k * .043, F + .47, hz), bevel=.012, col=BLACK, m=gloss)
+V(box, "heater", .085, .47, .17, (hx + .205, F + .08, hz), bevel=.02, seg=3, col=BLACK, m=gloss); V(box, "heater", .40, .025, .19, (hx, F + .525, hz), bevel=.01, col=BLACK, m=gloss)
+for x in (-.12, .17): V(box, "heater", .05, .06, .26, (hx + x, F + .03, hz), bevel=.012, col=BLACK, m=gloss); [V(cyl, "wheel", .028, .018, (hx + x - .009, F + .03, hz + s * .11), rz=90, bevel=.004, n=16, col=BLACK, base=False) for s in (-1, 1)]
+V(cyl, "dial", .022, .012, (hx + .25, F + .42, hz), rz=-90, n=20, col=lin(200, 200, 196)); V(cyl, "dial", .016, .012, (hx + .25, F + .33, hz), rz=-90, n=20, col=lin(200, 200, 196))
+V(box, "foam", .13, .035, .17, (hx + .09, F + .551, hz), 4, bevel=.012, seg=3, col=lin(238, 236, 232)); V(box, "foam", .16, .045, .15, (hx - .09, F + .551, hz + .005), -5, bevel=.012, seg=3, col=lin(226, 222, 168))
+
+# three folded futons, still warm from the sun; each is its own thing so they can become a fort
+FX, FZ = -8.45, 2.30
+for k, (dx, dz, ry, y) in enumerate(((.00, .0, 3, 0), (.012, -.012, 1, .150), (-.01, .01, 5, .300))):
+    a, b = plump("fold", .66, .083, .60, futon, (14, 6, 20), 4, r=.040, wr=.0035, seed=20 + k), plump("fold", .66, .083, .60, futon, (14, 6, 20), 4, r=.040, wr=.0035, seed=30 + k); place([b], 0, .070, 0); fold = tint(tube("piping", [(-.325, .076, -.29), (-.33, .078, .0), (-.325, .076, .29), (0, .074, .305), (.325, .076, .29)], .0035, None, 6, res=4), lin(120, 104, 92)); o = one(f"futon_{k}", a, b, fold); place([o], FX + dx, F + y, FZ + dz, ry)
+def roof():                                                          # a sheet for the fort: hidden until they build one
+    n = 34; W, D = 1.75, 1.16; o = grid("fort_roof", W, D, n, 26, cotton, (0, 0, 0), 0, None); v = verts(o); x, z = v[:, 0], -v[:, 1]; pk = np.maximum(.0, 1 - np.abs(x + .52) / .30) ** 1.5 + np.maximum(0, 1 - np.abs(x - .55) / .30) ** 1.5; sag = -.13 * np.cos(np.clip(x / .55, -1, 1) * pi / 2) * (1 - .3 * (z / D) ** 2); hang = -np.maximum(0, np.abs(x) - .60) * 1.6; hz_ = -np.maximum(0, np.abs(z) - .36) * 1.15
+    v[:, 2] = .05 * pk + sag + hang + hz_ + .012 * n3(np.stack([x, z, 0 * x], 1), 16, 2) + .022 * np.sin(x * 21 + 2 * np.sin(z * 4)) * np.clip((np.abs(z) - .3) * 3, 0, 1); v[:, 0] *= 1 - .12 * np.clip(np.abs(x) - .6, 0, 1); v[:, 1] *= 1 - .18 * np.clip(np.abs(z) - .36, 0, 1) / .3; setv(o, v); mod(o, "SOLIDIFY", thickness=.008, offset=0); o.data.shade_smooth(); ix("fort_roof", o); pivot(o, 0, 0, 0); o.matrix_world = Matrix.Translation(P(-6.2, F + 1.245, 4.33)); return o
+ROOF = roof()
+
+# ------------------------------------------------------------------ the red cabinets along the west wall
+XW = -9.525
+def locker(z0, z1, h, d):
+    x1 = XW + d; w = z1 - z0; box("locker", d, h - .045, w, (XW + d / 2, F + .045, (z0 + z1) / 2), red, bevel=.006); n = 3
+    for x in (XW + .04, x1 - .04):
+        for z in (z0 + .04, z1 - .04): V(cyl, "foot", .014, .05, (x, F, z), n=10, bevel=0, col=BLACK)
+    for k in range(n):
+        dw = w / n; z = z0 + dw * (k + .5); box("ldoor", .012, h - .075, dw - .012, (x1 + .005, F + .060, z), red, bevel=.003)
+        for s in range(5): box("louvre", .006, .006, dw * .45, (x1 + .013, F + h - .15 + s * .014, z), red, bevel=.002, seg=1)
+        V(cyl, "lock", .011, .012, (x1 + .010, F + h * .52, z + dw * .36), rz=-90, n=16, col=WHITE, m=chrome); box("pull", .010, .055, .012, (x1 + .016, F + h * .52 + .025, z + dw * .36), chrome, bevel=.003)
+locker(1.46, 2.92, .57, .43)
+pz, pw, pd, ph = 1.14, .46, .58, .63; box("pedestal", pd - .02, ph - .05, pw, (XW + (pd - .02) / 2, F + .05, pz), red, bevel=.006); box("pedestal", pd + .012, .016, pw + .012, (XW + pd / 2, F + ph, pz), red, bevel=.004)
+for x in (XW + .05, XW + pd - .07):
+    for z in (pz - .18, pz + .18): V(cyl, "castor", .022, .02, (x, F + .024, z), rx=90, n=14, col=BLACK, base=False)
+def drawer(y, h, name=None):
+    x = XW + pd - .02; L = [box("drawer", .020, h, pw - .012, (x + .010, F + y, pz), red, bevel=.004), tube("handle", [(x + .020, F + y + h * .60, pz - .062), (x + .040, F + y + h * .56, pz - .050), (x + .046, F + y + h * .52, pz), (x + .040, F + y + h * .56, pz + .050), (x + .020, F + y + h * .60, pz + .062)], .0045, chrome, 8)]; return L
+drawer(.055, .175); drawer(.236, .175); drawer(.417, .195); V(cyl, "lock", .011, .006, (XW + pd, F + .575, pz - .17), rz=-90, n=16, col=WHITE, m=chrome)
+
+# printer, power bank, sheets, the orange bag, the lap board
+T = F + .57; pr = [V(box, "printer", .25, .185, .36, (0, 0, 0), bevel=.022, seg=3, col=lin(232, 229, 220), m=gloss), V(box, "printer", .13, .012, .27, (.015, .180, 0), rz=-6, bevel=.004, col=lin(28, 28, 30), m=gloss), V(box, "printer", .02, .035, .27, (.120, .055, 0), bevel=.003, col=lin(30, 30, 32)), V(box, "printer", .15, .008, .24, (.19, .012, 0), bevel=.003, col=lin(222, 218, 208), m=gloss), leaf("plain", .16, .21, (.19, .022, 0), 90)]
+for k in range(4): pr.append(V(box, "printer", .10, .002, .24, (.015, .193, 0), rz=-6, bevel=0, col=lin(60 + k * 8, 60 + k * 8, 62 + k * 8), m=gloss)); pr[-1].matrix_world.translation.x += (k - 1.5) * .024
+place(pr, XW + .165, T, 2.62, -4)
+V(box, "bank", .075, .020, .13, (-9.22, T + .001, 2.21), 14, bevel=.006, col=lin(228, 226, 222), m=gloss); tint(tube("bank_cord", [(-9.24, T + .012, 2.15), (-9.27, T + .006, 2.08), (-9.36, T + .005, 2.12), (-9.30, T + .005, 2.02), (-9.19, T + .005, 1.98), (-9.16, T + .008, 2.03)], .0028, None, 6), BLACK)
+V(box, "board", .27, .004, .37, (-9.30, T + .001, 1.86), -6, bevel=.001, col=lin(118, 110, 98)); cell(o := grid("chalk", .265, .365, 1, 1, art, (-9.30, T + .0068, 1.86), -6), "chalk")
+pad(.245, .022, .31, (-9.31, T + .001, 1.60), 84, lin(110, 84, 58)); pad(.235, .012, .31, (-9.30, T + .024, 1.61), 80, lin(38, 66, 150)); pad(.222, .014, .30, (-9.295, T + .037, 1.62), 82, lin(238, 237, 233)); leaf("sketch", .215, .295, (-9.295, T + .052, 1.62), 82, .001, 3)
+def bag():
+    n, m_ = 40, 18; W, H, D = .33, .185, .115; bm = bmesh.new(); rows = []
+    for j in range(m_ + 1):
+        t = j / m_; y = H * t; prof = (1 - t ** 2.2) ** .55 * (1 - .15 * (1 - t)) if t < 1 else .0; hw = W / 2 * (.94 + .06 * sin(pi * t)) * (1 - .10 * t ** 3); row = []
+        for i in range(n): a = 2 * pi * i / n; ca, sa = cos(a), sin(a); x = hw * math.copysign(abs(ca) ** .55, ca); z = D / 2 * (prof + .06) * math.copysign(abs(sa) ** .8, sa); g = .008 * sin(x * 60 + y * 25) * sin(pi * t) + .006 * sin(x * 120 - y * 60); yy = y - .030 * t * (1 - (2 * x / W) ** 2) ; row.append(bm.verts.new((x, -(z + g * math.copysign(1, sa)), yy)))
+        rows.append(row)
+    for j in range(m_): [bm.faces.new((rows[j][i], rows[j][(i + 1) % n], rows[j + 1][(i + 1) % n], rows[j + 1][i])) for i in range(n)]
+    bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1]); uvbox(bm); L = [from_bm("bag", bm, leather)]
+    zip_ = tube("zip", [(x, H + .002 - .030 * (1 - (2 * x / W) ** 2), 0) for x in np.linspace(-.145, .145, 7)], .0035, gold, 6); L.append(zip_)
+    P0 = [(-.148, .172, .0), (-.13, .11, .058), (-.06, .055, .075), (.03, .045, .078), (.11, .09, .064), (.148, .172, .0)]
+    q = tube("path", P0, .001, None, 4, res=16); v = verts(q).reshape(-1, 4 if len(q.data.vertices) % 4 == 0 else 1, 3).mean(1) if False else None; bpy.data.objects.remove(q)
+    t = np.linspace(0, len(P0) - 1, 400); c = np.stack([np.interp(t, range(len(P0)), np.array(P0)[:, k]) for k in range(3)], 1)
+    for _ in range(3): c[1:-1] = (c[:-2] + c[1:-1] * 2 + c[2:]) / 4
+    for _ in range(40): c[1:-1] = (c[:-2] + c[1:-1] + c[2:]) / 3
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); N = int(s[-1] / .0135)
+    for k in range(N):                                                # chain links, every other one turned
+        p = np.array([np.interp((k + .5) / N * s[-1], s, c[:, i]) for i in range(3)]); d = np.array([np.interp((k + .9) / N * s[-1], s, c[:, i]) for i in range(3)]) - p; bm = bmesh.new(); R, rr = .0090, .0022; vs = [[bm.verts.new(((R + rr * cos(b)) * cos(a) * 1.15, (R + rr * cos(b)) * sin(a) * .72, rr * sin(b))) for b in np.linspace(0, 2 * pi, 4, endpoint=False)] for a in np.linspace(0, 2 * pi, 8, endpoint=False)]
+        for i in range(8): [bm.faces.new((vs[i][j], vs[(i + 1) % 8][j], vs[(i + 1) % 8][(j + 1) % 4], vs[i][(j + 1) % 4])) for j in range(4)]
+        o = from_bm("link", bm, gold); o.matrix_world = Matrix.Translation(P(*p)) @ Vector((d[0], -d[2], d[1])).to_track_quat("X", "Z").to_matrix().to_4x4() @ Matrix.Rotation(pi / 2 * (k % 2) + .3, 4, "X"); L.append(o)
+    return L
+place(bag(), -9.36, T + .055, 1.555, 74, -14)
+def lapboard():                                                      # mint body with a triangular grip, a pink writing face, a hollow for the belly
+    def outline(k):
+        up = [(-.10, .43), (-.085, .455), (.085, .455), (.10, .43), (.115, .375), (.15, .345), (.27, .325), (.31, .285)]; lo = [(.315, .06), (.285, .01), (.23, .0), (.17, .022), (.09, .065), (0, .08)]; return up, lo
+    up, lo = outline(0); body = up + lo + [(-x, y) for x, y in lo[-2::-1]] + [(-x, y) for x, y in up[:3:-1]]; tri = [(-.055, .425), (.055, .425), (0, .350)][::-1]; face = [(-.285, .295), (.285, .295), (.300, .28), (.300, .07), (.27, .022), (.225, .014), (.175, .034), (.09, .080), (0, .094), (-.09, .080), (-.175, .034), (-.225, .014), (-.27, .022), (-.300, .07), (-.300, .28)][::-1]
+    a = tint(poly("lap", body[::-1], .020, None, bevel=.004, holes=[tri]), lin(74, 212, 176), gloss); b = tint(poly("lap", face, .008, None, (0, 0, .011), bevel=.003), lin(236, 178, 204), gloss); L = [a, b] + [V(cyl, "rivet", .005, .003, (x, y, .011), rx=90, n=10, bevel=0, col=lin(190, 220, 210)) for x, y in ((-.16, .320), (.16, .320))]; return L
+place(lapboard(), -9.005, F + .004, 1.80, 90, -11)
+pic("poster", .42, .92, (-9.522, F + 1.52, 1.42), 90)
+V(box, "switch", .008, .115, .072, (-9.526, F + 1.12, .93), bevel=.003, col=WHITE); V(box, "switch", .010, .045, .018, (-9.522, F + 1.155, .93), bevel=.003, col=WHITE)
+
+# ------------------------------------------------------------------ the desk
+DX, DZ, DW, DL, DT = -9.155, 3.96, .74, 1.86, F + .745; top = poly("desk", rrect(DL, DW, .05), .026, oak, (0, 0, 0), bevel=.004); top.data.transform(Matrix.Rotation(-pi / 2, 4, "X")); top.matrix_world = Matrix.Translation(P(DX, DT - .013, DZ)) @ Matrix.Rotation(pi / 2, 4, "Z")
+for z in (3.22, 4.70): V(box, "leg", .07, .68, .10, (DX - .08, F + .03, z), bevel=.008, col=lin(196, 196, 194), m=gloss); V(box, "foot", .60, .035, .075, (DX, F, z), bevel=.01, col=lin(196, 196, 194), m=gloss); V(box, "arm", .56, .03, .06, (DX, DT - .058, z), bevel=.005, col=lin(196, 196, 194), m=gloss)
+V(box, "beam", .05, .05, 1.42, (DX - .08, DT - .078, DZ), bevel=.004, col=lin(196, 196, 194), m=gloss); V(box, "controls", .05, .022, .13, (DX + .33, DT - .049, 3.30), rz=-8, bevel=.005, col=BLACK, m=gloss); [V(box, "key", .004, .006, .010, (DX + .357, DT - .043, 3.26 + .02 * k), bevel=0, col=lin(210, 210, 210)) for k in range(5)]
+
+# the forest, a metre and a half of it, standing on the back of the desk and leaning on the wall
+PW, PH, lean = 1.50, 1.00, -4.0; py = DT + .035 + PH / 2 * cos(math.radians(lean)); pw_ = picture("forest_pic", PW, PH, forest, (-9.478, py, 4.02), 90, lean); M = pw_.matrix_world.copy()
+for sx, sy, a, b in ((0, 1, PW + .10, .034), (0, -1, PW + .10, .034), (1, 0, .034, PH + .03), (-1, 0, .034, PH + .03)): q = V(box, "frame", a, b, .030, (0, 0, 0), bevel=.004, base=False, col=lin(20, 18, 17), m=gloss); q.matrix_world = M @ Matrix.Translation((sx * (PW / 2 + .033), .004, sy * (PH / 2 + .033)))
+for sx, sy, a, b in ((0, 1, PW + .032, .016), (0, -1, PW + .032, .016), (1, 0, .016, PH), (-1, 0, .016, PH)): q = box("fillet", a, b, .012, (0, 0, 0), gold, bevel=.002, seg=1, base=False); q.matrix_world = M @ Matrix.Translation((sx * (PW / 2 + .008), -.004, sy * (PH / 2 + .008)))
+ix("forest", pw_)
+for u, v_, t in ((-.06, -.40, 4), (.17, -.375, -3)): n = tint(grid("note", .072, .072, 4, 4, None, (0, 0, 0), 0, lambda x, z: (0, .002 + .010 * max(0, z + .01) ** 2 * 60, 0)), lin(176, 226, 206)); n.matrix_world = M @ Matrix.Translation((u, -.002, v_)) @ Matrix.Rotation(math.radians(t), 4, "Y") @ Matrix.Rotation(pi / 2, 4, "X")
+
+# globe lamp at the near corner
+G0 = (-9.33, 3.10); V(lathe, "lamp_base", [(0, 0), (.060, 0), (.062, .006), (.050, .018), (.030, .026), (.030, .034), (0, .034)], (G0[0], DT, G0[1]), n=28, col=WHITE, m=gloss)
+lathe("lamp_globe", [(max(1e-4, .136 * sin(a)), .164 - .136 * cos(a)) for a in np.linspace(.20, pi, 26)], (G0[0], DT, G0[1]), opal, 40); ix("lamp_globe", bpy.context.scene.objects["lamp_globe"])
+V(box, "speaker", .085, .125, .085, (-8.955, DT, 3.12), 24, bevel=.016, seg=3, col=lin(58, 68, 82)); tint(tube("cable", [(-8.99, DT + .02, 3.10), (-9.03, DT + .004, 3.03), (-9.0, DT - .03, 2.985), (-8.97, F + .45, 2.965), (-9.02, F + .22, 2.96), (-9.05, F + .02, 3.02)], .003, None, 6), BLACK)
+WHC = lin(232, 230, 224); tint(tube("cable", [(-8.96, DT + .075, 3.165), (-9.06, DT + .05, 3.22), (-9.13, DT + .005, 3.34), (-9.17, DT + .004, 3.60), (-9.16, DT + .004, 3.90), (-9.19, DT + .004, 4.14), (-9.11, DT + .004, 4.25), (-9.01, DT + .004, 4.17)], .0026, None, 6), WHC); V(box, "tip", .008, .006, .026, (-8.995, DT + .001, 4.155), 35, bevel=.002, col=WHC)
+for k, (a, b) in enumerate(((3.0, .0), (3.03, .03))): tint(tube("cable", [(-9.06 + b, DT - .02, a), (-9.0 + b, F + .52, a - .02), (-9.10 - b, F + .30, a + .02), (-8.97 - b, F + .14, a), (-9.10, F + .02, a + .06)], .0026, None, 6), WHC)
+
+# what lies on it, from the window end to the lamp
+def stone(x, z, r, c, sq=(1.2, .62, .9), y=0, m=None, s=1): o = ball("stone", r, (0, 0, 0), None, 2, sq); v = verts(o); setv(o, v * (1 + .10 * n3(v / r, 2.2, s))[:, None]); tint(o, c, m or gloss); place([o], x, DT + r * sq[1] * .92 + y, z, s * 37); return o
+for x, z, w, h, d, c in ((-9.41, 4.80, .09, .055, .06, (150, 62, 40)), (-9.45, 4.71, .05, .085, .05, (172, 84, 50)), (-9.36, 4.74, .045, .035, .05, (120, 48, 34))): V(box, "woodbox", w, h, d, (x, DT, z), x * 40, bevel=.004, col=lin(*c))
+for k in range(9): a = k * .7; tint(tube("sprig", [(-9.44, DT + .08, 4.72), (-9.44 + .02 * cos(a), DT + .11, 4.72 + .02 * sin(a)), (-9.44 + .045 * cos(a), DT + .125 + .012 * (k % 3), 4.72 + .045 * sin(a))], .0022, None, 4, res=2), lin(120, 96, 60))
+V(cyl, "disc_stand", .018, .010, (-9.36, DT, 4.60), n=18, col=lin(200, 176, 130)); V(cyl, "disc_stand", .003, .035, (-9.36, DT + .008, 4.60), n=8, bevel=0, col=lin(200, 176, 130)); V(cyl, "disc", .040, .010, (-9.36, DT + .078, 4.60), rx=90, ry=70, n=30, col=lin(238, 206, 172), base=False)
+leaf("plain", .15, .21, (-9.02, DT, 4.74), 96, .003, 5); leaf("page", .21, .29, (-9.00, DT + .001, 4.46), 96, .002, 6); stone(-9.05, 4.50, .034, lin(28, 26, 48), s=3); stone(-8.98, 4.43, .016, lin(206, 160, 82), s=4); stone(-9.03, 4.40, .018, lin(214, 174, 110), s=5)
+pad(.21, .008, .16, (-9.22, DT, 4.40), 78, lin(236, 230, 200)); bg = ball("blue_globe", .036, (-9.21, DT + .008 + .035, 4.38), blue, 3); veins = [tint(tube("vein", [(-9.21 + .0362 * sin(t) * cos(p + t * .8), DT + .043 + .0362 * cos(t), 4.38 + .0362 * sin(t) * sin(p + t * .8)) for t in np.linspace(.3, 2.8, 6)], .0013, None, 4, res=3), lin(110, 206, 226), gloss) for p in (0, 1.4, 2.9, 4.4)]; one("blue_globe", bg, *veins)
+leaf("plain", .09, .12, (-9.36, DT, 4.46), 80, .002, 7); leaf("plain", .10, .13, (-9.36, DT, 4.32), 100, .002, 8)
+for x, z, r, c, s in ((-9.26, 4.13, .026, (20, 20, 22), 6), (-9.27, 3.98, .020, (58, 42, 44), 7), (-9.235, 3.91, .019, (30, 32, 30), 8), (-9.24, 4.06, .010, (140, 196, 160), 9), (-9.24, 3.52, .014, (150, 206, 170), 10), (-9.27, 3.60, .013, (146, 178, 214), 11), (-9.27, 3.56, .018, (240, 156, 178), 12)): stone(x, z, r, lin(*c), s=s)
+V(lathe, "cactus", [(0, 0), (.011, 0), (.014, .02), (.014, .05), (.010, .068), (0, .074)], (-9.41, DT, 4.29), n=12, col=lin(48, 84, 50)); V(ball, "clementine", .015, (-9.17, DT + .013, 3.80), sub=2, squash=(1, .85, 1), col=lin(240, 120, 20)); V(cyl, "thimble", .009, .02, (-9.17, DT, 3.70), n=12, col=BLACK)
+def mermaid(x, z): return [V(lathe, "body", [(0, 0), (.006, .001), (.011, .012), (.013, .03), (.009, .046), (.012, .056), (.010, .064), (.005, .068), (0, .069)], (x, DT, z), n=14, col=lin(224, 176, 150)), V(ball, "head", .014, (x, DT + .080, z), sub=2, col=lin(228, 182, 156)), V(ball, "hair", .017, (x - .003, DT + .087, z), sub=2, squash=(1.1, 1, 1.15), col=lin(58, 92, 190)), V(ball, "hair", .013, (x - .006, DT + .066, z + .010), sub=2, squash=(.8, 1.6, .8), col=lin(58, 92, 190)), tint(tube("tail", [(x, DT + .012, z), (x + .018, DT + .008, z + .014), (x + .020, DT + .012, z + .034), (x + .012, DT + .022, z + .046)], .007, None, 8), lin(110, 200, 180))]
+def curly(x, z): return [V(lathe, "skirt", [(0, .02), (.026, .020), (.024, .028), (.012, .046), (.010, .066), (.004, .072), (0, .072)], (x, DT, z), n=16, col=lin(36, 128, 84)), V(ball, "head", .019, (x, DT + .088, z), sub=2, col=lin(196, 140, 110))] + [V(ball, "hair", .012, (x - .004 + .018 * cos(a), DT + .101 + .006 * sin(3 * a), z + .018 * sin(a)), sub=1, col=lin(222, 206, 188)) for a in np.linspace(0, 2 * pi, 7, endpoint=False)] + [V(cyl, "leg", .005, .024, (x, DT, z + s * .010), n=8, bevel=0, col=lin(196, 140, 110)) for s in (-1, 1)]
+mermaid(-9.33, 4.085); curly(-9.31, 3.845)
+pic("card_pink", .105, .145, (-9.375, DT + .073, 3.945), 92, -9); pic("card_red", .095, .130, (-9.375, DT + .066, 3.70), 84, -9)
+V(lathe, "bottle", [(0, 0), (.015, 0), (.016, .004), (.016, .058), (.007, .070), (.007, .080), (.010, .081), (.010, .100), (0, .101)], (-9.29, DT, 3.765), n=18, col=lin(18, 17, 18), m=gloss); V(cyl, "label", .0165, .026, (-9.29, DT + .018, 3.765), n=18, bevel=0, col=lin(232, 176, 188)); o = V(cyl, "crystal", .017, .058, (-9.25, DT, 3.73), n=6, r2=.007, bevel=.002, col=lin(232, 224, 200), m=gloss)
+for z, c, r in ((3.635, (24, 24, 26), .026), (3.56, (30, 28, 34), .024)): V(lathe, "cup", [(0, 0), (r, 0), (r, .075), (r - .002, .075), (r - .003, .006), (0, .006)], (-9.345, DT, z), n=20, col=lin(*c), m=gloss)
+rg = np.random.default_rng(5)
+for k, c in enumerate(((240, 210, 60), (54, 120, 200), (236, 230, 210), (220, 90, 60), (240, 236, 226), (60, 60, 64), (180, 140, 90), (90, 170, 130), (230, 226, 216), (200, 60, 90))):
+    z = 3.635 if k % 2 else 3.56; a, b, L = rg.uniform(-9, 9), rg.uniform(-11, 11), rg.uniform(.13, .19); V(cyl, "pen", .0042, L, (-9.345 + rg.uniform(-.008, .008), DT + .008, z + rg.uniform(-.008, .008)), n=8, rx=a, rz=b, bevel=0, col=lin(*c), m=gloss)
+pad(.215, .010, .30, (-9.03, DT, 3.52), 104, lin(170, 40, 48)); pad(.210, .007, .295, (-9.03, DT + .010, 3.52), 104, lin(240, 239, 236)); leaf("page", .208, .292, (-9.03, DT + .0175, 3.52), 104, .001, 11)
+pen = [V(cyl, "pen_b", .0055, .128, (0, 0, 0), n=12, bevel=.001, col=lin(236, 234, 228), m=gloss), V(cyl, "pen_t", .0055, .014, (0, -.014, 0), r2=.0055, n=12, bevel=0, col=lin(190, 170, 120), m=gloss)]; pen[1].scale = (1, 1, 1); PEN = ix("pen", *pen); pivot(PEN, 0, -.014, 0); PEN.matrix_world = Matrix.Translation(P(-9.00, DT + .025, 3.44)) @ Matrix.Rotation(math.radians(20), 4, "Z") @ Matrix.Rotation(pi / 2, 4, "Y")
+V(lathe, "mug", [(0, 0), (.036, 0), (.040, .006), (.041, .092), (.038, .094), (.036, .090), (.035, .010), (0, .008)], (-8.93, DT, 3.90), n=28, col=lin(196, 124, 96), m=gloss); tint(tube("mug_h", [(-8.93 + .038, DT + .075, 3.90), (-8.93 + .068, DT + .070, 3.905), (-8.93 + .066, DT + .034, 3.905), (-8.93 + .038, DT + .024, 3.90)], .0055, None, 8), lin(196, 124, 96), gloss); V(cyl, "tea", .036, .002, (-8.93, DT + .070, 3.90), n=24, bevel=0, col=lin(96, 48, 22), m=gloss)
+
+# under it: the bin with its bag, tidy enough
+lathe_b = V(lathe, "bin", [(0, 0), (.105, 0), (.112, .01), (.135, .30), (.138, .30), (.130, .29), (.108, .014), (0, .012)], (-9.12, F, 3.30), n=30, col=BLACK, m=gloss); o = V(lathe, "liner", [(.120, .16), (.131, .27), (.142, .305), (.146, .285), (.142, .255), (.147, .232)], (-9.12, F, 3.30), n=44, col=lin(110, 112, 118), m=gloss); v = verts(o); a = np.arctan2(v[:, 1], v[:, 0]); v[:, :2] *= (1 + .035 * np.sin(a * 11) + .02 * np.sin(a * 17 + 1))[:, None]; setv(o, v)
+for k, (x, z, y) in enumerate(((-9.13, 3.28, .19), (-9.08, 3.33, .20), (-9.16, 3.34, .20))): o = V(ball, "crumple", .045, (x, F + y, z), sub=2, col=WHITE); v = verts(o); setv(o, v * (1 + .22 * n3(v, 90, k))[:, None])
+
+# ------------------------------------------------------------------ the chair that turns, with a sheepskin on it
+def chair():
+    L = []; K = lin(40, 41, 45)
+    for k in range(5): a = k * 2 * pi / 5 + .3; e = (.27 * cos(a), .27 * sin(a)); L.append(tint(tube("star", [(0, .115, 0), (e[0] * .5, .105, e[1] * .5), (e[0], .075, e[1])], .017, None, 8), K)); [L.append(V(cyl, "castor", .026, .016, (e[0] - sin(a) * s, .027, e[1] + cos(a) * s), rx=90, ry=-math.degrees(a), n=14, bevel=.004, base=False, col=BLACK)) for s in (-.013, .013)]; L.append(V(cyl, "castor", .009, .04, (e[0], .035, e[1]), n=8, bevel=0, col=BLACK))
+    L += [V(cyl, "post", .027, .20, (0, .10, 0), n=18, col=K), V(cyl, "post", .014, .16, (0, .28, 0), n=14, col=lin(90, 92, 96), m=gloss), V(box, "plate", .22, .04, .20, (0, .385, 0), bevel=.012, col=BLACK), tint(tube("lever", [(.0, .40, .06), (.02, .398, .20), (.02, .392, .255)], .005, None, 6), BLACK)]
+    s = plump("seat", .47, .075, .47, None, (20, 6, 20), r=.036, wr=.0, seed=1); tint(s, GREY); v = verts(s); v[:, 2] += -.018 * np.exp(-((v[:, 0]) ** 2 + v[:, 1] ** 2) / .02) - .05 * np.clip(-v[:, 1] - .15, 0, 1); q = np.hypot(v[:, 0], v[:, 1]); v[:, :2] *= (1 - .16 * np.clip((q - .24) / .09, 0, 1))[:, None]; setv(s, v); place([s], 0, .425, 0); L.append(s)
+    b = plump("back", .42, .30, .050, None, (24, 16, 4), r=.024, wr=0, seed=2); v = verts(b); x, y = v[:, 0].copy(), v[:, 2] - .15; k = np.clip((np.abs(x) / .21) ** 3 * (np.abs(y) / .15) ** 3, 0, 1); v[:, 0] *= 1 - .20 * k; v[:, 2] = .15 + y * (1 - .20 * k); v[:, 1] += (x / .21) ** 2 * -.055 + .020 * (1 - (y / .15) ** 2); setv(b, v); tint(b, GREY); place([b], 0, .615, -.255, 0, -5); L.append(b)     # hollow side faces +z, where the sitter looks
+    L += [tint(tube("spine", [(0, .40, -.08), (0, .395, -.235), (0, .46, -.300), (0, .60, -.305), (0, .74, -.288)], .015, None, 8), K), V(box, "spine", .09, .10, .03, (0, .70, -.290), bevel=.012, col=K)]
+    # sheepskin: draped over the seat, hanging a little at the sides
+    n = 30; o = grid("skin", .56, .60, n, n, fleece, (0, .515, -.0), 0, lambda x, z: (0, 0, 0)); v = verts(o); x, z = v[:, 0].copy(), -v[:, 1].copy(); a = np.arctan2(z, x); R = .270 + .030 * np.sin(3 * a + 1) + .018 * np.sin(7 * a) + .012 * np.sin(13 * a + 2); sq = np.maximum(np.abs(x) / .28, np.abs(z) / .30); q = np.hypot(x, z) + 1e-6; x, z = x / q * R * sq * 1.06, z / q * R * sq * 1.06; q = np.hypot(x, z); drop = np.clip(q - .215, 0, 1); v = np.stack([x * (1 - drop * 1.3), -z * (1 - drop * 1.3), -drop * 1.25 - .010 * np.exp(-(q / .1) ** 2) + .006 * n3(np.stack([x, z, 0 * x], 1), 30, 3)], 1); setv(o, v); o.data.update(); base = o
+    r = np.random.default_rng(2); cnt = 900 if DRAFT else 1350; me = base.data; me.calc_loop_triangles(); T_ = np.array([t.vertices for t in me.loop_triangles]); N = np.empty(len(v) * 3, np.float32); me.vertices.foreach_get("normal", N); N = N.reshape(-1, 3); off = np.array(base.matrix_world)[:3, 3]; t = v[T_]; ar = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1); k = r.choice(len(T_), cnt, p=ar / ar.sum()); w = r.dirichlet((1, 1, 1), cnt); p = np.einsum("ij,ijk->ik", w, t[k]) + off; nn = np.einsum("ij,ijk->ik", w, N[T_[k]]); nn /= np.linalg.norm(nn, axis=1)[:, None]
+    out = p.copy(); out[:, 2] = 0; out /= np.linalg.norm(out, axis=1)[:, None] + 1e-6; g = np.stack([n3(p, 26, 7), n3(p, 26, 8), 0 * p[:, 0]], 1); fl = out * .55 + g * .8 + r.normal(0, .35, (cnt, 3)); fl -= (fl * nn).sum(1)[:, None] * nn; fl /= np.linalg.norm(fl, axis=1)[:, None] + 1e-9; side = np.cross(nn, fl); Ln = .052 * r.uniform(.6, 1.2, cnt)[:, None]; Wd = .044 * r.uniform(.8, 1.3, cnt)[:, None]; c = r.integers(0, 4, cnt); VV, UU = [], []; q = p - nn * .004; d = nn * .62 + fl; d /= np.linalg.norm(d, axis=1)[:, None]
+    for j in range(3): VV += [q - side * Wd / 2, q + side * Wd / 2]; UU += [np.stack([.2 + .2 * c, np.full(cnt, j / 2)], 1), np.stack([.4 + .2 * c, np.full(cnt, j / 2)], 1)]; q = q + d * Ln / 2; d = d - nn * .35 - np.array([0, 0, .16]); d /= np.linalg.norm(d, axis=1)[:, None]
+    VV = np.stack(VV, 1).reshape(-1, 3); UU = np.stack(UU, 1).reshape(-1, 2); i = np.arange(cnt) * 6; Fc = np.concatenate([np.stack([i + 2 * j, i + 2 * j + 2, i + 2 * j + 3, i + 2 * j + 1], 1) for j in range(2)]); me2 = bpy.data.meshes.new("fur"); me2.from_pydata(VV.tolist(), [], Fc.tolist()); uv = me2.uv_layers.new(name="UVMap"); li = np.empty(len(me2.loops), np.int32); me2.loops.foreach_get("vertex_index", li); uv.data.foreach_set("uv", UU[li].astype(np.float32).ravel()); me2.shade_smooth(); nr = np.repeat(nn + r.normal(0, .12, nn.shape), 6, 0); nr /= np.linalg.norm(nr, axis=1)[:, None]; me2.normals_split_custom_set_from_vertices(nr.tolist()); f = bpy.data.objects.new("fur", me2); bpy.context.collection.objects.link(f); me2.materials.append(fleece)
+    uv = base.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get("uv", a); a = a.reshape(-1, 2); a[:, 0] = .02 + .15 * np.abs((a[:, 0] * 3) % 2 - 1); a[:, 1] = .05 + .9 * np.abs((a[:, 1] * 3) % 2 - 1); uv.foreach_set("uv", a.ravel()); return L + [base, f]
+CH = (-8.36, 3.78); c = one("chair", *chair()); pivot(c, 0, 0, 0); c.matrix_world = Matrix.Translation(P(CH[0], F, CH[1])) @ Matrix.Rotation(math.radians(-90 + 28), 4, "Z")    # faces the desk, turned a little
+
+# ------------------------------------------------------------------ signs of life
+place(BOOK, -6.32, F + .117, 4.50, 24)
+for s, (x, z, ry) in enumerate(((-7.36, 4.16, 78), (-7.38, 4.29, 96))): so = plump("slipper", .095, .030, .25, None, (6, 3, 10), r=.014, wr=0); tint(so, lin(196, 164, 140)); up = plump("slipper", .098, .055, .13, None, (8, 4, 7), r=.027, wr=.001, seed=s); tint(up, lin(176, 120, 118)); place([up], 0, .018, .055); place([so, up], x, F, z, ry)
+
+D = {}
+for o in bpy.context.scene.objects:
+    if o.type == "MESH": k = o.name.split(".")[0]; D[k] = D.get(k, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
+log("heaviest", sorted(D.items(), key=lambda q: -q[1])[:16])
+log("built", sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"), "triangles")
+if __name__ == "__main__":
+    out = BUILD.parent / "w_house" / "office" / "pv"; args = [a for a in sys.argv[1:] if a not in ("draft", "preview")]
+    if "preview" in sys.argv:
+        context("shell"); ROOF.hide_render = True; E = F + 1.55
+        VIEWS = dict(door=((-7.25, E, .95), (-6.55, F + .7, 3.6), 68), south=((-7.9, E, 1.05), (-8.35, F + .72, 4.3), 66), desk=((-8.1, E + .05, 2.55), (-9.0, F + .72, 4.05), 70), corner=((-7.45, E, 2.75), (-5.75, F + .65, 4.5), 70), window=((-7.6, E, 2.5), (-7.75, F + 1.25, 5.0), 66), forest=((-8.0, F + 1.35, 3.85), (-9.5, F + 1.12, 3.95), 72), printer=((-8.2, F + 1.5, 2.6), (-9.45, F + .75, 2.9), 70), red=((-8.05, F + 1.55, 2.2), (-9.3, F + .52, 1.75), 72), bed=((-7.6, E, 3.0), (-5.2, F + .55, 2.7), 70), back=((-6.2, E, 4.55), (-8.2, F + .6, 1.6), 74))
+        for k, (e, t, f) in VIEWS.items():
+            if args and k not in args: continue
+            bpy.context.scene.cycles.transparent_max_bounces = 40; preview(out / f"{k}.png", e, t, f, (360, 640) if DRAFT else (540, 960), 16 if DRAFT else 40, 2.3)
+    else: finish()
