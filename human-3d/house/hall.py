@@ -2,6 +2,7 @@
 hall.py [export] [draft] [preview view ...]"""
 import sys, pathlib, hashlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
+import clutter as X
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, zoom
 import drape as D; start("hall"); ARGS = sys.argv[1:]; CACHE = BUILD.parent / "w_house" / "hall"; Y = .16; W, E, N, S = -7.53, -5.07, -1.53, .53   # floor and the inner faces of the walls
@@ -106,14 +107,21 @@ def altar():
     cx, cz = ALTAR; col = lin(228, 214, 190); t = box("top", TD - .03, .022, TW - .03, (cx, TOP - .034, cz), vcol("matte"), bevel=.010); tint(t, col, matte); legs = [tint(strand("leg", [(cx + a * (TD / 2 - .05), TOP - .03, cz + b * (TW / 2 - .05)), (cx + a * (TD / 2 - .045), Y + .3, cz + b * (TW / 2 - .045)), (cx + a * (TD / 2 - .04), Y, cz + b * (TW / 2 - .04))], lambda k: .013 - .005 * k, None, 8, 6), col, matte) for a in (-1, 1) for b in (-1, 1)]
     tint(box("apron", TD - .10, .05, TW - .10, (cx, TOP - .08, cz), None, bevel=.003), col, matte)
     # the cloth: thin cotton voile, far too big for the little table. It really falls (drape.Cloth): breaks over the edge, hangs in its own folds, corners on the floor. The fine folds live in its normal map
-    A, B = 1.63, .985; nx, nz = 140, 232; lo, hi = cz - TW / 2 - .055, cz + TW / 2 + .150; U, V_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); r_ = D.slow(nz + 1, nx + 1, 9, 21); a = (.5 - V_) * A + .012 + .03 * (U - .5); over = (U * B > TD) | (np.abs(a) > TW / 2)
-    solids = [D.box_s((cx + .002, TOP - .10, cz), (TD / 2 + .004, .101, TW / 2 + .006), .005, mu=.6), D.plane_s((0, 1, 0), Y, 1.), D.plane_s((1, 0, 0), W, .3), D.plane_s((0, 0, 1), lo, .2, (0, 0, -.7), (.05, .7)), D.plane_s((0, 0, -1), -hi, .2, (0, 0, .7), (.05, .7))] + [D.rod_s((cx + p * (TD / 2 - .045), Y, cz + q * (TW / 2 - .045)), (cx + p * (TD / 2 - .045), TOP, cz + q * (TW / 2 - .045)), .013) for p in (-1, 1) for q in (-1, 1)]
-    k = D.Cloth(); k.add(np.stack([W + .006 + U * B, TOP + .004 + .003 * r_ * over, cz + a], -1), (B, A), bend=.004, shear=.2, pins=np.flatnonzero(((np.abs(a) < TW / 2 - .012) & (U * B < TD - .012)).ravel())); F_ = k.run(solids, 2.6, CACHE, "altar", thick=.0066, dist=.002, mu=.5, damp=1.5, ver=1)[0]; F_ = D.gsmooth(F_, 5)
+    # Cut a hand above the floor in front and at the sides and rounded at the corners, which just touch the boards; a little wider at the hem than at the table's edge, so it hangs in soft folds
+    HG = .600; A, B = TW + 2 * HG + .03, TD + HG + .012; nx, nz = 150, 232; lo, hi = cz - TW / 2 - .085, cz + TW / 2 + .150; U, V_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); r_ = D.slow(nz + 1, nx + 1, 9, 21); a = (.5 - V_) * A + .012 + .02 * (U - .5); over = (U * B > TD) | (np.abs(a) > TW / 2)
+    solids = [D.box_s((cx + .002, TOP - .10, cz), (TD / 2 + .004, .101, TW / 2 + .006), .008, mu=.6), D.plane_s((0, 1, 0), Y, 1.), D.plane_s((1, 0, 0), W, .3), D.plane_s((0, 0, 1), lo, .2, (0, 0, -.7), (.05, .7)), D.plane_s((0, 0, -1), -hi, .2, (0, 0, .7), (.05, .7))] + [D.rod_s((cx + p * (TD / 2 - .045), Y, cz + q * (TW / 2 - .045)), (cx + p * (TD / 2 - .045), TOP, cz + q * (TW / 2 - .045)), .013) for p in (-1, 1) for q in (-1, 1)]
+    def cut_(u, v, flare=.19, pw=1.95):   # the cloth as sewn, in its own plane: u runs out from the wall, v along it
+        x, z = u, A / 2 - v; e, f = np.maximum(0, x - TD), np.maximum(0, np.abs(z) - TW / 2); m = np.maximum(e, f) / HG; q = np.where((e > 0) & (f > 0), np.maximum(e, f) / ((e ** pw + f ** pw) ** (1 / pw) + 1e-12), 1.); e, f = e * q, f * q
+        return np.minimum(x, TD) * (1 + flare * f / HG) + e, np.sign(z) * (np.minimum(np.abs(z), TW / 2) * (1 + flare * e / HG) + f)
+    ez, ex = np.maximum(0, np.abs(a) - TW / 2), np.maximum(0, U * B - TD); wavy = np.cos(2 * np.pi * (a / TW * 5.6 + .35 * r_ + .2)) * ex + np.cos(2 * np.pi * (U * B / TD * 4.6 + .4 * r_)) * ez
+    k = D.Cloth(); k.add(np.stack([W + .006 + U * B, TOP + .004 + (.003 * r_ + .16 * wavy) * over, cz + a], -1), (B, A), bend=.006, shear=.2, pins=np.flatnonzero(((np.abs(a) < TW / 2 - .012) & (U * B < TD - .012)).ravel()))
+    q_ = np.concatenate(k.rest); sx, sz = cut_(q_[:, 0], q_[:, 1]); k.L = [np.where(np.abs(ks) + np.abs(kc) > 0, np.hypot(sx[c[:, 0]] - sx[c[:, 1]], sz[c[:, 0]] - sz[c[:, 1]]), L) for c, L, ks, kc in zip(k.c, k.L, k.ks, k.kc)]
+    F_ = k.run(solids, 2.8, CACHE, "altar", thick=.0066, dist=.002, mu=.5, damp=1.5, ver=2)[0]; F_ = D.gsmooth(F_, 4)
     G = D.resample(F_, 84, 138, 2); px = (1024, 640); size = (B, A); x_, y_ = np.meshgrid((np.arange(px[1]) + .5) / px[1] * B, (np.arange(px[0]) + .5) / px[0] * A)
     fine = D.creases(*px, size, 210, (.03, .22), (.0016, .0050), .20, 3, bend=5) + D.hem(*px, size, "rbt", .011, .0011, .0011, 4)   # crumples from the cupboard, a narrow sewn hem
     for q, t, d_ in ((.33, 0, 1), (.655, 0, -1), (.27, 1, 1), (.50, 1, -1), (.73, 1, 1)): e = ((x_ / B if t == 0 else y_ / A) - q) * (B if t == 0 else A) + .0025 * np.sin(y_ * 9 + x_ * 7 + q * 9); fine += .0006 * d_ * np.exp(-(e / .0042) ** 2) * (.55 + .45 * D.slow(*px, 60, int(q * 99)))   # and the lines where it lay folded
     op = D.seen(F_, reach=.16, rays=40); th = D.threads(*px, size, .0016, .011, .3, 4, .012) * D.up(D.lie(F_, (.55, .35, .75), .20), *px); edge = np.minimum(np.minimum(B - x_, y_), A - y_); th = th * (1 - .10 * np.exp(-((edge - .011) / .0012) ** 2)) * np.where(edge < .010, .965, 1) * (1 + .13 * np.exp(-edge / .05) * (D.up(F_[..., 1], *px) < TOP - .10))   # the doubled hem is a shade fuller, one layer near it lets a little light through
-    m = mat("altar_cloth", rough=.86, image=image("altar_c", D.dyed((233, 167, 183), op, th * (1 - .16 * D.cavity(fine, size, (.004, .012), (.0006, .0018))), .85, (.12, .85, .62), px)), normal=image("altar_n", D.folds_down(F_, G, px, fine + D.weave(*px, size, .0034, .00006, 6), size, 1.), True), two=True); c = D.sheet("altar_cloth", D.B(G), m, thick=.0022, lip=1, back=.007, crisp=True); log("cloth", G.reshape(-1, 3).min(0).round(3), G.reshape(-1, 3).max(0).round(3), "open", op.min().round(2), op.mean().round(2))
+    m = mat("altar_cloth", rough=.86, image=image("altar_c", D.dyed((240, 170, 190), op, th * (1 - .16 * D.cavity(fine, size, (.004, .012), (.0006, .0018))), .85, (.12, .85, .62), px)), normal=image("altar_n", D.folds_down(F_, G, px, fine + D.weave(*px, size, .0034, .00006, 6), size, 1.), True), two=True); c = D.sheet("altar_cloth", D.B(G), m, thick=.0022, lip=1, back=.007, crisp=True); log("cloth", G.reshape(-1, 3).min(0).round(3), G.reshape(-1, 3).max(0).round(3), "open", op.min().round(2), op.mean().round(2))
     return c
 
 # ---------------------------------------------------------------- the two mermaids
@@ -317,8 +325,12 @@ def doors():   # strikes on the jambs, latches in the door edges, and a small th
     for i, (rr, c) in enumerate(((.008, (196, 142, 88)), (.010, (232, 206, 168)), (.0085, (108, 172, 166)), (.010, (232, 206, 168)), (.008, (196, 142, 88)))): y -= rr; tint(ball("bd", rr, (kx, y, kz), None, 2), lin(*c), gloss); y -= rr
     t = np.linspace(0, 2 * np.pi, 41)[:-1]; hx_, hy_ = 16 * np.sin(t) ** 3, 13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t); bm = bmesh.new(); f = bm.faces.new([bm.verts.new((0, a * .0014, b * .0014)) for a, b in zip(hx_, hy_)]); e = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(.007, 0, 0), verts=[v for v in e["geom"] if isinstance(v, bmesh.types.BMVert)]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = from_bm("heart", bm, None, (kx - .0035, y - .018, kz), ry=-38, smooth=False); tint(o, lin(214, 110, 96), gloss); mod(o, "BEVEL", width=.0015, segments=2, limit_method="ANGLE")
 
+def wear():
+    """the passage everybody squeezes through with bags and a hoover: scuffed skirting, bare spots low on the door casings, on both faces"""
+    X.skirt((-6.40, -1.519), (-5.12, -1.519), .16, (0, 1), matte, 21, per=1.3)
+    for k, (x, a) in enumerate(((-6.502, 1), (-7.318, -1))): X.edge_wear(x, -1.511, (a, 0), (0, 1), .17, 1.25, matte, 30 + k, 9); X.edge_wear(x, -1.689, (a, 0), (0, -1), .17, 1.1, matte, 34 + k, 7)
 # ---------------------------------------------------------------- all of it
-altar(); log("altar"); altar_things(); log("altar things"); print_(); flower(); scroll(); log("walls"); laundry(); log("laundry"); robe(); bag(); lamp(); switch(); doors(); log("all")
+altar(); log("altar"); altar_things(); log("altar things"); print_(); flower(); scroll(); log("walls"); laundry(); log("laundry"); robe(); bag(); lamp(); switch(); doors(); wear(); log("all")
 VIEWS = {"door": ((-4.95, 1.80, -.80), (-7.5, 1.02, -.28), 74), "altar": ((-6.62, 1.68, -.36), (-7.5, 1.02, -.32), 66), "close": ((-6.95, 1.18, -.34), (-7.5, .94, -.33), 40), "scroll": ((-6.0, 1.62, .15), (-5.75, 1.10, -1.53), 66), "north": ((-6.95, 1.75, .30), (-5.95, .85, -1.55), 70), "south": ((-6.35, 1.65, -1.25), (-6.2, 1.10, .55), 78), "west": ((-6.2, 1.70, -.35), (-7.53, 1.45, .12), 60), "basket": ((-5.75, 1.45, -.55), (-5.58, .5, -1.32), 50), "bag": ((-5.9, 1.2, -.5), (-5.5, .75, .5), 60), "shell": ((-7.02, 1.10, -.34), (-7.42, .86, -.335), 40)}
 if "export" in ARGS:
     for o in bpy.context.scene.objects:   # plain vertex colours need no texture coordinates

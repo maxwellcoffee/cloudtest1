@@ -15,7 +15,7 @@ const { abs, min, max, hypot, sin, cos, round, PI } = Math, V = (x = 0, y = 0, z
 // The forest is as wide as the back of the desk; the fan stands higher, opens wider and is flatter. The modelled dancer has another outline than the real one: its shadow must not be baked.
 // what the framed pictures mirror: the window across the room for the forest; for the hall print the living-room window at the end of the passage (its height is set so that the patch stays inside the frame)
 const GLASS = { forest: { wins: [{ z: 4.98, a: [-8.6, -6.8], y: [1.35, 2.2], blind: 1.95 }], gain: .92, haze: .12 }, pink_print: { wins: [{ x: 6.6, a: [0, 1], y: [4.3, 5.4] }], gain: .95, haze: .10 } };
-const CABINET = { wins: [{ z: 3.4, a: [2.2, 4.4], y: [1, 2.1] }, { x: 6.6, a: [-2.2, .2], y: [.95, 2.1] }], gain: .30, haze: .14, into: 1 };   // the two glass doors: the same, only a breath of it
+const CABINET = { wins: [{ z: 3.4, a: [2.2, 4.4], y: [1, 2.1], blind: 1.02 }, { x: 6.6, a: [-2.2, .2], y: [.95, 2.1], blind: .97 }], gain: .24, haze: .06, into: 1 };   // the two glass doors: the same, only a breath of it
 
 const FOREST = new THREE.Matrix4().makeTranslation(-9.4526 + .024, .905, 3.885 + .179).multiply(new THREE.Matrix4().makeScale(1.282, 1.282, 1.282)).multiply(new THREE.Matrix4().makeTranslation(9.4526, -.905, -3.885));
 function stand(id, part, undo) {

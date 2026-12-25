@@ -1,5 +1,6 @@
 // The building: the front door, the living-room blinds, and a few things on the porch
 import { applyWind, leafWeights, windAt } from '../wind.js';
+import { tidy, trim, CLEAR } from './yard.js';
 const PITCH = .043, STACK = .0042, RAIL = .018, { min, max, abs, sin, cos, exp, floor, round, hypot, atan2, PI } = Math, ease = t => t * t * (3 - 2 * t);
 const GLOW = { livS: .12, livE: .08, livN: .08, other: .07 };   // light coming through the slats
 const pick = (() => { const last = new Map(); return L => { let i; do i = floor(Math.random() * L.length); while (L.length > 1 && i === last.get(L)); last.set(L, i); return L[i]; }; })();
@@ -14,7 +15,7 @@ export function whiten(THREE, root, H) {   // the same paint outside, on the eav
 #ifdef USE_LIGHTMAP
 q/=max(.04,dot(uHouse,L3));
 #endif
-if(vHome.x<6.62&&(vHome.x>0.?vHome.y<3.42&&vHome.y>-4.62:vHome.x>-5.?vHome.y<5.62&&vHome.y>-5.02:vHome.y<5.02&&vHome.y>-7.02))irradiance=mix(irradiance,vec3(y),uWhite.z)*clamp(pow(uWhite.x/q,uWhite.y),1.,uWhite.w); }`); }; m.customProgramCacheKey = () => 'white paint'; m.needsUpdate = true; } }); }
+if(vHome.x<6.62&&(vHome.x>0.?vHome.y<3.42&&vHome.y>-4.62:vHome.x>-5.?vHome.y<5.62&&vHome.y>-5.02:vHome.y<5.02&&vHome.y>-7.02))irradiance=mix(irradiance,vec3(y),uWhite.z)*clamp(pow(uWhite.x/q,uWhite.y),1.,uWhite.w);else ${CLEAR} }`); }; m.customProgramCacheKey = () => 'white paint'; m.needsUpdate = true; } }); }
 
 // One blind: every slat keeps its own shape, only its height and tilt change. Vertices are sorted into slats once, by height, in the lowered state they were built in.
 function makeBlind(part, id, axis, sign, tilt0) {
@@ -34,6 +35,7 @@ function makeBlind(part, id, axis, sign, tilt0) {
   b.settled = () => abs(b.want - b.down) < .01 && abs(b.wantTilt - b.tilt) < 1; return b;
 }
 
+import { carpet } from './carpet.js';
 export default {
   colliders: [ { x0: 6.6, x1: 8.05, z0: -5.05, z1: 3.8, y0: 2.42, y1: 2.78, lid: true },   // the porch roof: the camera stays under it
     { x: 7.72, z: .30, r: .08, h: 2.4 }, { x: 7.72, z: 3.0, r: .08, h: 2.4 }, { x: 7.0, z: -.62, w: .55, d: 1.42, h: .85 },
@@ -47,6 +49,8 @@ export default {
 
     part.root.traverse(o => { if (o.isMesh && /^(stucco|trim|carpet|plank|wall|wall_low|board|block)$/.test(o.material.name)) o.material.shadowSide = THREE.DoubleSide; });   // the outer skin casts too, or the sun creeps in along the corners
 
+    try { tidy(G, part); trim(G); } catch (e) { console.warn('yard', e); }   // broom, hose, mat, dust
+    carpet(G, part);
     whiten(THREE, part.root, G.house); { const more = () => { const q = G.house?.parts?.office?.root; q && whiten(THREE, q, G.house); }; more(); G.on?.('part', more); }   // the closet in the office wears the same paint
 
     // ---- first there, then the hand, then the thing. goal: house point; spots: places to stand, the best free one near by is taken

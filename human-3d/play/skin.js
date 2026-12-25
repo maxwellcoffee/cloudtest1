@@ -52,7 +52,8 @@ function measure(geo, near) {
 function survey(tex) { const r = { v: [false, false, false], rough: 1 }, im = tex?.image; if (!im) return r; try { const c = new OffscreenCanvas(64, 64).getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, 64, 64); const d = c.getImageData(0, 0, 64, 64).data; for (let k = 0; k < 3; k++) { let a = 255, b = 0, t = 0; for (let i = k; i < d.length; i += 4) { a = min(a, d[i]); b = max(b, d[i]); t += d[i]; } r.v[k] = b - a > 24; if (k === 1) r.rough = t / 4096 / 255; } } catch { /* a picture that cannot be read counts as empty */ } return r; }
 
 const HEAD = `
-varying vec4 vSkin;uniform vec3 uSpread;uniform float uGlow,uSheen,uSoft,uGrain,uGloss,uSpark;
+varying vec4 vSkin;uniform vec3 uSpread;uniform float uGlow,uSheen,uSoft,uGrain,uGloss,uSpark,uEase,uOpen;   // uEase: how much of the relief the light from all around sees (the shine always sees all of it); uOpen: how far the shade of the hair and of neighbouring parts is lifted
+
 vec3 skN,skH,skT,skF;float skS=1.,skB=1.,skO=1.,skR2=.3,skNV=.5,skNail=0.;   // skF: the surface that shines. It follows the pores more than the veins and folds, so the shine breaks up instead of running along them
 #ifdef SKIN_MICRO
 uniform sampler2D tPores;uniform float uMicro;
@@ -114,7 +115,7 @@ float skBehind(sampler2D m,vec2 sz,float bias,vec4 c,mat4 M){vec3 q=c.xyz/c.w;q.
 const READY = `
 skN=nonPerturbedNormal;{
 #ifdef SKIN_MESH
-  vec4 sk=clamp(vSkin,0.,1.);float kk=(sk.x-.5)*320.,th=sk.y;skO=sk.z;   // outside a triangle's edge varyings overshoot
+  vec4 sk=clamp(vSkin,0.,1.);float kk=(sk.x-.5)*320.,th=sk.y;skO=mix(sk.z,1.,uOpen);   // outside a triangle's edge varyings overshoot
 #else
   float kk=clamp(length(fwidth(skN))/max(length(fwidth(vViewPosition)),1e-6),0.,130.),th=0.;
 #endif
@@ -130,6 +131,9 @@ skN=nonPerturbedNormal;{
 #endif
 #ifdef SKIN_SMILE
   if(uShut>.01){float q=max(skLidQ(vCur),min(1.,uShut*1.3)*skLid(vRest)*.6);skO=mix(skO,.86,q);kk=mix(kk,8.,q);th*=1.-q;}   // the fold is open now: its shade goes
+#endif
+#ifdef SKIN_SMILE
+  th*=1.-.92*skLid(vRest);   // the rims of the lids do not glow red in the sun
 #endif
   skO=clamp(skO*1.12-max(skCav,0.)*.35,.05,1.);
   skH=clamp(uSpread*(max(kk,0.)+7.)*1.6,vec3(.03),vec3(.75,.45,.30));
@@ -164,7 +168,7 @@ const RELIEF = `
   #endif
     }
     float am=uMicro*(1.-skNail)*smoothstep(.05,.45,dot(normalize(vNormal),normalize(vViewPosition))*faceDirection)*(.65+.6*smoothstep(.55,.95,roughnessFactor/max(roughness,.01)));
-    mapN.xy+=t.xy*am;skCav=(t.b-.25)*am;skVar+=max(0.,t.a-dot(t.xy,t.xy))*am*am*.5;skB2=skB2*.45+t.xy*am*1.25; }
+    mapN.xy=(mapN.xy+t.xy*am)*uEase;skCav=(t.b-.25)*am*uEase;skVar+=max(0.,t.a-dot(t.xy,t.xy))*am*am*.5;skB2=skB2*.45*mix(1.,uEase,.6)+t.xy*am*1.25; }
 #endif
   skF=normalize(tbn*vec3(skB2,1.));`;
 // tone mapping flattens what a photograph of skin shows within a few millimetres (veins, blotches, creases, freckles): give it back, fair skin more, because it sits where the curve is flattest. Dark spots turn towards brown, not grey
@@ -176,23 +180,24 @@ const GRAIN = `#include <map_fragment>
 const SMILE = `uniform float uSmile,uShut;varying vec3 vRest,vCur,vLidX,vLidY,vLidZ;
 float skLid(vec3 p){ vec3 d=vec3(abs(p.x)-30.3,p.y-1723.,min(p.z-150.,0.)*.8);return smoothstep(21.,13.,length(d*vec3(.92,1.25,1.))); }
 float skLidQ(vec3 c){ vec2 d=vec2((abs(c.x)-30.6)/17.5,(c.y-1719.6)/(c.y>1719.6?12.5:8.5));return min(1.,uShut*1.6)*smoothstep(1.,.62,length(d))*step(90.,c.z); }   // how far a point lies on the closing lid, by where it is now
-float skSeam(float x){ float a=dot(vec4(1.,x,x*x,x*x*x),vec4(1713.48,-2.14,6.01,1.23))+.15*x*x*x*x,b=dot(vec4(1.,x,x*x,x*x*x),vec4(1716.27,-.98,3.76,.65))+.15*x*x*x*x;return mix(a,b,uSmile); }   // where the closed lids meet
+float skSeam(float x){ float a=dot(vec4(1.,x,x*x,x*x*x),vec4(1713.01,-2.18,5.94,1.35))+.32*x*x*x*x,b=dot(vec4(1.,x,x*x,x*x*x),vec4(1716.09,-1.43,3.70,1.02))+.26*x*x*x*x;return mix(a,b,uSmile); }   // where the closed lids meet
 float skRnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float skN2(vec2 p){ vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(skRnd(i),skRnd(i+vec2(1.,0.)),f.x),mix(skRnd(i+vec2(0.,1.)),skRnd(i+vec2(1.,1.)),f.x),f.y)-.5; }
 vec3 skLidN(vec3 c){ float x=(c.x<0.?-1.:1.)*(abs(c.x)-30.6),y=c.y-1719.6;float u=.40*sin(clamp(y/5.2,-1.6,1.6))-.34*smoothstep(3.5,9.5,y);return normalize(vec3(x*.034+(c.x<0.?-1.:1.)*.16,u-.05,1.)); }
 float skSeg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.)); }
-vec2 skSmile(vec3 v){ if(v.z<88.)return vec2(0.);vec2 p=vec2(abs(v.x),v.y);float h=0.,c=0.;
-  if(p.x>41.&&p.y>1700.&&p.y<1730.){   // three fine curved lines fan out beside the eye, each fades away at both ends
-    float t=(p.x-44.)/13.;vec3 y0=vec3(1720.6,1717.0,1713.2)+t*(vec3(2.1,-.5,-2.7)+t*vec3(1.5,-.7,-2.2)),sl=(vec3(2.1,-.5,-2.7)+2.*t*vec3(1.5,-.7,-2.2))/13.,d=(vec3(p.y)-y0)/sqrt(1.+sl*sl)/(.72+.20*max(t,0.));
-    vec3 e=smoothstep(vec3(-.12,-.02,-.10),vec3(.28,.34,.30),vec3(t))*smoothstep(vec3(.98,1.12,1.0),vec3(.45,.55,.42),vec3(t));h+=.62*dot(exp(-d*d)*e,vec3(.72,1.,.85)); }
+vec2 skSmile(vec3 v,vec3 w){ if(v.z<88.)return vec2(0.);vec2 p=vec2(abs(v.x),v.y);float h=0.,c=0.;
+  if(p.x>37.&&p.y>1684.&&p.y<1730.){   // three fine curved lines fan out beside the eye, each fades away at both ends
+    float t=(p.x-44.)/16.;vec3 y0=vec3(1720.6,1717.0,1713.2)+t*(vec3(2.1,-.5,-2.7)+t*vec3(1.5,-.7,-2.2)),sl=(vec3(2.1,-.5,-2.7)+2.*t*vec3(1.5,-.7,-2.2))/13.,d=(vec3(p.y)-y0)/sqrt(1.+sl*sl)/(.85+.25*max(t,0.));
+    vec3 e=smoothstep(vec3(-.12,-.02,-.10),vec3(.28,.34,.30),vec3(t))*smoothstep(vec3(.98,1.12,1.0),vec3(.45,.55,.42),vec3(t));float k=dot(exp(-d*d)*e,vec3(.72,1.,.85));t=(p.x-46.)/15.;y0=vec3(1723.6,1718.9,1710.2)+t*(vec3(3.4,.9,-3.6)+t*vec3(2.2,.5,-2.6));d=(vec3(p.y)-y0)/.80;e=smoothstep(vec3(.0),vec3(.35),vec3(t))*smoothstep(vec3(1.05,.95,1.1),vec3(.4,.35,.5),vec3(t));k+=.6*dot(exp(-d*d)*e,vec3(.8,.7,.9));h+=1.45*k;c+=.62*k;
+    vec4 F=vec4(-.55,-.92,-1.35,-1.9),b=vec4(1709.5,1706.5,1703.8,1701.8),X=vec4(p.x-49.,p.x-46.,p.x-42.5,p.x-38.5),D=(vec4(p.y)-b-X*F*.62-X*X*.012)/sqrt(1.+F*F*.38)/.95,W=smoothstep(vec4(-1.),vec4(3.5),X)*smoothstep(vec4(15.,14.,13.,12.),vec4(5.),X);k=dot(exp(-D*D)*W,vec4(.9,1.,.8,.55));h+=.95*k;c+=.40*k; }
   float l=(p.y-1706.6-.010*(p.x-33.)*(p.x-33.))/1.5;c+=.30*exp(-l*l)*smoothstep(15.,22.,p.x)*smoothstep(50.,42.,p.x);   // under the lower lid
-  if(p.y<1696.&&p.y>1640.){ float d=min(min(min(skSeg(p,vec2(15.5,1690.),vec2(20.8,1685.4)),skSeg(p,vec2(20.8,1685.4),vec2(26.6,1679.4))),min(skSeg(p,vec2(26.6,1679.4),vec2(32.6,1673.)),skSeg(p,vec2(32.6,1673.),vec2(36.4,1665.7)))),min(skSeg(p,vec2(36.4,1665.7),vec2(35.6,1656.4)),skSeg(p,vec2(35.6,1656.4),vec2(31.8,1647.4)))),
-    k=smoothstep(1692.,1684.,p.y)*smoothstep(1644.,1660.,p.y);c+=k*.26*exp(-d*d/4.5); }   // from the nose round the corner of the mouth
+  p=vec2(abs(w.x),w.y);if(p.y<1696.&&p.y>1636.){ float d=min(min(min(skSeg(p,vec2(18.,1691.5),vec2(24.5,1686.5)),skSeg(p,vec2(24.5,1686.5),vec2(31.5,1679.))),min(skSeg(p,vec2(31.5,1679.),vec2(38.,1670.)),skSeg(p,vec2(38.,1670.),vec2(41.8,1661.)))),min(skSeg(p,vec2(41.8,1661.),vec2(42.3,1652.)),skSeg(p,vec2(42.3,1652.),vec2(40.2,1642.)))),
+    k=smoothstep(1693.,1684.,p.y)*smoothstep(1640.,1664.,p.y);c+=k*(.42*exp(-d*d/4.)+.22*exp(-d*d/26.)); }   // from the nose round the corner of the mouth
   return vec2(h+c*.6,h*.9+c); }
 `, CREASE = `
 #ifdef SKIN_SMILE
 if(uShut>.01){ float q=skLidQ(vCur);if(q>0.){ vec3 n=skLidN(vCur);n=normalize((viewMatrix*vec4(vLidX*n.x+vLidY*n.y+vLidZ*n.z,0.)).xyz);normal=normalize(mix(normal,n,q));skF=normalize(mix(skF,n,q));nonPerturbedNormal=normalize(mix(nonPerturbedNormal,n,q));skCav*=1.-q;skVar*=1.-q; } }
-if(uSmile>.02){ vec2 q=skSmile(vRest);float h=-.00085*uSmile*q.x;vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1)*faceDirection;vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(dt)*normal-g);diffuseColor.rgb*=1.-min(1.,uSmile*q.y)*vec3(.27,.37,.38); }
+if(uSmile>.02){ vec2 q=skSmile(vRest,vCur);float sz=smoothstep(1.05,.35,max(length(dFdx(vRest)),length(dFdy(vRest)))),h=-.00085*uSmile*sz*q.x;q.y*=.5+.5*sz;vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1)*faceDirection;vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(dt)*normal-g);diffuseColor.rgb*=1.-min(1.,uSmile*q.y)*vec3(.27,.37,.38); }
 #endif`;
 const put = (s, a, b) => { if (!s.includes(a)) console.warn('skin.js: not found', a.slice(0, 60)); return s.replace(a, () => b); };
 function living(s) {   // game.js keeps this text as part of the program's key: everything that differs between people is a define or a uniform
@@ -206,7 +211,7 @@ mat3 skW=mat3(modelMatrix)*mat3(skinMatrix);vLidX=skW[0];vLidY=skW[1];vLidZ=skW[
   if (m.map) f = put(f, '#include <map_fragment>', GRAIN + (m.defines.SKIN_SMILE ? `
 if(uShut>.01){ float r=min(1.,uShut*1.3)*skLid(vRest),q=max(skLidQ(vCur),r*.8),l=dot(diffuseColor.rgb,vec3(.3,.55,.15)),e=max(max(smoothstep(.02,.09,l),smoothstep(36.,40.,abs(vRest.x))),smoothstep(.8,.97,uShut));
   float fine=1.+.16*skN2(vCur.xy*vec2(1.1,1.5))+.13*skN2(vCur.xy*3.3+7.)+.10*skN2(vCur.xy*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.435,.212,.153)*fine,q*.92*e);
-  float x=(abs(vCur.x)-30.6)/16.,s=skSeam(x),y=vCur.y-mix(1726.6-3.6*x*x,s+7.2-3.2*x*x,smoothstep(.15,1.,uShut));diffuseColor.rgb*=1.-smoothstep(.1,.6,uShut)*step(90.,vCur.z)*smoothstep(1.08,.55,abs(x))*(exp(-y*y/.75)*vec3(.15,.19,.21)+exp(-y*y/9.)*vec3(.05,.07,.08));
+  float x=(abs(vCur.x)-30.6)/16.,s=skSeam(x),y=vCur.y-mix(1728.2-3.6*x*x,s+7.2-3.2*x*x,smoothstep(.15,1.,uShut));diffuseColor.rgb*=1.-smoothstep(.1,.6,uShut)*step(90.,vCur.z)*smoothstep(1.08,.55,abs(x))*(exp(-y*y/.75)*vec3(.15,.19,.21)+exp(-y*y/9.)*vec3(.05,.07,.08));
   y=(vCur.y-s)/.34;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.019,.013),.86*smoothstep(.86,1.,uShut)*step(90.,vCur.z)*smoothstep(-1.,-.72,x)*smoothstep(1.,.80,x)*exp(-y*y)); }   // no picture stretched over it, no step at its border; the line of the lashes stays` : ''));
   f = put(f, '#include <normal_fragment_maps>', m.normalMap ? put(C.normal_fragment_maps, 'mapN.xy *= normalScale;', RELIEF) + CREASE : 'float skCav=0.,skVar=0.;'); f = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + READY);
   // the shadow stays apart from the colour of the sun, so that its edge can be soft in red
@@ -217,7 +222,7 @@ if(uShut>.01){ float r=min(1.,uShut*1.3)*skLid(vRest),q=max(skLidQ(vCur),r*.8),l
     skB = 0.;
 #endif`).replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); skS = skB = 1.;'); f = put(f, '#include <lights_fragment_begin>', b);
   if (m.defines.SKIN_SMILE) f = put(f, '#include <lights_fragment_maps>', 'vec3 skUp=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;\n#include <lights_fragment_maps>');   // his cheeks: sky above and bright ground below must not draw a dark patch where the surface tips over
-  f = f.replace('#include <lights_fragment_maps>', () => C.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( normalize( skN + ( geometryNormal - skN ) * uSoft + geometryViewDir * ( 1.25 * ( 1. - skO ) )' + (m.defines.SKIN_SMILE ? ' - skUp * ( .60 * dot( skN, skUp ) )' : '') + ' ) );'));   // light from all around arrives through a blurred surface; inside a hollow it comes in from where we look in
+  f = f.replace('#include <lights_fragment_maps>', () => C.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( normalize( skN + ( geometryNormal - skN ) * uSoft + geometryViewDir * ( 1.25 * ( 1. - skO ) )' + (m.defines.SKIN_SMILE ? ' - skUp * ( .38 * dot( skN, skUp ) )' : '') + ' ) );'));   // light from all around arrives through a blurred surface; inside a hollow it comes in from where we look in
   s.vertexShader = v; s.fragmentShader = f;
 }
 
@@ -227,11 +232,11 @@ function around(mesh) { const L = []; let r = mesh; while (r.parent && !r.parent
 const keep = (m, k, value) => Object.defineProperty(m.userData, k, { value, enumerable: false, configurable: true });   // material.clone() turns userData into text
 export function skin(m, { env = null, mesh = null, near = null, lite = phone(), outside = null, lines = true } = {}) {
   const grin = mesh?.morphTargetDictionary?.smile, lidc = mesh?.morphTargetDictionary?.shut; if (grin !== undefined && lines) m.defines = { ...m.defines, SKIN_SMILE: 1 };   // the lines of a smile are placed for his face
-  if (mesh && outside) mesh.onBeforeRender = () => { if (grin !== undefined) m.userData.skin.uSmile.value = mesh.morphTargetInfluences[grin]; if (lidc !== undefined) m.userData.skin.uShut.value = mesh.morphTargetInfluences[lidc]; m.envMapIntensity = SKIN.room + (SKIN.shade * (m.userData.tune?.shade ?? 1) - SKIN.room) * outside(); };   // under the open sky the sun must lead: there the light from all around is held back, so that the shaded side of a face stays shaded
+  if (mesh && outside) mesh.onBeforeRender = () => { if (grin !== undefined) m.userData.skin.uSmile.value = min(1, mesh.morphTargetInfluences[grin] + .8 * (mesh.morphTargetInfluences[mesh.morphTargetDictionary.smileclosed] ?? 0)); if (lidc !== undefined) m.userData.skin.uShut.value = mesh.morphTargetInfluences[lidc]; m.envMapIntensity = SKIN.room * (m.userData.tune?.room ?? 1) + (SKIN.shade * (m.userData.tune?.shade ?? 1) - SKIN.room * (m.userData.tune?.room ?? 1)) * outside(); };   // under the open sky the sun must lead: there the light from all around is held back, so that the shaded side of a face stays shaded
   if (env) m.envMap = env; const map = survey(m.roughnessMap), has = map.v, g = mesh?.geometry; if (g?.attributes.normal) measure(g, near ?? around(mesh));
   if (has[0]) m.aoMap = null;   // the same picture: read once
   m.metalness = 0; m.roughness = 1; { const k = /hand/.test(m.name) ? SKIN.hands : SKIN.relief; m.normalScale.set(k, -k); } m.defines = { ...m.defines, SKIN: 1 }; const D = m.defines; if (g?.attributes.aSkin) D.SKIN_MESH = 1; if (has[2]) D.SKIN_THIN = 1; if (has[0]) D.SKIN_OCC = 1; if (lite) D.SKIN_LITE = 1; if (m.normalMap) D.SKIN_MICRO = 1;
-  keep(m, 'skin', { uSmile: { value: 0 }, uShut: { value: 0 }, uSpread: { value: SKIN.spread }, uMicro: SKIN.micro, uGlow: SKIN.glow, uSheen: SKIN.sheen, uSoft: SKIN.soft, uGrain: SKIN.grain, uGloss: SKIN.gloss, uSpark: SKIN.spark, tPores: { value: m.normalMap ? pores() : null }, uRough: { value: m.roughnessMap ? new THREE.Vector2(map.rough > .78 ? .60 : 1, 0) : new THREE.Vector2(0, .46) } });
+  keep(m, 'skin', { uSmile: { value: 0 }, uShut: { value: 0 }, uSpread: { value: SKIN.spread }, uMicro: SKIN.micro, uGlow: SKIN.glow, uSheen: SKIN.sheen, uSoft: SKIN.soft, uGrain: SKIN.grain, uGloss: SKIN.gloss, uSpark: SKIN.spark, uEase: { value: 1 }, uOpen: { value: 0 }, tPores: { value: m.normalMap ? pores() : null }, uRough: { value: m.roughnessMap ? new THREE.Vector2(map.rough > .78 ? .60 : 1, 0) : new THREE.Vector2(0, .46) } });
   m.onBeforeCompile = living; m.customProgramCacheKey = () => 'skin'; m.needsUpdate = true; return m;
 }
 
@@ -249,16 +254,16 @@ vAxis=normalMatrix*vAxis;`);
 #ifdef EYE_CLEAR
 { float c=smoothstep(6.5,13.,abs(vBall.x)),l=smoothstep(-2.5,5.5,vBall.y)*.55+c*.24;diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.84,.79),c)*(1.-l*vec3(.86,.96,1.))*(1.-uNarrow); }
 #else
-{ float c=smoothstep(6.5,13.,abs(vBall.x)),l=min(smoothstep(-3.8,2.6,vBall.y)*.86+c*.30,.95);diffuseColor.rgb*=mix(vec3(.62,.605,.59),vec3(.44,.34,.31),c)*(1.-l*vec3(.86,.94,.97))*(1.-uNarrow); }   // half closed in a smile, the lids and lashes shade what is left
+{ float c=smoothstep(6.5,13.,abs(vBall.x)),l=min(smoothstep(-.8,4.6,vBall.y)*.70+c*.34,.92);diffuseColor.rgb*=mix(vec3(.80,.752,.700),vec3(.56,.44,.385),c)*(1.-l*vec3(.86,.94,.97))*(1.-uNarrow); }   // half closed in a smile, the lids and lashes shade what is left
 #endif`);
   f = put(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec3 ax=normalize(vAxis);float iris=dot(normal,ax);normal=normalize(mix(normal,2.*iris*ax-normal,.8*smoothstep(.90,.93,iris)));float iO=iris;iris=smoothstep(.90,.93,iris);
 #ifndef EYE_CLEAR
-diffuseColor.rgb*=mix(vec3(1.),vec3(.88,1.,1.17),iris)*(1.-.40*smoothstep(.885,.915,iO)*smoothstep(.945,.915,iO));
+diffuseColor.rgb*=mix(vec3(1.),vec3(.90,.97,1.17),iris)*(1.-.40*smoothstep(.885,.915,iO)*smoothstep(.945,.915,iO));
 #endif
 `);
   f = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor*=1.-iris;material.specularF90*=1.-iris;');
-  f = put(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,diffuseColor.rgb*(dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))/max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),1e-4)),.50);   // a deep blue sky does not dye the eyes\n#if !defined( EYE_CLEAR ) && defined( USE_CLEARCOAT )\nclearcoatSpecularIndirect=mix(clearcoatSpecularIndirect,vec3(dot(clearcoatSpecularIndirect,vec3(.2126,.7152,.0722))),.7)*(1.-.88*smoothstep(-4.,1.5,vBall.y));   // lid and brow hide the zenith from the cornea\n#endif');
+  f = put(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,diffuseColor.rgb*(dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))/max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),1e-4)),.50);   // a deep blue sky does not dye the eyes\n#if !defined( EYE_CLEAR ) && defined( USE_CLEARCOAT )\nclearcoatSpecularIndirect=mix(clearcoatSpecularIndirect,vec3(dot(clearcoatSpecularIndirect,vec3(.2126,.7152,.0722))),.7)*(1.-.80*smoothstep(-1.,4.,vBall.y));   // lid and brow hide the zenith from the cornea\n#endif');
   s.vertexShader = v; s.fragmentShader = f;
 }
 // clear: lighter whites, less shade from the lids; narrow: () => 0..1, how far a smile closes the eye

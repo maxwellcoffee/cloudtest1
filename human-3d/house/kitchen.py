@@ -1,6 +1,7 @@
 """The kitchen: painted cabinets, gas stove, the long white counter with the pink sink, the dark island with the steel water filter, fridge, broom, bottles."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
+import clutter as X
 start("kitchen"); F = room("kitchen")["y"]; WX, SZ = -4.93, 5.53            # floor, west wall face, south wall face
 rng = np.random.default_rng(7)
 def C(h): c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); return tuple(np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))   # "a09a88" -> linear
@@ -211,6 +212,12 @@ qs = np.random.default_rng(31)
 for _ in range(46):      # what boiled over and what fell off a spoon
     cx, cz = BUR[qs.integers(4)]; a, d = qs.uniform(0, 6.28), .115 + abs(qs.normal(0, .035)); x, z = cx + d * math.cos(a), cz + d * math.sin(a); r = qs.uniform(.0010, .0034)
     if sx0 + .02 < x < sx1 - .02 and sf + .04 < z < SZ - .09: tint(ball("spill", r, (x, F + .9124, z), gloss, 1, (qs.uniform(.8, 1.6), .22, 1), qs.uniform(0, 180)), C(("7a5230", "a8713a", "3c2a1c", "8a3a20")[qs.integers(4)]), gloss)
+for k, (cx, cz) in enumerate(BUR):      # brown rings that no longer come off, thickest towards the front, and spills run down behind the knobs
+    g = np.random.default_rng(70 + k)
+    for j in range(9): a = g.uniform(0, 6.28); L = g.uniform(.5, 1.5); rr = .113 + g.uniform(-.002, .014) + .005 * (j % 3); w = g.uniform(.0012, .0040); A_ = np.linspace(a, a + L, 9); V = [P(cx + (rr + q * w * (.3 + math.sin(math.pi * t))) * math.cos(b), F + .9124, cz + (rr + q * w * (.3 + math.sin(math.pi * t))) * math.sin(b)) for t, b in zip(np.linspace(0, 1, 9), A_) for q in (-1, 1)]; me = bpy.data.meshes.new("burnt"); me.from_pydata([tuple(v) for v in V], [], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(8)]); o = bpy.data.objects.new("burnt", me); bpy.context.collection.objects.link(o); me.polygons[0].normal.z < 0 and me.flip_normals(); tint(o, C(("7a4e28", "a87c48", "4a3220", "c09a62")[g.integers(4)]), gloss)
+    X.flakes("burnt", (cx, F + .9122, cz), .16, 7, .0034, [C("3a2618"), C("6b4424"), C("241a14")], gloss, 80 + k, lift=.05)
+for k, (dx, h, L) in enumerate(((.115, .742, .05), (.29, .742, .11), (.302, .735, .06), (.47, .742, .035), (.64, .742, .08))): tint(tube("run", [(sx0 + dx, F + h, sf - .0006), (sx0 + dx + .002, F + h - L * .6, sf - .0006), (sx0 + dx + .001, F + h - L, sf - .0004)], .0011, gloss, 4, res=2), C(("b08a58", "9a6c3c")[k % 2]), gloss)
+X.sack("rubbish", .36, .47, .27, (sx1 + .635, F, 5.33), C("ece9e4"), gloss, 11, 10, .50, (C("5d8f5a"), .30, .52, 3.6, 5.8), 30, 17, 0, -4); X.sack("rubbish", .30, .33, .26, (sx1 + .895, F, 5.35), C("c9cfd8"), gloss, 12, -20, .55, None, 26, 13, 0, 9); X.crumple("rubbish", .10, (sx1 + .62, F + .40, 5.32), C("d9c9a4"), flat, 13, 3, (1.2, .7, 1)); X.crumple("rubbish", .075, (sx1 + .865, F + .27, 5.33), C("8a6a4a"), flat, 14, 3, (1.2, .8, 1)); X.crumple("rubbish", .055, (sx1 + .77, F, 5.13), C("e6e3dc"), flat, 15, 3)
 # saucepan, front left as you face it (east)
 px, pz = BUR[2]; py = .949
 lt("pan", [(0, .002), (.082, 0), (.090, .008), (.092, .098), (.097, .102), (.094, .105), (.089, .100), (.087, .011), (0, .009)], (px, py, pz), steel, None, 40); lt("soup", [(.0875, .055), (0, .055)], (px, py, pz), gloss, C("c08a4a"), 28)
@@ -321,7 +328,8 @@ def bowl(z0, z1):
     for r0, r1 in zip(rows, rows[1:]): [bm.faces.new((r0[i], r0[(i + 1) % 56], r1[(i + 1) % 56], r1[i])) for i in range(56)]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); o = from_bm("basin", bm, gloss); o.data.update()
     if sum(f.normal.z * f.area for f in o.data.polygons) < 0: o.data.flip_normals()
-    paint(o, lambda p: np.array(pink) * (1 - .12 * step(.80 + F, .74 + F, p[:, 1]))[:, None], gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)], (cx, 0, cz), gloss, C("c43a1c"), 28); lt("dr2", [(.034, .7365), (.0, .7365)], (cx, 0, cz), flat, DARK, 20)
+    def worn(p): d = np.hypot(p[:, 0] - cx, p[:, 2] - cz); y = p[:, 1] - F; n = X.n3(p, 38, int(z0 * 9)); rust = np.exp(-np.clip(d - .045, 0, 9) / (.035 + .012 * n)) * (y < .78); tide = np.exp(-((y - .848 - .004 * n) / .012) ** 2) * .34; run = np.exp(-(((p[:, 2] - cz) - .02 * n) / .022) ** 2) * (p[:, 0] < cx) * (y < .90) * .30; c = np.array(pink) * (1 - .12 * step(.80, .74, y) - .05 * np.clip(n, 0, 2) * (y < .85))[:, None]; k = np.clip(.62 * rust + tide + run, 0, .8)[:, None]; return c * (1 - k) + np.array(C("9a6a45")) * k
+    paint(o, worn, gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)], (cx, 0, cz), gloss, C("c43a1c"), 28); lt("dr2", [(.034, .7365), (.0, .7365)], (cx, 0, cz), flat, DARK, 20)
 zm = (kz0 + kz1) / 2; bowl(kz0, zm); bowl(zm, kz1)
 def corner(cx, cz, sx, sz, r=.044, n=9):
     """closes the square hole behind the rim's round corner"""
@@ -383,6 +391,7 @@ def fryer(at, r, h, turns, hd, L):
     for ax, d in turns: M = M @ Matrix.Rotation(math.radians(d), 4, P(*ax))
     for q in o: q.matrix_world = M @ q.matrix_world
 fryer((tb[0] - .095, cy + .190, 2.02), .160, .085, (((0, 1, 0), 18), ((0, 0, 1), -68)), (-.95, .30), .13); fryer((tb[0] - .045, cy + .175, 2.225), .140, .080, (((0, 1, 0), -14), ((0, 0, 1), -58)), (.2, .98), .12)
+X.cloth_heap("dishcloth", .26, .20, .045, (cf - .13, F + cy, 1.735), C("d8d3c6"), flat, 31, 25, 20, 16, (C("8a3b34"), .034, .006)); X.crumple("spg2", .030, (WX + .115, F + cy, 2.99), C("5f9a62"), flat, 32, 3, (1.3, .6, .9), 22, .1); X.flakes("scum", ((kx0 + kx1) / 2 + .02, F + .7372, 2.59), .055, 14, .0045, [C("5a7a3a"), C("a8502a"), C("d8c8a0")], gloss, 33)
 tint(ball("gsp", .032, (tb[0] + .075, F + cy + .150, 2.10), gloss, 3, (.9, .35, 1.4), 30), C("6fae62"), gloss)
 for k in range(9): a = rng.uniform(-.06, .09); tint(tube("ck", [(tb[0] + a * .9, F + cy + .02, tb[1] - .10 + .02 * k), (tb[0] + a * 1.3 + .02, F + cy + .15 + .02 * (k % 3), tb[1] - .16 + .045 * k)], .0045, flat, 6, res=1), C(("c79a62", "8a5a34", "b9b9bb", "6f8a3c")[k % 4]))
 o = box("cutb", .30, .40, .022, (WX + .055, F + cy, 1.52), butch, ry=90, rx=0, bevel=.012, seg=3); rot(o, (0, 0, 1), 5)
@@ -411,7 +420,7 @@ for k in range(260):
 me = bpy.data.meshes.new("str"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("str", me); bpy.context.collection.objects.link(o); paint(o, lambda p: np.array(C("b39c63")) * (.55 + .7 * ((np.sin(np.floor(np.arange(len(p)) / 6) * 78.2) * 43758.5) % 1))[:, None], fl2); br.append(o)
 for y in (.0, -.055, -.11): r = .020 + abs(y) * .55; br.append(tint(tube("tie", [(WX + .055 + (.020 + .02 * abs(y)) * math.cos(t), F + byp + y, bzp + y * .1 + r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 12, endpoint=False)], .0032, flat, 6, True, res=2), C("d5297c" if y else "7c1a4a")))
 ix("broom", *br); pivot(bpy.data.objects["broom"], WX + .055, F + byp - .33, bzp)
-cr = scatter((-3.48, 0, 4.47), .20, 26, .007, [C("b99a6a"), C("8f7a5a"), C("d5c7a5"), C("6f6a5c")], 12, flat, (1.2, .5, .8), 1); ix("crumbs", *cr)
+cr = [X.flakes("crumbs", (-3.48, F, 4.47), .24, 26, .0040, [C("b99a6a"), C("8f7a5a"), C("d5c7a5"), C("7f7360"), C("e6dcc6")], flat, 12, lift=.10), X.flakes("crumbs", (-3.40, F, 4.40), .34, 22, .0020, [C("b99a6a"), C("8f7a5a"), C("6f6a5c")], flat, 13)]; ix("crumbs", *cr)
 
 # ---------------------------------------------------------------- the island
 ix0, ix1, iz0, iz1, ity = -3.47, -2.70, 2.0, 4.0, .915
@@ -564,4 +573,4 @@ if __name__ == "__main__":
             while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
     from contact import contact
     contact([("island", F + ity, ix0, ix1, iz0, iz1), ("block", F + cty, bx0 - .015, bx1 + .006, bz - .032, SZ), ("counter", F + cy, WX + .024, cf + .035, cz0, cz1), ("board", F + bt, cbx - .16, cbx + .16, cbz - .21, cbz + .21)], window=(.15, 1))
-    finish()
+    finish(quality=70)

@@ -315,12 +315,14 @@ for z, t, l, w, m, s in ((-.345, 1.735, .62, .30, white_t, 4), (-.125, 1.70, .50
     hung("hung", z, t, l, w, m, s); flange(X1, t + .010, z, (-1, 0, 0), .020, chrome); pipe("hook", [(X1 - .004, t + .010, z), (X1 - .040, t + .002, z), (X1 - .058, t + .012, z), (X1 - .060, t + .032, z)], .0045, chrome, 8)
 
 # ------------------------------------------------------------------ the white mat: a big soft bath cloth, pushed together where feet leave it
-def mat_cloth(at=(-9.60, -.56), ry=16, W_=.62, D_=.86, nx=62, nz=84):
-    """an old bath towel used as a mat: thin terry that lies flat on the boards, with a few low creases where feet pushed it and one corner turned a little"""
-    U, V_ = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); n1, n2, n3_ = [D.slow(nz + 1, nx + 1, q, k) for q, k in ((9, 3), (9, 4), (5, 5))]; a, b = U * W_ * .88 + .034 * n1, V_ * D_ * .85 + .036 * n2; c_, s_ = math.cos(math.radians(ry)), math.sin(math.radians(ry))
-    h = .030 * np.exp(-((V_ + .16 + .5 * U + .06 * n1) / .045) ** 2) + .024 * np.exp(-((V_ - .22 - .35 * U + .05 * n2) / .04) ** 2) * np.clip(1.2 - U * 2, 0, 1) + .003 * (n3_ + 1.5)
-    q = D.Cloth(); q.add(np.stack([at[0] + a * c_ + b * s_, F + .008 + h, at[1] - a * s_ + b * c_], -1), (W_, D_), bend=.03, shear=.6, squash=1.); V = q.run([D.plane_s((0, 1, 0), F + .0035)], .8, BUILD.parent / "w_house" / "bathroom", "bathmat", thick=.006, dist=.003, mu=.9, damp=3.5, ver=3)[0]
-    log("mat height", (V[..., 1].max() - F).round(3)); return D.sheet("mat", D.B(D.gsmooth(V, 1)), white_t, (0, 0, W_, D_), thick=.0055, lip=2, back=.02)
+def mat_cloth(at=(-9.60, -.545), ry=13, W_=.62, D_=.80, nx=70, nz=86):
+    """an old bath towel used as a mat: thin terry, a hand's breadth of it folded back over itself on the side of the toilet, that part rumpled by feet, the rest flat with two or three low creases"""
+    U, V_ = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); n1, n2, n3_ = [D.slow(nz + 1, nx + 1, q, k) for q, k in ((9, 3), (9, 4), (5, 5))]; a, b = U * W_ * .95 + .020 * n1, V_ * D_ + .016 * n2; c_, s_ = math.cos(math.radians(ry)), math.sin(math.radians(ry))
+    bf = .130 + .12 * U + .014 * n1; r = .007; e = b - bf; th = np.clip(e / r, 0, math.pi); b1 = np.where(e < 0, b, bf + r * np.sin(th) - np.maximum(0, e - math.pi * r)); over = np.clip(e / .04, 0, 1); y = np.where(e < 0, 0, r * (1 - np.cos(th))) + over * (.006 + .010 * (1 + np.sin(26 * a + 9 * e + 1.5 * n2)) + .006 * n3_)
+    y = y + (1 - over) * (.016 * np.exp(-((V_ + .20 + .35 * U + .05 * n1) / .035) ** 2) * np.clip(.9 + U, 0, 1) + .013 * np.exp(-((U - .18 + .3 * V_ + .05 * n2) / .04) ** 2) + .002 * (n3_ + 1.5)); a = a * (1 - .10 * over)
+    q = D.Cloth(); q.add(np.stack([at[0] + a * c_ + b1 * s_, F + .008 + y, at[1] - a * s_ + b1 * c_], -1), (W_, D_), bend=.010, shear=.6, squash=1.); V = q.run([D.plane_s((0, 1, 0), F + .0035), D.plane_s((0, -1, 0), -(F + .030), .2, (0, .30, 0), (.45, .8))], .8, BUILD.parent / "w_house" / "bathroom", "bathmat", thick=.0062, dist=.003, mu=.9, damp=3.5, ver=5)[0]
+    log("mat height", (V[..., 1].max() - F).round(3), "size", np.ptp(V[..., 0]).round(2), np.ptp(V[..., 2]).round(2)); V = D.gsmooth(V, 1); j = int(np.argmin(np.abs(V_[:, nx // 2] * D_ - .160)))      # row 0 is the turned-over edge. That part shows its other side: a sheet of its own that faces up, or it would be lit as an underside
+    v0 = D_ * 2.6 * (1 - j / nz); a = D.sheet("mat", D.B(V[j:]), white_t, (0, 0, W_ * 2.6, v0), thick=.0055, lip=2, back=.02); b = D.sheet("mat", D.B(V[:j + 1][::-1]), white_t, (0, v0, W_ * 2.6, D_ * 2.6), thick=.0055, lip=2, back=.02); bpy.ops.object.select_all(action="DESELECT"); a.select_set(True); b.select_set(True); bpy.context.view_layer.objects.active = a; bpy.ops.object.join(); return a
 mat_cloth()
 # ------------------------------------------------------------------ the sill: scents and treasures against the light. South to north as in the pictures
 SX, SYL = -10.845, 1.6045

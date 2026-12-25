@@ -46,7 +46,8 @@ def blanket(w=1440, h=1824, out=(808, 1024)):
     for k, c in ((27, (150, 34, 74)), (5, (128, 22, 60))): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, H - k * S, W, H), (0, 0, k * S, H), (W - k * S, 0, W, H))]
     im = im.crop((0, 0, W // 2, H // 2)); w, h = out; a = arr(im.resize((w, h), Image.LANCZOS)); rg = np.random.default_rng(5)
     # the pile: the drawing frays by a hair, and the nap lies one way here and the other way there
-    yy, xx = np.mgrid[0:h, 0:w]; jx, jy = (gaussian_filter(rg.normal(0, 1, (h, w)), .8) * 3.2 for _ in range(2)); a = a[np.clip(yy + jy, 0, h - 1).astype(int), np.clip(xx + jx, 0, w - 1).astype(int)]
+    from scipy.ndimage import map_coordinates
+    yy, xx = np.mgrid[0:h, 0:w]; jx, jy = (gaussian_filter(rg.normal(0, 1, (h, w)), 1.3) * 3.6 + gaussian_filter(rg.normal(0, 1, (h, w)), 9) * 34 for _ in range(2)); a = np.stack([map_coordinates(a[..., k], [yy + jy, xx + jx], order=1, mode="nearest") for k in range(3)], -1)
     a = blur(a, .45); fib = gaussian_filter(rg.normal(0, 1, (h, w)), .7); fib = fib / fib.std(); lie = noise(h, w, (70, 34), 6, 3); st = noise(h, w, (26, 5), 7, 2)
     return np.clip(a * (1 + .055 * fib + .085 * lie + .045 * st)[..., None], 0, 1)
 def fleece_n(s=256): return normal(noise(s, s, 5, 3, 3), .55)

@@ -2,14 +2,16 @@
 // Whatever is in use sits in somebody's hand: either the hand follows the thing (follow) or the thing follows the hand (cup, tool, sweepWith).
 const { sin, cos, PI, min, max, hypot, random, exp, abs } = Math, F = .16, ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k, sat = x => min(1, max(0, x));
 import { contact } from './contact.js';
+import { sheen } from './sheen.js';
 export default {
   colliders: [
     { x: -4.60, z: 2.65, w: .66, d: 3.32, h: 1.08 }, { x: -4.242, z: 2.960, w: .035, d: .45, ry: .384, h: .70 }, { x: -4.55, z: .50, w: .76, d: .74, h: 1.88 },   // long counter, the crooked door under the sink, fridge
     { x: -3.54, z: 5.18, w: 1.42, d: .70, h: 1.12 }, { x: -4.60, z: 5.33, w: .68, d: .42, h: 2.38 },                                  // stove and small counter, tall cabinet
-    { x: -3.0825, z: 2.96, w: .785, d: 2.09, h: 1.10 }, { x: -2.865, z: 1.725, r: .16, h: .82 }, { x: -3.335, z: 1.795, r: .135, h: .72 }, { x: -2.61, z: 5.22, w: .40, d: .62, h: .58 }   // island (the water bottles stand under it), stool, one bottle, bin
+    { x: -3.0825, z: 2.96, w: .785, d: 2.09, h: 1.10 }, { x: -2.865, z: 1.725, r: .16, h: .82 }, { x: -3.335, z: 1.795, r: .135, h: .72 }, { x: -2.61, z: 5.22, w: .40, d: .62, h: .58 },
+    { x: -2.08, z: 5.35, w: .60, d: .28, h: .44 }   // island (the water bottles stand under it), stool, one bottle, bin
   ],
   setup(G, part) {
-    contact(G, part);
+    contact(G, part); sheen(G, part, [{ mat: 'islandtop', at: F + .915, box: [-3.48, 1.99, -2.69, 4.01], high: .62, gloss: [.06, .72], win: 1.5, soft: .16, rough: .30 }, { mat: 'laminate', at: F + .912, box: [-4.93, 1.0, -4.29, 4.31], high: .36, gloss: [.03, .40], win: .9, soft: .32, rough: .30 }]);   // the dark top is polished, the counter only satin
     const { THREE, ui, interact } = G, N = n => part.node(n), root = part.root, base = root.parent.position, V = (x, y, z) => new THREE.Vector3(x, y, z), at = (x, y, z) => G.house.at(x, y, z), did = (k, c = null) => G.emit('did', 'kitchen:' + k, c), snd = (n, x, y, z, gain = 1) => G.audio?.play?.(n, { at: at(x, y, z), gain });
     const say = (w, t) => ui.say(t, w ? { who: w.name } : {}), other = () => G.me === G.him ? G.her : G.him, hide = (n, on = false) => { const o = N(n); if (o) o.visible = on; return o; }, hx = w => w.pos.x - base.x, hz = w => w.pos.z - base.z;
     hide('veg_cut'); root.traverse(o => { if (o.isMesh && o.material.metalness > .7) o.material.envMapIntensity = 1; });

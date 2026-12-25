@@ -195,13 +195,23 @@ def rasterize(c):
 # ------------------------------------------------------------------ 4. sample points and Cycles
 DIRS = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
 def B3(p): return np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)            # house -> Blender axes
+def beside(o):
+    """where the light of each vertex is measured: a little towards the middle of its triangles; and how long their edges are"""
+    P = o.p[o.t]; cen = P.mean(1); e = np.linalg.norm(P[:, 1] - P[:, 0], axis=1); k = o.t.ravel(); cnt = np.maximum(np.bincount(k, minlength=o.n), 1); m = np.stack([np.bincount(k, np.repeat(cen[:, i], 3), o.n) for i in range(3)], 1) / cnt[:, None]; ed = np.bincount(k, np.repeat(e, 3), o.n) / cnt; d = m - o.p; d -= o.nor * np.minimum((d * o.nor).sum(1), 0)[:, None]; l = np.linalg.norm(d, axis=1); m = o.p + d * (np.minimum(.25 * l, .015) / np.maximum(l, 1e-9))[:, None]; return m, ed
+def sunk(p, n):
+    """what stands on the floor reaches a few millimetres into it, and the floor slab has no underside: measured there, every foot, tub, box and leg found bright desert light from below, and white things
+    got brighter towards a dark floor. True for such points; and how high the floor is there"""
+    i, w = rooms_at(p); y = np.array([PLAN["rooms"][q]["y"] for q in i])[w.argmax(1)]; return ~outside(p + n * .05 + (0, .05, 0)) & (n[:, 1] < .5) & (p[:, 1] < y + .008), y
+def lift(p, n):
+    """they are measured just above the floor instead: the light at the foot of a thing, not under it"""
+    u, y = sunk(p, n); u &= p[:, 1] > y - .05; p = p.copy(); p[u, 1] = y[u] + .012; return p
 def samples(L, atlas, air):
     pos, nor, size, at = [], [], [], 0
-    def add(p, n, s): nonlocal at; pos.append(p + n * .002); nor.append(n); size.append(np.broadcast_to(np.asarray(s, float), len(p))); a = at; at += len(p); return slice(a, at)
+    def add(p, n, s): nonlocal at; pos.append(lift(p + n * .002, n)); nor.append(n); size.append(np.broadcast_to(np.asarray(s, float), len(p))); a = at; at += len(p); return slice(a, at)
     for part, (C, AW, AH) in atlas.items():
         for c in C: p, n, c.ok = rasterize(c); c.s = add(p[c.ok], n[c.ok], .25 * min(*c.step, .16)); c.pos = p; c.nor = n
     for o in L:
-        P = o.p[o.t]; cen = P.mean(1); e = np.linalg.norm(P[:, 1] - P[:, 0], axis=1); k = o.t.ravel(); cnt = np.maximum(np.bincount(k, minlength=o.n), 1); m = np.stack([np.bincount(k, np.repeat(cen[:, i], 3), o.n) for i in range(3)], 1) / cnt[:, None]; ed = np.bincount(k, np.repeat(e, 3), o.n) / cnt; d = m - o.p; d -= o.nor * np.minimum((d * o.nor).sum(1), 0)[:, None]; l = np.linalg.norm(d, axis=1); m = o.p + d * (np.minimum(.25 * l, .015) / np.maximum(l, 1e-9))[:, None]; o.s = add(m, o.nor, np.clip(.15 * ed, .0008, .01))
+        m, ed = beside(o); o.s = add(m, o.nor, np.clip(.15 * ed, .0008, .01))
     grid = {}
     if not air: return np.concatenate(pos), np.concatenate(nor), np.concatenate(size), grid
     for id, R in PLAN["rooms"].items():
@@ -393,11 +403,20 @@ C_FLOOR, C_THING = .55, .35                                                     
 # on a wall already knows the sofa before it, and counting it three times over (as cover, as crease, as contrast) drew soot halos a foot wide round everything that stood by a white wall
 PAINTED = {}                                                                         # id -> how bright the slow light on its paint is, against the air in the middle
 PLANK = dict(movement=(1.38, 1.40, 1.53), dining=(1.95, 1.8, 1.55), kitchen=(1.38, 1.22, 1.08), hall=(.96, .89, .78), bathroom=(1.02, 1.0, 1.04)); PLANK_SOFT = .62   # the dark boards: light that white walls and a white ceiling send down, more than the brown paint of the capture did; measured against the stills room by room, with their tint. And how much contrast is left between a lit and a hidden stretch
+CARPET = dict(living=(.73, .77, .84), office=(.76, .80, .87), bedroom=(.68, .72, .79))     # the same for the carpet: a floor of dark wool stays clearly darker, and cooler, than white walls, and sun on it stands out
 ROOM = {}                                                                            # id -> level, white balance
 # material: how much more or less light it gets than it should, the least it gets (of the level of its room), and what is left of that on its underside. The field stones and the mortar deep between them would be
 # black holes beside a white wall; the beams are dark and heavy in the video, their undersides darkest
 TRIM_LIGHT = {"stoneN": (1.7, .50, 1), "stoneE": (1.7, .50, 1), "beam": (1.25, 0, .55)}
+WEAK = dict(thing=(.44, .46), paint=(.10, .60))                                      # dark boards send little light back up: how much darker white things, and white walls, get towards such a floor, and from which height (m)
+def weak(o, x, p, n):
+    w0 = float(o.white.mean()) / (1. if o.part == "shell" else .6); d, h = WEAK["paint" if o.part == "shell" else "thing"]
+    if w0 < .05 or o.mat in ("ceiling", "popcorn", "popcorn_soft"): return x
+    s = x.shape; q = p.reshape(-1, 3); up = np.broadcast_to(n, s).reshape(-1, 3)[:, 1]; i, w = rooms_at(q); w = w * (w > 1e-3); y = w @ np.array([PLAN["rooms"][k]["y"] for k in i]) / np.maximum(w.sum(1), 1e-3)
+    k = 1 - d * min(w0, 1) * (w @ np.array([float(PLAN["rooms"][k]["floor"] == "plank") for k in i])) * (1 - smoothstep(.0, h, q[:, 1] - y)) * (1 - smoothstep(.2, .7, up)); return (x.reshape(-1, 3) * np.where(outside(q), 1, k)[:, None]).reshape(s)
 def trimmed(o, x, p, n):
+    x = weak(o, x, p, n)
+    if o.mat == "carpet" and o.part == "shell": q = p.reshape(-1, 3); i, w = rooms_at(q); return (x.reshape(-1, 3) * np.where(outside(q)[:, None], 1, w @ np.array([CARPET.get(k, CARPET["living"]) for k in i]))).reshape(x.shape)
     if o.mat not in TRIM_LIGHT: return x
     g, low, under = TRIM_LIGHT[o.mat]; s = x.shape; x = x.reshape(-1, 3); inn = ~outside(p.reshape(-1, 3)); l = np.maximum(x @ LUM, 1e-7); f = low * tune(p.reshape(-1, 3))[2]; k = np.hypot(l * g, f) / l * (1 - (1 - under) * smoothstep(.3, .9, -np.broadcast_to(n, s).reshape(-1, 3)[:, 1])); return (x * np.where(inn, k, 1)[:, None]).reshape(s)
 def meet_rooms(G, grid, ok, first):
@@ -482,17 +501,17 @@ def rays(L, P, N, sd, folder, sign):
     return z["valid"], z["sunny"]
 
 def main():
-    cap = capture(); L = load(cap); turn_sheets(L); h = hashlib.sha1(); [h.update(np.round(o.p, 4).tobytes() + np.round(o.alb, 3).tobytes() + np.round(o.nor, 3).tobytes()) for o in L]; h.update(json.dumps(cap and [cap["sky"][::97], cap["sun"]]).encode()); h.update(json.dumps([FIRST, SIDE, TEXEL, "charts 2"]).encode()); sign = h.hexdigest()
+    cap = capture(); L = load(cap); turn_sheets(L); h = hashlib.sha1(); [h.update(np.round(o.p, 4).tobytes() + np.round(o.alb, 3).tobytes() + np.round(o.nor, 3).tobytes()) for o in L]; h.update(json.dumps(cap and [cap["sky"][::97], cap["sun"]]).encode()); h.update(json.dumps([FIRST, SIDE, TEXEL, "charts 3"]).encode()); sign = h.hexdigest()
     if "--fresh" in ARG: sign += str(T0)
     nv = sum(o.n for o in L); atlas = unwrap(L, FIRST["texel"]); P, N, S, _ = samples(L, atlas, False); end = len(P) - nv; log("first pass:", end, "texels,", nv, "vertices"); s, bg, sun, tiles, sd = build_scene(L, cap); sun.hide_render = True
-    valid, sunny = rays(L, P, N, sd, "first", sign); X = gather(s, L, atlas, P, N, S, valid, FIRST, "first", sign); vv, vs = valid[end:], sunny[end:]
+    valid, sunny = rays(L, P, N, sd, "first", sign); valid = hidden(L, atlas, valid); X = gather(s, L, atlas, P, N, S, valid, FIRST, "first", sign); vv, vs = valid[end:], sunny[end:]
     for o in L: o.found = smooth_mesh(o, X[0, o.s], X[1, o.s], valid[o.s].astype(float))
     for part in atlas: atlas[part][0][0].picture = pictures(part, atlas, X, valid, 5)[0]
     glow(atlas); sign += json.dumps(Q); atlas = unwrap(L, Q["texel"]) if Q["texel"] != FIRST["texel"] else atlas; P, N, S, grid = samples(L, atlas, True); end = min(o.s.start for o in L); first = end + nv; log("second pass:", end, "texels,", nv, "vertices,", len(P) - first, "in the air")
-    i = np.r_[0:end, first:len(P)]; v, u = rays(L, P[i], N[i], sd, QUALITY, sign); valid = np.r_[v[:end], vv, v[end:]]; sunny = np.r_[u[:end], vs, u[end:]]; X = gather(s, L, atlas, P, N, S, valid, Q, QUALITY, sign) if Q["tex"] else X; G = bake(s, P[first:], N[first:], S[first:], Q["air"], QUALITY, "air", sign); pan = panos(s, bg, sun, tiles, sign)
+    i = np.r_[0:end, first:len(P)]; v, u = rays(L, P[i], N[i], sd, QUALITY, sign); valid = np.r_[v[:end], vv, v[end:]]; sunny = np.r_[u[:end], vs, u[end:]]; valid = hidden(L, atlas, valid); X = gather(s, L, atlas, P, N, S, valid, Q, QUALITY, sign) if Q["tex"] else X; G = bake(s, P[first:], N[first:], S[first:], Q["air"], QUALITY, "air", sign); pan = panos(s, bg, sun, tiles, sign)
     s.world.light_settings.distance = .75; i = np.nonzero(valid[:end])[0]; AO = np.ones(end, np.float32); AO[i] = bake(s, P[i], N[i], S[i], 64, QUALITY, "near", sign, dict(type="AO")).mean((0, 2)) if Q["tex"] else 1      # how open the nearest .75 m are: corners, and the walls behind things
     i = np.nonzero(valid[:first])[0]; COV = np.zeros(first, np.float32); COV[i] = cover(s, L, P[i], N[i], S[i], 64, QUALITY, sign)
-    state = dict(AO=AO, COV=COV, L=L, atlas=atlas, X=X, G=G, valid=valid, sunny=sunny, pan=pan, grid=grid, first=first); pickle.dump(state, open(WORK / (QUALITY + ".state"), "wb"), 4); write(**state)
+    state = dict(AO=AO, COV=COV, L=L, atlas=atlas, X=X, G=G, valid=valid, sunny=sunny, pan=pan, grid=grid, first=first, lifted=True); pickle.dump(state, open(WORK / (QUALITY + ".state"), "wb"), 4); write(**state)
 
 def seams(M, C, pic, cut, pad):
     """the thin sides of boards and casings: never much darker than the wall they lie on, or a window gets drawn round with a pencil"""
@@ -505,20 +524,39 @@ def seams(M, C, pic, cut, pad):
     for o in M:
         if "trim" in o.key: o.light = lift(o.p, o.light)
 
-def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO, COV=None):
+def hidden(L, atlas, valid, lifted=True):
+    """floor right under a mat, a rug or a hem is black, and with texels of three centimetres that black ran out round it like a drawn line: it takes the light of the open floor beside it. lifted=False: a state
+    from before lift(), what was measured inside the floor is dropped. In both cases what lies deeper under a floor than lift() reaches (the back of the carpeted steps) is dropped: it lay in open desert light
+    that ran round the edge onto the top"""
+    valid = valid.copy(); lost = [0, 0]; under = lambda p, n: (lambda u, y: u if not lifted else u & (p[:, 1] < y - .045))(*sunk(p, n))
+    def built_in(q):   # the back of the carpeted steps inside the wall
+        u = np.zeros(len(q), bool)
+        for t in PLAN.get("steps", ()): u |= (q[:, 0] > t["x0"] - .1) & (q[:, 0] < t["x0"] + .082) & (q[:, 1] < t["y"] + .005) & (q[:, 2] > t["z0"] - .1) & (q[:, 2] < t["z1"] + .1)
+        return u
+    for o in L: q = beside(o)[0]; u = under(q, o.nor) | (built_in(q) if o.part == "shell" and o.mat == "carpet" else False); lost[0] += int((u & valid[o.s]).sum()); valid[o.s] &= ~u
+    lay = bvh([o for o in L if not o.ghost and o.part != "shell" and o.mode != "MASK"]).ray_cast
+    for part, (C, _, _) in atlas.items():
+        for c in C:
+            q = c.pos[c.ok]; u = under(q, np.tile(c.N, (len(q), 1))) | (built_in(q) if part == "shell" and c.o.mat == "carpet" and np.ptp(c.pos[c.ok][:, 0]) < 3 else False)
+            if part == "shell" and c.o.mat in ("plank", "carpet") and c.N[1] > .9: u |= np.array([lay(v, (0, 1, 0), .05)[0] is not None for v in (q + (0, .001, 0)).tolist()], bool)
+            lost[1] += int((u & valid[c.s]).sum()); valid[c.s] &= ~u
+    log("hidden after all:", lost, "vertices and texels"); return valid
+
+def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO, COV=None, lifted=False):
     from PIL import Image
+    valid = hidden(L, atlas, valid, lifted)
     if COV is None: log("this state is from before cover(): nothing under furniture gets darker. Run the whole bake"); COV = np.zeros(first, np.float32)
     meet_rooms(G, grid, valid[first:], first); end = len(AO); idx = dict(v=3, quality=QUALITY, parts={}, rooms={}, panos={}); total = 0
     for part in PARTS:
         M = [o for o in L if o.part == part]
         if not M: continue
         at = atlas.get(part); R = 0; info = idx["parts"][part] = dict(meshes={}); pic = None
-        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), o.p + o.nor * .1, o.white, cov=None if o.hairy or o.mode == "MASK" else smooth_mesh(o, *(np.repeat(COV[o.s][:, None], 3, 1),) * 2, valid[o.s].astype(float))[:, 0]); o.light = trimmed(o, o.light, o.p + o.nor * .1, o.nor)
+        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), o.p + o.nor * .1, o.white, floor=part == "shell" and o.mat == "carpet", cov=None if o.hairy or o.mode == "MASK" else smooth_mesh(o, *(np.repeat(COV[o.s][:, None], 3, 1),) * 2, valid[o.s].astype(float))[:, 0]); o.light = trimmed(o, o.light, o.p + o.nor * .1, o.nor)
         if at:
             C, AW, AH = at; raw, full = pictures(part, atlas, X, valid, 5 if QUALITY == "final" else 6); pic = raw.copy(); near = pictures(part, atlas, np.broadcast_to(AO[None, :, None], (2, len(AO), 3)), valid, 4, .08)[0]; veil = pictures(part, atlas, np.broadcast_to(COV[None, :end, None], (2, end, 3)), valid, 4, .05)[0]; cut = lambda c, a: a[c.y - 1:c.y + c.h + 1, c.x - 1:c.x + c.w + 1]; pad = lambda a: np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
             D = [c for c in C if c.o.paint]; base = {}
             if D: sz = np.cumsum([0] + [(c.h + 2) * (c.w + 2) for c in D]); b = slow_light(np.concatenate([pad(c.pos).reshape(-1, 3) for c in D]), np.repeat([c.N for c in D], np.diff(sz), 0), np.concatenate([cut(c, raw).reshape(-1, 3) for c in D]), np.concatenate([np.pad(c.ok, 1).ravel() * (c.o.mat != "trim") * (1 - smoothstep(.10, .40, cut(c, veil)[..., 0].ravel())) for c in D])); p_ = np.concatenate([pad(c.pos).reshape(-1, 3) + c.N * .1 for c in D]); i_, w_ = rooms_at(p_); w_ = np.where(outside(p_) | (np.repeat([c.o.mat == "trim" for c in D], np.diff(sz))), -1, w_.argmax(1)); y_ = tune(p_)[0]; [PAINTED.setdefault(id_, float(np.median((b / y_)[w_ == k]))) for k, id_ in enumerate(i_) if part == "shell" and (w_ == k).sum() > 200]; base = {c.id: b[sz[i]:sz[i + 1]].reshape(c.h + 2, c.w + 2) for i, c in enumerate(D)}
-            for c in C: cut(c, pic)[:] = trimmed(c.o, grade(cut(c, raw), pad(c.pos) + c.N * .1, c.o.white[c.o.t[c.tris]].mean(), base.get(c.id), cut(c, near)[..., 0], c.N[1] > .9 and not c.o.paint and float(np.median(c.pos[..., 1])) < .3 and (c.o.mat if c.o.mat == "plank" else True), cut(c, veil)[..., 0], P_BEAMS if c.o.mat == "ceiling" else None), pad(c.pos) + c.N * .1, c.N)
+            for c in C: cut(c, pic)[:] = trimmed(c.o, grade(cut(c, raw), pad(c.pos) + c.N * .1, c.o.white[c.o.t[c.tris]].mean(), base.get(c.id), cut(c, near)[..., 0], (c.N[1] > .9 and not c.o.paint and float(np.median(c.pos[..., 1])) < .3 or part == "shell" and c.o.mat == "carpet") and (c.o.mat if c.o.mat == "plank" else True), cut(c, veil)[..., 0], P_BEAMS if c.o.mat == "ceiling" else None), pad(c.pos) + c.N * .1, c.N)
             seams(M, C, pic, cut, pad)
         vals = np.concatenate([o.light.max(1) for o in M] + ([pic[full].max(1)] if pic is not None else [])); R = float(np.clip(np.quantile(vals, .9985) * 1.1, .05, 1.7)); info["R"] = round(R, 4)
         if pic is not None: Image.fromarray(deep(pic, R)).save(OUT / f"{part}.webp", lossless=True, quality=100, method=6, exact=True); info["tex"] = [AW, AH]; total += (OUT / f"{part}.webp").stat().st_size

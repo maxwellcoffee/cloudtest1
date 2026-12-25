@@ -1,6 +1,7 @@
 """The dining end: octagon table, yellow barrel chairs, straw fan, flower corner, lacquer screen, silk hanging, air conditioner, little chandelier."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
+import clutter as X
 from PIL import Image, ImageDraw, ImageFilter
 start("dining"); rng = np.random.default_rng(7); F = .16; pi = math.pi; sin, cos = math.sin, math.cos
 T0X, T0Z, TR = -1.80, 3.25, .645                                                         # table centre and corner radius
@@ -109,7 +110,7 @@ def atlas(n=1024):
 # ---------------------------------------------------------------- materials
 yel = mat("vinyl_yellow", (.86, .585, .0025), .36, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
 for m_, k_ in ((yel, .28), (wht, .30)): [setattr(n.inputs["Strength"], "default_value", k_) for n in m_.node_tree.nodes if n.type == "NORMAL_MAP"]   # smooth vinyl: the grain only just breaks the highlight
-lam = mat("laminate", (.70, .655, .56), .22); edge = mat("edge", (.80, .50, .008), .30); blk = mat("lacquer", (.010, .009, .010), .22); scr = mat("screen", rough=.28, image=image("screen", screen_art()))
+lam = mat("laminate", (.62, .455, .265), .22); edge = mat("edge", (.80, .50, .008), .30); blk = mat("lacquer", (.010, .009, .010), .22); scr = mat("screen", rough=.28, image=image("screen", screen_art()))
 fan = mat("straw", rough=.85, image=image("straw", straw_art())); sil = mat("silk", rough=.48, image=silk_img, two=True); prt = mat("print", rough=.8, image=image("print", atlas()), two=True)
 met = mat("steel", (.62, .60, .57), .25, 1); glass = mat("jar_glass", (.86, .93, .92), .06, alpha=.22); cry = mat("crystal", (.92, .95, 1.), .05, alpha=.62, emit=(1, .82, .55, .0001)); mir = mat("mirror", (.80, .72, .60), .06, 1); gilt = mat("gilt", (.36, .19, .062), .45, .55)
 vc, sat, leafy = vcol(), vcol("props_satin", .32), vcol("petals", .7, two=True)
@@ -260,7 +261,7 @@ mug("wmug", tx(-.20), TOP, tz(-.03), sat, .042, .095, 130, True, (.76, .73, .67)
 def squash(x, z, r=.070):
     o = lathe("squash", [(0, .012), (r * .45, 0), (r * .85, r * .22), (r, r * .62), (r * .92, r * 1.02), (r * .55, r * 1.24), (r * .16, r * 1.20), (0, r * 1.14)], (tx(x), TOP, tz(z)), sat, 48); v = np.array([q.co for q in o.data.vertices]); a = np.arctan2(v[:, 1], v[:, 0]); h = v[:, 2] / r; f = 1 - .075 * np.abs(np.cos(a * 5 + .15 * np.sin(h * 3))) ** 5; [setattr(q, "co", (c[0] * k, c[1] * k * 1.03, c[2])) for q, c, k in zip(o.data.vertices, v, f)]
     co = o.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER") if not o.data.color_attributes.get("Col") else o.data.color_attributes["Col"]; li = np.array([l.vertex_index for l in o.data.loops]); g = np.clip((np.abs(np.cos(a * 5)) ** 5) * .8 + .35 * np.sin(a * 23 + h * 14) * np.sin(h * 31 + a * 3), 0, 1)[li, None]; c = np.array((.050, .085, .035)) * (1 - g) + np.array((.20, .22, .085)) * g; c = np.where((np.sin(a[li] - 1) > .55)[:, None] & (h[li, None] < .7), c * .4 + np.array((.36, .17, .03)) * .6, c); co.data.foreach_set("color", np.c_[c, np.ones(len(c))].astype(np.float32).ravel()); return o
-squash(.010, .160); stem(S := Soup(), [(tx(.010), TOP + .078, tz(.160)), (tx(.014), TOP + .092, tz(.158)), (tx(.026), TOP + .102, tz(.152))], .0075, (.20, .17, .08), 7, .0055); S.out("squash_stem", vc)
+squash(.012, .345, .084); stem(S := Soup(), [(tx(.012), TOP + .094, tz(.345)), (tx(.016), TOP + .108, tz(.343)), (tx(.028), TOP + .118, tz(.337))], .0075, (.20, .17, .08), 7, .0055); S.out("squash_stem", vc)
 def label(x, z, r, y, h, c, bands=(), n=30): tint(cyl("label", r, h, (tx(x), TOP + y, tz(z)), sat, n=n, bevel=0), c, sat); [tint(cyl("label", r + .0002, h * hh, (tx(x), TOP + y + h * yy, tz(z)), sat, n=n, bevel=0), cc, sat) for yy, hh, cc in bands]
 x, z = -.480, -.190; tint(lathe("tub", [(0, 0), (.040, 0), (.043, .004), (.049, .086), (.050, .090), (0, .090)], (tx(x), TOP, tz(z)), sat, 40), (.80, .79, .75), sat); tint(lathe("tub_lid", [(.0505, .082), (.0525, .083), (.0530, .095), (.0515, .099), (.047, .0985), (.045, .096), (0, .096)], (tx(x), TOP, tz(z)), sat, 40), (.84, .83, .80), sat)
 tint(lathe("tub_band", [(.0438, .012), (.0482, .066)], (tx(x), TOP, tz(z)), sat, 40), (.72, .69, .60), sat); tint(lathe("tub_band", [(.0441, .014), (.0452, .026)], (tx(x), TOP, tz(z)), sat, 40), (.20, .07, .12), sat); [tint(ball("berry", .010, (tx(x) + .0462 * cos(a), TOP + yy, tz(z) + .0462 * sin(a)), sat, 2, (1, 1, 1)), cc, sat) for a, yy, cc in ((-1.55, .036, (.05, .05, .14)), (-1.25, .034, (.32, .03, .05)), (-1.85, .040, (.30, .03, .04)), (.9, .036, (.05, .05, .14)), (1.25, .038, (.32, .03, .05)))]
@@ -286,6 +287,18 @@ def pouch(x, z, ry, L=.30, nu=30, nv=24):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); lips = [[tuple(r_[k].co) for r_ in R[::3]] for k in (0, nv)]; o = from_bm("pouch", bm, prt, (x, TOP + .001, z), ry); w = lambda p: (lambda v: (x + v.x, TOP + .003 + v.z, z - v.y))(Q @ Vector(p)); [tube("zip", [w(p) for p in q], .0024, met, 6, res=3) for q in lips]
     tint(ball("pouch_in", .1, (x, TOP + .030, z), vc, 3, (1.25, .22, .46), ry), (.012, .010, .012)); return o
 pouch(tx(-.25), tz(.43), 16)
+# the heap at the window side: everything pushed together, one thing resting on the next
+X.sack("bag", .125, .150, .075, (tx(.062), TOP + .0005, tz(.172)), (.62, .36, .22), sat, 5, 24, .72, ((.20, .10, .06), .16, .56, 3.5, 5.6), 44, 24, 5, 7)
+X.crumple("bagfill", .036, (tx(.066), TOP + .108, tz(.172)), (.66, .55, .40), vc, 6, 3, (1.15, .7, .8)); X.cloth_heap("scarfheap", .25, .13, .062, (tx(-.170), TOP + .001, tz(.482)), (.022, .020, .026), vc, 8, -20)
+X.crumple("onion", .040, (tx(-.098), TOP, tz(.322)), (.30, .030, .045), sat, 9, 3, (1.05, .92, 1), 60, .05); X.tangle("strap", tx(-.36), TOP + .003, tz(.352), .034, 2.4, .0030, (.020, .018, .022), sat, 4, ((tx(-.42), TOP + .004, tz(.30)), (tx(-.455), TOP + .003, tz(.27))))
+X.sheaf("sheet", (tx(.215), TOP + .0012, tz(.425)), (.205, .285), 5, vc, 21, 62, ((.80, .79, .77), (.72, .74, .80), (.80, .77, .68)), .0012, 13, .020, .016, lines=5)
+def leaning(name, x, y, z, w, h, ry, tilt, c, bow=.006): o = tint(grid(name, w, h, 8, 6, vc, (0, 0, 0), 0, lambda a, b: (0, bow * math.cos(a / w * 3) + bow * .8 * math.sin(b / h * 4 + 1), 0), .0004), c); o.matrix_world = Matrix.Translation(P(tx(x), TOP + y, tz(z))) @ Matrix.Rotation(math.radians(ry), 4, "Z") @ Matrix.Rotation(math.radians(tilt), 4, "X"); return o
+leaning("sheet", -.045, .066, .462, .215, .150, 172, 34, (.80, .80, .79)); leaning("sheet", .010, .078, .478, .200, .120, 158, 40, (.70, .73, .80)); leaning("sheet", -.235, .101, .425, .215, .105, 24, 5, (.82, .81, .78), .004); leaning("card", .105, .046, .470, .110, .085, 150, 62, (.46, .30, .17), .002)
+X.spun(tint(box("folder", .036, .135, .009, (0, 0, 0), vc, bevel=.002, seg=1), (.60, .060, .015)), tx(.060), TOP + .002, tz(.520), 14, -14, 5)
+X.sheaf("sheet", (tx(.125), TOP + .0006, tz(-.415)), (.145, .205), 3, vc, 23, 52, ((.70, .67, .77), (.78, .77, .79)), .0008, 9, .012, .008, lines=5); X.crumple("napkin", .030, (tx(.305), TOP, tz(-.030)), (.78, .76, .72), vc, 24, 3, (1.2, .75, 1))
+for q, (x, z, w) in enumerate(((-.115, -.455, .036), (.245, -.150, .033), (-.330, -.090, .040))):      # where wet cups stood: a broken ring, hardly darker than the top
+    g = np.random.default_rng(90 + q)
+    for j in range(5): a0 = g.uniform(0, 6.28); L_ = g.uniform(.5, 1.5); hw = g.uniform(.0008, .0024); A_ = np.linspace(a0, a0 + L_, 8); me = bpy.data.meshes.new("ring"); me.from_pydata([tuple(P(tx(x) + (w + s_ * hw * sin(pi * t)) * cos(b), TOP + .0004, tz(z) + (w + s_ * hw * sin(pi * t)) * sin(b))) for t, b in zip(np.linspace(0, 1, 8), A_) for s_ in (-1, 1)], [], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(7)]); o = bpy.data.objects.new("ring", me); bpy.context.collection.objects.link(o); me.polygons[0].normal.z < 0 and me.flip_normals(); tint(o, (.40, .275, .15), vc)
 
 # things left on chairs: her canvas tote (settled with a cloth sim) and the folded green quilt
 def tote():
@@ -439,4 +452,4 @@ if __name__ == "__main__":
             if not ms & {vc.name, sat.name, leafy.name, "ac"}: [o.data.color_attributes.remove(l) for l in list(o.data.color_attributes)]
         from contact import contact
         contact([("table", TOP, T0X - TR, T0X + TR, T0Z - TR, T0Z + TR)], window=(-.3, 1), skip=("chair_a", "chair_b"))
-        finish(quality=78)
+        finish(quality=74)

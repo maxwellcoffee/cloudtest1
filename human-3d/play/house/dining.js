@@ -5,11 +5,12 @@ const wrap = a => Math.atan2(sin(a), cos(a));
 const CHAIR = { a: { home: [-1.80, 2.36, .035], open: [-1.97, 2.00, PI / 2], tea: [-1.83, 2.44, .36], by: [-1.24, 1.93], post: { x: -1.80, z: 2.36, r: .30, h: .95 } }, b: { home: [-1.20, 2.79, -2.409], open: [-.95, 2.97, PI], tea: [-1.01, 3.11, -1.72], by: [-.88, 2.28], post: { x: -1.20, z: 2.79, r: .30, h: .95 } } };
 
 import { contact } from './contact.js';
+import { sheen } from './sheen.js';
 export default {
   colliders: [{ x: -1.80, z: 3.25, r: .57, h: .92 }, CHAIR.a.post, CHAIR.b.post, { x: -1.16, z: 3.98, r: .31, h: .95 }, { x: -.33, z: 5.24, r: .21, h: 1.3 },
     { x: -.24, z: 1.77, w: .34, d: .60, h: 1.96 }, { x: -.155, z: 2.155, w: .17, d: .17, h: 1.96 }],   // the screen
   setup(G, part) {
-    contact(G, part); part.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.name === 'ac') m.color.setScalar(1.75); });      // the air conditioner hangs high under the beams, where the bake finds little light; like the painted wall behind it, it is seen as bright as it is
+    contact(G, part); sheen(G, part, [{ mat: 'laminate', at: F + .745, box: [-2.48, 2.57, -1.12, 3.93], high: .30, gloss: [.045, .62], win: 2.1, soft: .20, rough: .22 }]); part.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.name === 'ac') m.color.setScalar(1.75); });      // the air conditioner hangs high under the beams, where the bake finds little light; like the painted wall behind it, it is seen as bright as it is
     const { THREE, ui } = G, other = () => G.me === G.him ? G.her : G.him, N = n => part.node(n), at = (x, y, z) => G.house.at(x, y, z), play = (n, o, gain = .6) => G.audio?.play?.(n, { at: o, gain }), did = (id, c = null) => G.emit('did', 'dining:' + id, c), tasks = new Set();
     // f(0..1) every frame for s seconds of game time; it lives in this room's group space (house metres)
     const tween = (s, f) => new Promise(done => { let t = 0; const g = dt => { t = min(1, t + dt / s); f(t); if (t >= 1) { tasks.delete(g); done(); } }; tasks.add(g); });

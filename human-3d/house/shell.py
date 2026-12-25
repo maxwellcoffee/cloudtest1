@@ -18,14 +18,7 @@ def tone(c, k): return np.clip(np.array(c)[None, None] / 255 * k[..., None], 0, 
 def t_carpet(n=768):
     tuft = nse(n, n, 2.9, 7, 1); clump = nse(n, n, 11, 34, 2); lay = nse(n, n, 90, 260, 3); fib = nse(n, n, 1.6, 4, 4); h = tuft * .8 + clump * .55 + fib * .35
     c = tone((156, 147, 144), .97 + .075 * tuft + .028 * clump + .012 * lay + .035 * fib); hue = nse(n, n, 2.5, 7, 5)[..., None]; c = c + hue * np.array([.016, .0, -.010]); return image("carpet_c", c), image("carpet_n", nrm(h, .5), True)
-def t_plank(n=1024, N=8):
-    y, x = np.mgrid[0:n, 0:n] / n; k = (x * N).astype(int); u = x * N - k; r = np.random.default_rng(11); off = np.array([.00, .37, .71, .18, .55, .90, .28, .64])[k]; v = (y + off) % 1; cut = np.array([.52, .46, .55, .43, .5, .57, .45, .53])[k]; j = (v > cut).astype(int); pid = k * 2 + j
-    ton = (1 + .42 * (np.array([.93, 1.18, .84, 1.03, 1.12, .80, .97, .90, 1.22, .86, 1.05, .95, .82, 1.10, 1.0, 1.15]) - 1))[pid]; warm = r.uniform(-.008, .008, 16)[pid]
-    g1, g2, g3, g4 = nse(n, n, 2.2, 14, 12, 1, 16), nse(n, n, 7, 60, 13, 1, 9), nse(n, n, 16, 120, 14, 1, 3), nse(n, n, 20, 90, 15, 1, 2.2); sh = lambda a: np.take_along_axis(a, ((np.arange(n)[:, None] + pid * 173) % n), 0); g1, g2, g3, g4 = sh(g1), sh(g2), sh(g3), sh(g4)
-    ring = np.sin(u * 17 + g3 * 2.4 + pid * 1.7); ring = np.sign(ring) * abs(ring) ** .7
-    k_ = ton * (.98 + .016 * g1 + .028 * g2 + .040 * g4 + .014 * ring); c = tone((93, 87, 82), k_)   # a cool grey-brown print: broad brushed streaks that run light and dark along each board, the boards themselves nearly alike
-    c = c + (warm + .010 * g4)[..., None] * np.array([.8, .2, -.6]); e = np.minimum(u, 1 - u) / N * n; d = np.minimum(np.minimum(abs(v - cut), v), 1 - v) * n; gap = np.minimum(S01(0, 1.4, e), S01(.2, 1.1, d)); c *= (.74 + .26 * gap)[..., None]
-    return image("plank_c", c), image("plank_n", nrm(gap * .55 + g1 * .022 + g2 * .034 + ring * .018, 1), True)
+def t_plank(n=64): return image("plank_c", np.tile(np.array((94, 88, 83)) / 255, (n, n, 1)))   # only the mean colour, for the light bake: grain, joints and the tone of each board come from planks.py and light.js
 def t_block(n=512):   # 0.8 m: slump block 40 x 10 cm under thick paint, the joints half filled
     y, x = np.mgrid[0:n, 0:n] / n; row = (y * 8).astype(int); fy = y * 8 - row; fx = (x * 2 + .5 * (row % 2)) % 1; wob = nse(n, n, 18, 80, 21) * .012; dy = np.minimum(fy, 1 - fy) * .1 + wob * .10; dx = np.minimum(fx, 1 - fx) * .4 + wob * .10
     fill = S01(-1.0, .9, nse(n, n, 60, 200, 22)); jy = 1 - S01(.002, .008, dy); jx = 1 - S01(.002, .008, dx); j = np.maximum(jy * (.25 + .75 * fill), jx * (.55 + .45 * fill)); h = -j * 2.4 + nse(n, n, 5, 22, 23) * .22 + nse(n, n, 40, 120, 24) * .5; return nrm(h, .8), 1 - .045 * j + .010 * nse(n, n, 30, 160, 25)
@@ -45,17 +38,18 @@ def t_rock(n=512, s=9, seed=41):   # gravel: rounded cells
             iy, ix_ = (cy + oy) % m, (cx + ox) % m; dx = abs(px[iy, ix_] - xx); dy = abs(py[iy, ix_] - yy); d = np.hypot(np.minimum(dx, n - dx), np.minimum(dy, n - dy)); f = d < best; sec = np.where(f, best, np.minimum(sec, d)); idn = np.where(f, iy * m + ix_, idn); best = np.where(f, d, best)
     e = np.clip((sec - best) / s, 0, 1); return S01(0, .55, e), r.random(m * m)[idn]
 
-cC, cN = t_carpet(); pC, pN = t_plank(); bN, bK = t_block(); wK, wN = t_wood(); gH, gI = t_rock(); n5 = 512
+cC, cN = t_carpet(); pC = t_plank(); bN, bK = t_block(); wK, wN = t_wood(); gH, gI = t_rock(); n5 = 512
 bN = image("block_n", bN, True); peel = nse(n5, n5, 5, 20, 51); wallN = image("wall_n", nrm(peel * .16 + nse(n5, n5, 50, 160, 52) * .12, .8), True)
 pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2.2, 5, 54)); popN = image("pop_n", nrm(pop * 2.0, .9), True); popC = image("pop_c", tone((248, 247, 245), .97 + .03 * np.clip(pop, 0, 1)))
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
 coK = nse(n5, n5, 2, 8, 58) * .5 + nse(n5, n5, 60, 240, 59); coC = image("concrete_c", tone((178, 168, 154), 1 + .035 * coK)); wdN = image("wood_n", wN, True)
-bmK, bmH = t_beam(); bmC = image("beam_c", tone((104, 50, 46), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((192, 195, 197), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
+bmK, bmH = t_beam(); bmC = image("beam_c", tone((82, 35, 31), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((192, 195, 197), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
-wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)
-low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.43, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.34, image=bmC, normal=bmN, scale=1 / 1.6)
+wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", rough=.62, normal=wdN, scale=.9); strength(trimw, .5); BOARD = (.855, .843, .822)
+_n = trimw.node_tree; _v = _n.nodes.new("ShaderNodeVertexColor"); _v.layer_name = "Col"; _n.links.new(_v.outputs["Color"], _n.nodes["Principled BSDF"].inputs["Base Color"])   # coloured by its points: the soft shadow beside each batten is painted there
+low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.43, image=pC, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.34, image=bmC, normal=bmN, scale=1 / 1.6)
 stucco = mat("stucco", rough=.95, image=stC, normal=stN, scale=.8); gravel = mat("gravel", rough=.97, image=grC, normal=grN, scale=1.25); conc = mat("concrete", rough=.93, image=coC, normal=stN, scale=.6); strength(conc, .35); steel = mat("steel", (.55, .54, .52), .30, 1.); brass = mat("brass", (.62, .42, .17), .28, 1.); glass = mat("glass", (.80, .88, .90), .04, alpha=.10, two=True); screen = mat("screen", (.30, .31, .32), .9, alpha=.04, two=True); slat = mat("blind", (.80, .79, .765), .50, two=False); props = vcol(rough=.7); wood = mat("bench_wood", (.36, .225, .125), .72, normal=wdN, scale=2)
 
 # ------------------------------------------------------------------ the solid house as one clean skin (no doubled or hidden faces)
@@ -144,10 +138,14 @@ def skin(c, n):
     return stucco
 extra[0].extend([w["a"][0] for w in PLAN["walls"] if w["a"][0] == w["b"][0]]); extra[2].extend([w["a"][1] for w in PLAN["walls"] if w["a"][1] == w["b"][1]])
 house = union("skin", solids, skin, extra)
+_c = house.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER"); _c.data.foreach_set("color_srgb", np.tile([1.055 * v ** (1 / 2.4) - .055 for v in BOARD] + [1.], len(_c.data)).astype(np.float32))
 for p in house.data.polygons:   # the grain of the boards runs up the wall
     if house.data.materials[p.material_index] == trimw:
         for l in p.loop_indices: u = house.data.uv_layers.active.data[l]; u.uv = (u.uv[1], -u.uv[0])
 log("skin", len(house.data.polygons), "faces")
+bpy.ops.object.select_all(action="DESELECT"); house.select_set(True); bpy.context.view_layer.objects.active = house; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.separate(type="MATERIAL"); bpy.ops.object.mode_set(mode="OBJECT")
+for o in list(bpy.context.selected_objects):   # only the boards are coloured by their points
+    if o.data.materials[0] != trimw: o.data.color_attributes.remove(o.data.color_attributes["Col"])
 
 # ------------------------------------------------------------------ helpers that work along a wall opening: s along the wall, t across it (+ = along n)
 def bar(o, s0, s1, y0, y1, t0, t1, m, bevel=.004, seg=1, name="bar", ry=0):
@@ -201,14 +199,13 @@ ix("glass_noshadow", *glasses); ix("glass_screens_noshadow", *screens)
 def framed(o, top, wa, wb, proud=.018, extra_n=0):
     """wa / wb: casing width on the +n and -n side; extra_n widens the one nearest the start of the wall"""
     s0, s1, y0 = o["s"], o["e"], o["y0"]; J = .016
-    f = H2 + proud + .002   # the jamb boards reach out past the casings: no thin undersides tucked between two boards, the light bake sees those as black
-    for a, b in ((s0 - .002, s0 + J), (s1 - J, s1 + .002)): bar(o, a, b, y0, top, -f, f, trim, .003)
-    bar(o, s0 + J - .0005, s1 - J + .0005, top - J, top, -f, f, trim, .003); bar(o, s0 + .001, s1 - .001, top - .002, o["y1"] + .001, -H2 - .009, H2 + .009, trim, 0)
+    f = H2 + .004   # the casings lie over the ends of the jamb boards, flush with their inner face, and the head board closes against the sides without a groove: a step of a millimetre or two is thinner than a pixel and drew dashed lines
+    for a, b in ((s0 - .002, s0 + J), (s1 - J, s1 + .002)): bar(o, a, b, y0, top, -f, f, trim, 0)
+    bar(o, s0 + J - .0005, s1 - J + .0005, top - J, top, -f, f, trim, 0); bar(o, s0 + .001, s1 - .001, top - .002, o["y1"] + .001, -H2 - .009, H2 + .009, trim, 0)
     for sg, w in ((1, wa), (-1, wb)):
         if not w: continue
-        lim = 2.95 if o["w"] == "mid" and sg == 1 else 2.5
-        for a, b in ((s0 - w - extra_n, s0 + .0005), (s1 - .0005, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .003, 2)
-        bar(o, s0, s1, top - .001, top + w, sg * (H2 - .003), sg * (H2 + proud), trim, .003, 2)
+        for a, b in ((s0 - w - extra_n, s0 + J + .0006), (s1 - J - .0006, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .003, 2)
+        bar(o, s0 + J - .0024, s1 - J + .0024, top - J - .0006, top + w, sg * (H2 - .003), sg * (H2 + proud), trim, 0)
 # wall 'mid' runs south, so its +n looks west (the long room) and -n east (the living room)
 framed(O["o_wide"], 2.30, .085, .10, .022, .035); framed(O["o_din"], 2.16, .07, .09)
 for k in ("d_hall", "d_bed", "d_office", "d_bath"): framed(O[k], 2.17 if k != "d_hall" else 2.18, .062, .062)
@@ -218,7 +215,7 @@ o = O["d_front"]; bar(o, o["s"] + .016, o["e"] - .016, -.02, .012, -.075, .085, 
 def cut(o, y):
     """off with everything below the floor: points down there catch light from outside and shine through the last centimetre"""
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, y + .001 - o.matrix_world.translation.z), plane_no=(0, 0, 1), clear_inner=True); bm.to_mesh(o.data); bm.free(); return o
-for k in ("o_wide", "o_din"): o = O[k]; cut(bar(o, o["s"] + .008, o["e"] - .008, -.10, CURB, .170, -.064, carpet, .046, 6, name="curb"), .16)   # a carpeted curb on the threshold, higher than the boards behind it and the wide ledge before it
+for k in ("o_wide", "o_din"): o = O[k]; cut(bar(o, o["s"] + .008, o["e"] - .008, -.10, CURB, .170, -.064, carpet, .070, 8, name="curb"), .16)   # a carpeted curb on the threshold, higher than the boards behind it and the wide ledge before it
 
 # ---- doors: flush white slabs, brass knobs, open where the video shows them open
 def knob(at, axis, m, r=.026, rose=.030):
@@ -254,17 +251,23 @@ for z in bz:   # their tails under the eaves
     for x0, x1 in ((.069, .46), (-5.46, -5.069)): box("tail", x1 - x0, .15, .095, ((x0 + x1) / 2, 2.80, z), beam, bevel=.005, seg=1)
 
 # ---- the living room's west wall: boards with slim battens above a ledge, painted block below; the ledges you step up on
-grey = (.40, .345, .30); ob = O["o_wide"]; od = O["o_din"]; X = H2
-def battens(z0, z1, y0, y1, off=.14, step=.285):
+ob = O["o_wide"]; od = O["o_din"]; X = H2
+def shade(z, y0, y1):
+    """the soft shadow a batten throws on the board beside it, on the side one sees coming in from the front door: 20 mm, darkest at the batten, gone at its far edge"""
+    bm = bmesh.new(); c = bm.loops.layers.color.new("Col"); L = ((.0, .20), (.007, .27), (.013, .70), (.020, 1.)); V = [[bm.verts.new(P(X + .0007 - .015 * d, y, z + d)) for y in (y0, y1)] for d, _ in L]
+    for i in range(3):
+        for l in (q := bm.faces.new((V[i][0], V[i][1], V[i + 1][1], V[i + 1][0]))).loops: k = L[i if l.vert in V[i] else i + 1][1]; l[c] = (*[1.055 * (v * k) ** (1 / 2.4) - .055 for v in BOARD], 1)
+    bm.normal_update(); [q.normal_flip() for q in bm.faces if q.normal.x < 0]; uvbox(bm); return from_bm("shade", bm, trimw, smooth=False)
+def battens(z0, z1, y0, y1, off=.14, step=.285):   # the same white paint as the boards; what one sees of them is their depth
     z = z0 + off
-    while z < z1 - .03: tint(box("batten", .013, y1 - y0, .021, (X + .006, y0, z), None, bevel=0), grey); z += step
+    while z < z1 - .03: tint(box("batten", .018, y1 - y0, .021, (X + .0085, y0, z), None, bevel=.0015, seg=1), BOARD, trimw); shade(z + .0104, y0, y1); z += step
 z_n0, z_n1 = -4.53, ob["az"] + ob["s"] - .137; z_a0, z_a1 = ob["az"] + ob["e"] + .102, od["az"] + od["s"] - .092; z_b0, z_b1 = od["az"] + od["e"] + .092, 3.33
 battens(z_n0, z_n1, 1.152, 2.462, .10, .13); battens(z_a0, z_a1, 1.152, 2.462, .15); battens(z_b0, 1.72, 1.152, 2.462, .058, .092); battens(1.72, z_b1, 2.315, 2.462, .10);   # the glass-front cabinet covers the rest
 battens(ob["az"] + ob["s"], ob["az"] + ob["e"], 2.402, 2.462, .15); battens(od["az"] + od["s"], od["az"] + od["e"], 2.252, 2.462, .15)
 box("crown", .022, .038, 7.86, (X + .010, 2.4615, -.60), trim, bevel=.006)
 for a, b, dp in ((z_n0, z_n1, .115), (z_a0, z_a1, .075), (z_b0, z_b1, .075)): box("ledge", dp, .034, b - a, (X + dp / 2 - .002, 1.128, (a + b) / 2), trim, bevel=.007, seg=2); box("ledge2", .018, .045, b - a, (X + .008, 1.084, (a + b) / 2), trim, bevel=.004)
 for s in PLAN["steps"]:
-    x1 = s["x1"]; w = x1 + .05; q = box("step", w, s["y"] + .14, s["z1"] - s["z0"], ((x1 - .05) / 2, -.14, (s["z0"] + s["z1"]) / 2), carpet, bevel=.076, seg=6)
+    x1 = s["x1"]; w = x1 + .05; q = box("step", w, s["y"] + .14, s["z1"] - s["z0"], ((x1 - .05) / 2, -.14, (s["z0"] + s["z1"]) / 2), carpet, bevel=.105, seg=9)
     v = np.array([tuple(p.co) for p in q.data.vertices]); jig = rng.normal(0, 1, 3)
     for p in q.data.vertices: p.co.z += .003 * math.sin(p.co.y * 7 + jig[0]) * (p.co.z > .17)
     cut(q, 0)
@@ -301,7 +304,7 @@ def flat(x0, x1, z0, z1, y, skip=""):   # flat roof: soffit slab, gravel on top,
         if k not in skip: slab("fascia", a, b, c, e, y - .045, .215, trim, .005); g = .009; tint(slab("drip", a - g, b + g, c - g, e + g, y + .165, .02, None, .003), (.30, .27, .24))
 flat(.071, 7.05, -5.05, 3.85, 2.615, "w"); flat(-11.35, -5.071, -7.45, 5.45, 2.515, "e")
 # porch roof carried on two slim posts
-flat(7.02, 8.02, .12, 3.18, 2.44); PX = 7.72
+flat(6.62, 8.02, .12, 3.18, 2.44, "w"); PX = 7.72   # the ceiling runs into the wall, or sky light falls through the gap between
 for z in (.30, 3.0): box("post", .09, 2.47, .09, (PX, -.02, z), trim, bevel=.006)
 box("lintel", .09, .10, 2.79, (PX, 2.345, 1.65), trim, bevel=.006)
 # low gable over the tall middle

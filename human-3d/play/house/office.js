@@ -1,5 +1,7 @@
 // The office: a globe lamp, a forest that breathes, a letter that is never sent, a futon fort, a chair that spins and a window for two.
 import { contact } from './contact.js';
+import { fur } from './fur.js';
+import { sheen } from './sheen.js';
 const { sin, cos, PI, min, max, hypot, atan2, exp } = Math, F = .16, DESK = F + .745, ease = t => (t = min(1, max(0, t))) * t * (3 - 2 * t), wrap = a => atan2(sin(a), cos(a));
 const PILE = { x0: -8.99, x1: -7.98, z0: 2.09, z1: 2.75, y0: 0, y1: .64 }, SPOT = { x: -8.33, z: 2.42 }, CHAIR = { x: -8.36, z: 3.78, r: .30, h: .95 }, REST = { x: -8.36, z: 3.78 }, OUT = { x: -7.99, z: 3.74 };   // the pile fills the slot up to the cabinets too; the chair at rest and pulled out
 export default {
@@ -11,7 +13,7 @@ export default {
     { x: -9.15, z: 3.96, w: .78, d: 1.94, h: DESK + .02 }                                                                    // desk
   ],
   setup(G, part) {
-    contact(G, part);
+    contact(G, part); sheen(G, part, [{ mat: 'oak', at: DESK, box: [-9.54, 3.02, -8.77, 4.90], high: .34, gloss: [.022, .34], win: .8, soft: .45, rough: .52 }]);
     const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), jobs = new Set(), calm = G.still ? .3 : 1, snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'office:' + k, c), root = part.root;
     // One press, or a push on the stick, ends a scene: the words close, what still moves runs out quickly, and everybody gets up. A stick still held from walking there does not count
     let busy = 0, hurry = false, left = false, loose = false, calmT = 0; const wait = [], rush = stick => { hurry = true; left = stick; G.ui.hush?.(); for (const f of wait.splice(0)) f(); };
@@ -59,6 +61,8 @@ export default {
     const PAD = [-9.03, DESK + .0215, 3.52], TURN = 104 * PI / 180, cv = Object.assign(document.createElement('canvas'), { width: 312, height: 438 }), cx = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(.206, .289), new THREE.MeshStandardMaterial({ map: tex, roughness: .9, side: THREE.DoubleSide })); sheet.rotation.set(-PI / 2, 0, TURN); sheet.position.set(...PAD); sheet.visible = false; sheet.receiveShadow = true; root.add(sheet);
     const pen = n('pen'), pen0 = pen && { p: pen.position.clone(), q: pen.quaternion.clone() }, bg = n('blue_globe'), bg0 = bg?.position.clone(), chair = n('chair'), chair0 = chair?.rotation.y ?? 0; const chairY = a => { if (chair) chair.rotation.set(0, a, 0); }, HOME_Y = -PI / 2 + 28 * PI / 180; if (chair) chairY(HOME_Y);
+    // the sheepskin on it: matted white wool, combed outwards, yellowed here and there
+    { let hide = null; chair?.traverse(o => { if (o.isMesh && o.material.name === 'fleece') hide = o; }); if (hide) fur(G, hide, { name: 'fur_chair', len: .044, layers: 24, tuft: .023, lift: .72, lean: .75, grav: .35, gap: 1.1, wave: .018, tip: [255, 253, 240], root: [186, 178, 156], stain: [240, 228, 184], from: [.5, .3, .6], comb: (p, n, f) => { const r = hypot(p.x, p.z) + .02, e = min(1, r / .22) ** 3, a = 9 * p.x + 4 * sin(11 * p.z) + 2 * sin(17 * p.x + 5 * p.z); f.x += p.x / r * .5 * e + .55 * cos(a) * (1 - .6 * e); f.z += p.z / r * .5 * e + .55 * sin(a) * (1 - .6 * e); f.y -= .3 * (1 - max(0, n.y)); return 1; } }); }
     // the chair rolls: out for somebody to sit down, up to the desk, and home again once nobody stands in the way. Its collider goes along and lets those through who just got up from it
     let mine = 0; const roll = (to, secs, yaw) => { const x = CHAIR.x, z = CHAIR.z, y = chair?.rotation.y ?? 0, d = yaw === undefined ? 0 : wrap(yaw - y); return run(secs, k => { k = ease(k); chairAt(x + (to.x - x) * k, z + (to.z - z) * k); if (yaw !== undefined) chairY(y + d * k); }); }, chairAt = (x, z) => { CHAIR.x = x; CHAIR.z = z; if (chair) { chair.position.x = x; chair.position.z = z; } };
     const near = (x, z, d) => G.pair.some(w => { const a = V(x, 0, z); return hypot(w.pos.x - a.x, w.pos.z - a.z) < d; }); let away = false; const tidy = () => { CHAIR.off = mine > 0 || CHAIR.off && near(CHAIR.x, CHAIR.z, .60); if (mine || away || hypot(CHAIR.x - REST.x, CHAIR.z - REST.z) < .02 || near(REST.x, REST.z, .85)) return; away = true; snd('creak', V(CHAIR.x, .4, CHAIR.z), .3); roll(REST, 1.1, HOME_Y).then(() => { away = false; }); };
