@@ -15,9 +15,9 @@ def noise(h, w, sy, sx, seed=0, oct=4):
 S3 = lambda a: a[..., None]; mix = lambda a, b, k: a + (b - a) * k; hexs = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); step = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 def pane(h, w, seed, metres, wear=1., knob=None):
     """one painted board: brush marks, rubbed corners, grime round the pull"""
-    base = np.ones((h, w, 3)) * hexs("b1a998"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .012 * (br - .5) + .06 * (cloud - .5))
+    base = np.ones((h, w, 3)) * hexs("bcb4a4"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .012 * (br - .5) + .03 * (cloud - .5))
     y, x = np.mgrid[0:h, 0:w]; mw, mh = metres; dx = np.minimum(x + .5, w - x - .5) / w * mw; dy = np.minimum(y + .5, h - y - .5) / h * mh; d = np.minimum(dx, dy); n = noise(h, w, 22, 18, seed + 2); n2 = noise(h, w, 5, 4, seed + 3)
-    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .10 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * .5, 0, .36)))
+    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .07 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * .5, 0, .36)))
     low = step(.10, 0., y / h * mh) * noise(h, w, 8, 30, seed + 5); base = mix(base, hexs("7d705c"), S3(low * .08 * wear)); chips = step(.90, .96, noise(h, w, 5, 5, seed + 6, 2)) * step(.12, .0, d); base = mix(base, hexs("6b5a44"), S3(chips * .0 * wear))
     if knob: kx, ky = knob; g = np.exp(-(((x / w - kx) * mw / .06) ** 2 + ((y / h - ky) * mh / .10) ** 2)); base = mix(base, base * hexs("a3907a") * 1.1, S3(g * .15 * (.5 + n * .6)))
     return base
@@ -52,7 +52,7 @@ wk, wh = wicker()
 wick = mat("wicker", rough=.85, image=image("k_wick", wk), normal=image("k_wickn", bump(512, 512, wh, 3.2), True), scale=5)
 butch = mat("butcher", rough=.55, image=image("k_butch", butcher()), scale=1.6); top = mat("islandtop", rough=.38, image=image("k_top", dark_top()))
 def counter():
-    b = np.ones((512, 512, 3)) * hexs("dedad2"); b *= S3(1 + .05 * (noise(512, 512, 150, 150, 71) - .5)); b = mix(b, hexs("c9b79c"), S3(step(.62, .95, noise(512, 512, 70, 90, 72)) * .30)); return b * S3(1 + .025 * (noise(512, 512, 2, 2, 73, 1) - .5))
+    b = np.ones((512, 512, 3)) * hexs("ebe9e4"); b *= S3(1 + .05 * (noise(512, 512, 150, 150, 71) - .5)); b = mix(b, hexs("c9b79c"), S3(step(.62, .95, noise(512, 512, 70, 90, 72)) * .16)); return b * S3(1 + .025 * (noise(512, 512, 2, 2, 73, 1) - .5))
 lam = mat("laminate", rough=.32, image=image("k_lam", counter()), scale=.8)
 def brushed(): f = noise(256, 512, 400, 1.6, 80, 2); g = noise(256, 512, 60, 40, 81); u = np.arange(512)[None] / 512 * 2 * np.pi; return np.ones((256, 512, 3)) * hexs("e4dfd6") * S3(.93 + .05 * (f - .5) + .05 * (g - .5) + .055 * np.sin(u * 3 + .6) + .045 * np.sin(u * 7 + 2) + .03 * np.sin(u * 13))
 steel = mat("steel", rough=.28, metal=1., image=image("k_steel", brushed()))
@@ -87,7 +87,7 @@ im_decor = image("k_decor", D); decor = mat("decor", rough=.6, image=im_decor); 
 flat = vcol("flat", .78); gloss = vcol("gloss", .22); chrome = mat("chrome", (.72, .71, .69), .18, 1.); iron = mat("iron", (.018, .018, .02), .55)
 def vglass(name, a, rough=.06):
     m = vcol(name, rough); m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = a; return m
-fl2 = vcol("straw", .9, True); tubm = vglass("tub_noshadow", .34, .25); clear, blue = vglass("clear_noshadow", .17), vglass("bottle", .58, .12)
+fl2 = vcol("straw", .9, True); tubm = vglass("tub_noshadow", .46, .25); clear, blue = vglass("clear_noshadow", .24), vglass("bottle", .58, .12)
 
 # ---------------------------------------------------------------- little helpers
 _tint = tint
@@ -280,8 +280,8 @@ lowdoor(4.285, 3.72, "door1", 0, True); lowdoor(3.72, 3.235, "door2", 0); lowdoo
 kz0, kz1, kx0, kx1 = 2.38, 3.24, WX + .10, cf - .045; e = cf + .035
 for a, b, c, d in ((WX, e, kz1, cz1 + .012), (WX, e, cz0 - .002, kz0), (WX, kx0, kz0, kz1), (kx1, e, kz0, kz1)): bx(a, b, H, .912, c, d, lam, bevel=0)
 tube("nose", [(e, F + .892, cz0), (e, F + .892, 2.6), (e, F + .892, cz1 + .01)], .0205, lam, 12, res=2); tube("nose2", [(WX + .01, F + .892, cz1 + .012), (e, F + .892, cz1 + .012)], .0205, lam, 12, res=2); ball("nb", .0207, (e, F + .892, cz1 + .012), lam, 2)
-bx(WX, WX + .012, .912, 1.425, cz0, cz1 - .03, gloss, C("dcd8cf"), .002); bx(WX, WX + .022, .912, .975, cz0, cz1 - .03, lam, None, .004); tint(tube("wire", [(WX + .017, F + 1.045, cz1 - .05), (WX + .016, F + 1.040, 3.2), (WX + .017, F + 1.046, 2.4)], .003, flat, 6, res=8), C("2c2723"))
-pink = C("d8b8a4")
+bx(WX, WX + .012, .912, 1.425, cz0, cz1 - .03, gloss, C("f1efeb"), .002); bx(WX, WX + .022, .912, .975, cz0, cz1 - .03, lam, None, .004); tint(tube("wire", [(WX + .017, F + 1.045, cz1 - .05), (WX + .016, F + 1.040, 3.2), (WX + .017, F + 1.046, 2.4)], .003, flat, 6, res=8), C("2c2723"))
+pink = C("e6cdbd")
 def bowl(z0, z1):
     """a soft-cornered basin"""
     bm = bmesh.new(); rows = []; cx, cz, a, b = (kx0 + kx1) / 2, (z0 + z1) / 2, (kx1 - kx0) / 2, (z1 - z0) / 2
@@ -292,7 +292,7 @@ def bowl(z0, z1):
     for r0, r1 in zip(rows, rows[1:]): [bm.faces.new((r0[i], r0[(i + 1) % 56], r1[(i + 1) % 56], r1[i])) for i in range(56)]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); o = from_bm("basin", bm, gloss); o.data.update()
     if sum(f.normal.z * f.area for f in o.data.polygons) < 0: o.data.flip_normals()
-    paint(o, lambda p: np.array(pink) * (1 - .12 * step(.80 + F, .74 + F, p[:, 1]))[:, None], gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)][::-1], (cx, 0, cz), gloss, C("a5301c"), 28); lt("dr2", [(.034, .7365), (.0, .7365)], (cx, 0, cz), flat, DARK, 20)
+    paint(o, lambda p: np.array(pink) * (1 - .12 * step(.80 + F, .74 + F, p[:, 1]))[:, None], gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)], (cx, 0, cz), gloss, C("c43a1c"), 28); lt("dr2", [(.034, .7365), (.0, .7365)], (cx, 0, cz), flat, DARK, 20)
 zm = (kz0 + kz1) / 2; bowl(kz0, zm); bowl(zm, kz1)
 def corner(cx, cz, sx, sz, r=.044, n=9):
     """closes the square hole behind the rim's round corner"""
@@ -353,7 +353,7 @@ def fryer(at, r, h, turns, hd, L):
     M = Matrix.Translation(P(at[0], F + at[1], at[2]))
     for ax, d in turns: M = M @ Matrix.Rotation(math.radians(d), 4, P(*ax))
     for q in o: q.matrix_world = M @ q.matrix_world
-fryer((tb[0] - .085, cy + .185, 2.035), .135, .060, (((0, 1, 0), 18), ((0, 0, 1), -68)), (-.95, .30), .13); fryer((tb[0] + .005, cy + .165, 2.215), .115, .052, (((0, 1, 0), -14), ((0, 0, 1), -58)), (.2, .98), .12)
+fryer((tb[0] - .095, cy + .190, 2.02), .160, .085, (((0, 1, 0), 18), ((0, 0, 1), -68)), (-.95, .30), .13); fryer((tb[0] - .045, cy + .175, 2.225), .140, .080, (((0, 1, 0), -14), ((0, 0, 1), -58)), (.2, .98), .12)
 tint(ball("gsp", .032, (tb[0] + .075, F + cy + .150, 2.10), gloss, 3, (.9, .35, 1.4), 30), C("6fae62"), gloss)
 for k in range(9): a = rng.uniform(-.06, .09); tint(tube("ck", [(tb[0] + a * .9, F + cy + .02, tb[1] - .10 + .02 * k), (tb[0] + a * 1.3 + .02, F + cy + .15 + .02 * (k % 3), tb[1] - .16 + .045 * k)], .0045, flat, 6, res=1), C(("c79a62", "8a5a34", "b9b9bb", "6f8a3c")[k % 4]))
 o = box("cutb", .30, .40, .022, (WX + .055, F + cy, 1.52), butch, ry=90, rx=0, bevel=.012, seg=3); rot(o, (0, 0, 1), 5)
@@ -467,7 +467,7 @@ sheet(parcel, 34, 24, cloth, 2, rep=(1.7, 1.5))
 for x, z, r, i in ((-3.355, 3.735, 24, 14), (-3.27, 3.90, 12, 14)): cell(box("bar", .075, .011, .165, (x, F + T + (.0 if r > 20 else .0), z), decor, ry=r, bevel=.003), i, True)
 scatter((-2.86, T, 3.83), .088, 130, .019, [C("c9a272"), C("b98a55"), C("dcc19a"), C("a87a4c")], 17, flat, (1.25, .75, 1), 1, .085)
 def zipb(u, v): w = .115 * (1 - .10 * v); return -2.86 + (u - .5) * 2 * w, F + T + .07 + .125 * v, 3.83 + .055 * (1 - v) * math.cos((u - .5) * 3) + .012 * math.sin(u * 9 + v * 3)
-o = sheet(zipb, 14, 8, clear); tint(o, C("e8ecf4"), clear); o = sheet(lambda u, v: zipb(u, .95 + .07 * v), 14, 1, cloth, 15); setm(o, fl2); tint(o, C("3a55d8"), fl2)
+o = sheet(zipb, 14, 8, tubm); tint(o, C("eef0f4"), tubm); o = sheet(lambda u, v: zipb(u, .95 + .07 * v), 14, 1, cloth, 15); setm(o, fl2); tint(o, C("3a55d8"), fl2)
 o = cell(box("tq", .16, .012, .22, (-3.05, F + T, 3.86), decor, ry=-24, bevel=.003), 8, True)
 # black ridged grill tray at the north end
 bx(-2.93, -2.73, T, T + .010, 2.03, 2.21, iron, None, .004, 2); [bx(-2.925 + .024 * k, -2.916 + .024 * k, T + .009, T + .018, 2.04, 2.20, iron, None, .002) for k in range(8)]; [bx(*q, iron, None, .004, 2) for q in ((-2.94, -2.93, T, T + .024, 2.02, 2.22), (-2.73, -2.72, T, T + .024, 2.02, 2.22), (-2.94, -2.72, T, T + .024, 2.02, 2.03), (-2.94, -2.72, T, T + .024, 2.21, 2.22))]
@@ -493,7 +493,7 @@ bx(WX + .02, fx1, .03, fh, fz0, fz1, gloss, WF, .008, 2); bx(WX + .05, fx1 - .02
 bx(fx1 + .010, fx1 + .070, 1.165, fh, fz0, fz1, gloss, WF, .014, 3); hnd = lambda y0, y1: [bx(fx1 + .070, fx1 + .100, y0, y1, fz1 - .075, fz1 - .045, gloss, WF, .008, 2)]; hnd(1.19, 1.42)
 def note(y, z, w, h, i, r=0, x=fx1 + .0712): o = picture("note", w, h, decor, (x, F + y, z), 90); rot(o, (1, 0, 0), r); return cell(o, i)
 mag = lambda y, z, c, x=fx1 + .074: tint(ball("mag", .010, (x, F + y, z), gloss, 2, (.45, 1, 1)), C(c), gloss)
-dr = [bx(fx1 + .010, fx1 + .070, .075, 1.155, fz0, fz1, gloss, WF, .014, 3)] + hnd(.88, 1.13) + [note(.80, .47, .36, .30, 4, 3), note(.56, .57, .11, .16, 15, -4), mag(.935, .42, "e0a92c"), mag(.93, .57, "d2415c")]
+dr = [bx(fx1 + .010, fx1 + .070, .075, 1.155, fz0, fz1, gloss, WF, .014, 3)] + hnd(.88, 1.13) + [note(.80, .47, .28, .215, 4, 3), note(.56, .57, .11, .16, 15, -4), mag(.935, .42, "e0a92c"), mag(.93, .57, "d2415c")]
 fd = ix("fridge_door", *dr); pivot(fd, fx1 + .010, F + .075, fz0)
 for a in ((1.53, .70, .13, .17, 6, 3), (1.56, .50, .15, .11, 7, -4), (1.34, .52, .17, .13, 5, 5), (1.52, .30, .13, .16, 7, 2), (1.33, .29, .11, .15, 6, -3)): note(*a); mag(a[0] + a[3] / 2 - .01, a[1], ("d24a78", "3a9a5a", "e0a92c", "3a78c8", "d2622e")[int(a[1] * 100) % 5])
 for y, x, i, r in ((1.30, WX + .33, 6, 4), (1.08, WX + .35, 7, -3), (1.22, WX + .18, 12, 2)): o = picture("sn", .10, .13, decor, (x, F + y, fz1 + .0012), 0); rot(o, (0, 0, 1), r); cell(o, i)

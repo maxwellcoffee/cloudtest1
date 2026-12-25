@@ -1,5 +1,6 @@
 .cache/
 __pycache__/
 
-# playable characters: rebuilt by build_couple.py, kept out of the public repository
+# the two playable people: rebuilt with the commands in README.md, kept out of the public repository. The dog may go in
 play/*.glb
+!play/dog.glb

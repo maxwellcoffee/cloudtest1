@@ -44,11 +44,28 @@ Two people walk a Joshua Tree style desert together in the browser. One controll
 | Look | right stick | drag, or click to capture the mouse | drag on the right half |
 | Jog | A, B, RB, R2 or stick click | Shift or Space | push the drag further |
 
-- `build_couple.py` builds each walker (`WHO=him` or `WHO=her`, `FAST=1` for a quick draft) and writes `play/him.glb` and `play/her.glb`. These two files are git-ignored, so run it before serving `play/`.
-- `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also simulates the long hair and sash.
+- `play/him.glb` and `play/her.glb` are git-ignored: build them before serving `play/`, see below.
+- `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also blinks, smiles, and simulates the long hair and sash. `play/skin.js`: light under the skin, pores, eyes.
 - `play/world.js`: terrain, sky, sun, footprints, wreck, ruins and collisions.
 - `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
 - `play/game.js`: walking the pair side by side, and the camera. `play/input.js`: controls.
+
+### Rebuild the characters
+
+After `./setup_assets.sh` (see Rebuild above):
+
+```bash
+export BLENDER_USER_RESOURCES=$PWD/.cache/bu
+WHO=her .cache/v/bin/python build_couple.py
+WHO=him .cache/v/bin/python build_couple.py
+.cache/v/bin/python dog.py tex && .cache/v/bin/python dog.py
+```
+
+They write `play/her.glb`, `play/him.glb` and `play/dog.glb`. Each person takes several minutes on two cores; `FAST=1` makes a quick draft with small textures. `dog.py tex` renders the tile of the dog's coat and is needed only once.
+
+- `build_couple.py`: body, clothes, eyes, skeleton, baking and export for both. What is only hers is in `her.py` and `skin_her.py` (face, hair, skin), what is only his in `him.py` and `skin_him.py`.
+- `dog.py`: Pearl, the poodle. `play/dog.js` moves the dog, `play/pearl.js` holds the lines.
+- The mesh shape `smile` belongs to `play/character.js`: a new `her.glb` or `him.glb` needs the `character.js` of the same version.
 
 ### The house (in progress)
 

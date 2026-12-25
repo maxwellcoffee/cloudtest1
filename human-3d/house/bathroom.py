@@ -22,8 +22,8 @@ for k in range(1500):                                # terry: thousands of littl
     cx, cy, r, a = g.random() * T, g.random() * T, g.uniform(3.2, 5.5), g.uniform(0, pi); dx, dy = (xx - cx + T / 2) % T - T / 2, (yy - cy + T / 2) % T - T / 2; u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a); q = 1 - (u / r) ** 2 - (v / r * 1.9) ** 2; loops = np.maximum(loops, np.where(q > 0, np.sqrt(np.maximum(q, 0)) * g.uniform(.5, 1), 0))
 terry_n = image("terry_n", nmap(loops, 1.5), True); terry_c = image("terry_c", np.repeat((.62 + .38 * loops)[..., None], 3, 2))
 weave = .5 + .25 * np.sin(xx / T * 2 * pi * 40) * np.where(np.sin(yy / T * 2 * pi * 40) > 0, 1, -1) + .5 * noise(T, T, (6, 40), 5); weave_n = image("weave_n", nmap(weave, .55), True)
-porc = mat("porcelain", L(232, 230, 226), .16); acryl = mat("tub", L(226, 224, 217), .22); cream = mat("counter", L(232, 226, 212), .20)
-panel = mat("surround", L(236, 233, 226), .34); steel = mat("steel", L(172, 168, 162), .30, 1.); chrome = mat("chrome", L(220, 220, 222), .10, 1.)
+porc = mat("porcelain", L(243, 242, 240), .16); acryl = mat("tub", L(241, 240, 236), .22); cream = mat("counter", L(241, 237, 228), .20)
+panel = mat("surround", L(246, 245, 242), .34); steel = mat("steel", L(172, 168, 162), .30, 1.); chrome = mat("chrome", L(220, 220, 222), .10, 1.)
 W = noise(512, 512, (3, 60), 11, 4); W2 = noise(512, 512, 5, 12); W3 = noise(512, 512, (8, 90), 13, 3); worn = np.clip((W3 - .60) * 6, 0, 1) * np.clip((W2 - .52) * 5, 0, 1)
 wood = np.array([.074, .048, .056]) * (.62 + .75 * W[..., None]) + worn[..., None] * np.array([.15, .075, .06])
 espresso = mat("espresso", (.02, .012, .012), .42, image=image("espresso", wood), scale=1.6)
@@ -31,13 +31,13 @@ def terry(): return mat("terry", rough=.95, image=terry_c, normal=terry_n, two=T
 def terrycol(name, c):                               # one material per towel colour, all sharing the two small textures
     if name in bpy.data.materials: return bpy.data.materials[name]
     im = image(name + "_c", (np.array([((12.92 * q) if q < .0031 else 1.055 * q ** (1 / 2.4) - .055) for q in c])[None, None] * (.80 + .24 * loops[..., None])).astype(np.float32)); return mat(name, c, .95, image=im, normal=terry_n, two=True, scale=9)
-orchid, magenta, white_t = terrycol("t_orchid", L(206, 82, 204)), terrycol("t_magenta", L(190, 12, 126)), terrycol("t_white", L(236, 228, 218))
-cotton = mat("cotton", L(232, 226, 216), .92, normal=weave_n, two=True, scale=7)
+orchid, magenta, white_t = terrycol("t_orchid", L(206, 82, 204)), terrycol("t_magenta", L(190, 12, 126)), terrycol("t_white", L(243, 239, 232))
+cotton = mat("cotton", L(241, 238, 232), .92, normal=weave_n, two=True, scale=7)
 H = 256; v = np.linspace(0, 1, H)[:, None]; vk = .12 * v + .88 * v ** 3.2; ombre = np.array([232, 134, 162]) * (1 - vk) + np.array([246, 112, 106]) * vk; ombre = np.repeat(ombre[:, None], 64, 1) / 255 * (.96 + .08 * noise(H, 64, (3, 8), 21)[..., None]); hem = np.zeros(H); hem[int(H * .020)] = hem[int(H * .968)] = 1; ombre *= (1 - .20 * hem)[:, None, None]
 pink = mat("curtain", (.8, .3, .3), .62, image=image("ombre", ombre), two=True)
-amber = mat("amber", L(240, 136, 8), .08, alpha=.82); clear = mat("clear", L(214, 226, 218), .06, alpha=.34); water = mat("water", L(172, 214, 190), .05, alpha=.52)
+amber = mat("amber", (.40, .135, .0), .08, alpha=.88); clear = mat("clear", L(214, 226, 218), .06, alpha=.34); water = mat("water", L(172, 214, 190), .05, alpha=.52)
 matte, gloss = vcol(), vcol("gloss", .22); leafm = vcol("leaf", .5, True); dark = mat("darkglass", L(26, 20, 34), .10)
-ledg, ledr = mat("led_g", (0, 0, 0), .5, emit=(.05, 1, .25, 5)), mat("led_r", (0, 0, 0), .5, emit=(1, .06, .04, 4)); rose = mat("roseglass", L(236, 150, 178), .10)
+ledg, ledr = mat("led_g", (0, 0, 0), .5, emit=(.02, 1, .12, .20)), mat("led_r", (0, 0, 0), .5, emit=(1, .03, .01, .26)); rose = mat("roseglass", L(236, 150, 178), .10)
 flame_m = mat("flame", (1, .55, .15), .5, emit=(1, .50, .12, 14))
 
 # ------------------------------------------------------------------ helpers
@@ -276,9 +276,9 @@ box("outlet", .072, .115, .006, (-9.06, 1.055, Z1 - .003), porc, bevel=.002); bo
 # the red mirror that hangs like a jewel
 HX, HY = -9.515, 1.755; red = L(176, 12, 26); a = np.linspace(0, 2 * pi, 112, endpoint=False); sc = 1 + .070 * np.abs(np.cos(a * 7)) ** .8
 handle = [(s * w, y) for s, ys in ((1, np.linspace(-.105, -.335, 40)), (-1, np.linspace(-.335, -.105, 40))) for y in ys for w in [(.013 + .012 * abs(math.sin((y + .105) / .230 * pi * 3.5)) ** .7) * (1 - .35 * smooth(-.24, -.335, y)) * (max(0, (y + .3355) / .016) ** .5 if y < -.319 else 1) + .0012]]
-hm = [plate("oval", [(.074 * math.cos(b) * s, .108 * math.sin(b) * s) for b, s in zip(a, sc)], .012, gloss, (HX, HY, Z1 - .001), 180, .003), plate("hand", handle, .0115, gloss, (HX, HY, Z1 - .001), 180, .003)]; [tint(o, red, gloss) for o in hm]
-R = [[(HX + .054 * k * math.cos(b), HY + .084 * k * math.sin(b), Z1 - d) for b in a[::2]] for k, d in ((1.16, .012), (1.10, .0175), (1.02, .0170), (.99, .0125))]; tint(loft("bead", R, gloss), red, gloss); plate("rose", [(.0545 * math.cos(b), .0845 * math.sin(b)) for b in a[::2]], .0010, rose, (HX, HY, Z1 - .0125), 180, 0)
-for k in range(5): tint(ball("bead", .0052, (HX, HY - .135 - .042 * k, Z1 - .0135), gloss, 2), L(214, 40, 48), gloss)
+hm = [plate("oval", [(.074 * math.cos(b) * s, .108 * math.sin(b) * s) for b, s in zip(a, sc)], .012, matte, (HX, HY, Z1 - .001), 180, .003), plate("hand", handle, .0115, matte, (HX, HY, Z1 - .001), 180, .003)]; [tint(o, red, matte) for o in hm]
+R = [[(HX + .054 * k * math.cos(b), HY + .084 * k * math.sin(b), Z1 - d) for b in a[::2]] for k, d in ((1.16, .012), (1.10, .0175), (1.02, .0170), (.99, .0125))]; tint(loft("bead", R, matte), red, matte); plate("rose", [(.0545 * math.cos(b), .0845 * math.sin(b)) for b in a[::2]], .0010, rose, (HX, HY, Z1 - .0125), 180, 0)
+for k in range(5): tint(ball("bead", .0052, (HX, HY - .135 - .042 * k, Z1 - .0135), matte, 2), L(214, 40, 48), matte)
 
 # ------------------------------------------------------------------ towels
 def towel(name, xc, w, front, back, m, seed, th=.011, r=.020):
@@ -304,21 +304,23 @@ def hung(name, z, top_, l, w, m, seed, x=X1 - .040):
 for z, t, l, w, m, s in ((-.345, 1.735, .62, .30, white_t, 4), (-.125, 1.70, .50, .26, magenta, 5)):
     hung("hung", z, t, l, w, m, s); flange(X1, t + .010, z, (-1, 0, 0), .020, chrome); pipe("hook", [(X1 - .004, t + .010, z), (X1 - .040, t + .002, z), (X1 - .058, t + .012, z), (X1 - .060, t + .032, z)], .0045, chrome, 8)
 
-# ------------------------------------------------------------------ the white mat: a big soft bath cloth, rumpled where feet leave it, one corner turned over
-pr = rng.uniform(0, 6.28, 8); MA, MB, MR = .34, .425, .065                                    # half its size, and how round the corners are
-def crease(x, z, x0, z0, x1, z1, w, h, bow=0.):                                              # one long soft ridge from here to there, higher in its middle, steeper on one side
-    dx, dz = x1 - x0, z1 - z0; l = math.hypot(dx, dz); s = ((x - x0) * dx + (z - z0) * dz) / l / l; d = ((x - x0) * dz - (z - z0) * dx) / l - bow * math.sin(pi * min(1, max(0, s))); w *= 1.5 if d > 0 else .8; return h * math.exp(-(d / w) ** 2) * smooth(-.10, .25, s) * (1 - smooth(.72, 1.1, s))
-RID = ((-.20, .43, .10, .02, .024, .040, .035), (-.30, .10, .02, -.34, .021, .036, -.030), (.33, .22, .06, -.12, .026, .034, .025), (.02, .36, .34, .30, .017, .027, .012), (-.34, -.16, -.12, -.40, .016, .026, .010), (.10, -.02, .30, -.26, .015, .024, -.014), (-.10, .20, -.33, .30, .014, .022, .010), (.14, .12, -.06, -.10, .013, .020, .012))
-def rum(x, z):
-    X, Z, sx, sz = abs(x), abs(z), math.copysign(1, x), math.copysign(1, z)
-    if X > MA - MR and Z > MB - MR: a, b = (X - MA + MR) / MR, (Z - MB + MR) / MR; X, Z = MA - MR + MR * a * math.sqrt(1 - b * b / 2), MB - MR + MR * b * math.sqrt(1 - a * a / 2)
-    ed = smooth(.5, 1, max(X / MA, Z / MB)); X_, Z_ = sx * X, sz * Z; X_ += (.012 * math.sin(9 * z + pr[0]) + .006 * math.sin(21 * z + pr[1])) * ed; Z_ += (.012 * math.sin(10 * x + pr[2]) + .006 * math.sin(24 * x + pr[3])) * ed
-    h = .004 + sum(crease(X_, Z_, *c) for c in RID) + .0035 * (1 + math.sin(17 * X_ + 6 * Z_ + pr[4]) * math.sin(13 * Z_ - 5 * X_ + pr[5])) + .010 * math.exp(-((X_ + .05) ** 2 + (Z_ - .12) ** 2) / .02)
-    e = min(MA - abs(x), MB - abs(z)); h = h * (.35 + .65 * smooth(0, .05, e)) + .003 * (1 - smooth(0, .018, e))
-    n = (.62, -.785); s = X_ * n[0] + Z_ * n[1] - .425; r_ = .013                                 # the turned corner, rolled over a finger's width
-    if s > 0: a = min(pi, s / r_); q = r_ * math.sin(a) - max(0, s - pi * r_); X_ += (q - s) * n[0]; Z_ += (q - s) * n[1]; h = h * .5 + r_ * (1 - math.cos(a)) - .10 * max(0, s - pi * r_)
-    return X_ - x, h, Z_ - z
-grid("mat", 2 * MA, 2 * MB, 62, 78, cotton, (-9.585, F + .002, -.575), 11, rum)
+# ------------------------------------------------------------------ the white mat: a big soft bath cloth, pushed together where feet leave it
+def mat_cloth(m, at=(-9.585, F + .001, -.575), ry=11, W_=.76, D_=.93, nx=64, nz=78, pts=None):
+    """a real cloth pushed together where feet left it, simulated on a floor, so every fold is its own; two corners end up turned over"""
+    R = .06; o = grid("mat", W_, D_, nx, nz, m, (0, 0, 0)); me = o.data; n = len(me.vertices); c = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", c); c = c.reshape(-1, 3); a, b = c[:, 0].copy(), c[:, 1].copy(); hx, hy = W_ / 2, D_ / 2
+    ox, oy = np.maximum(np.abs(a) - hx + R, 0) / R, np.maximum(np.abs(b) - hy + R, 0) / R; k = (ox > 0) & (oy > 0); x = np.where(k, np.sign(a) * (hx - R + R * ox * np.sqrt(1 - oy ** 2 / 2)), a); y = np.where(k, np.sign(b) * (hy - R + R * oy * np.sqrt(1 - ox ** 2 / 2)), b)      # round corners
+    c[:, 0], c[:, 1], c[:, 2] = x, y, .006 + .003 * np.sin(23 * x + 11 * y) * np.sin(17 * y - 13 * x) + .0015 * np.sin(61 * x + 9 * y) * np.sin(53 * y); me.vertices.foreach_set("co", c.ravel()); o.shape_key_add(name="Basis"); mv = o.shape_key_add(name="pushed"); q = c.copy(); w = np.zeros(n)
+    for px, py, dx, dy, r in pts:                     # what a foot holds, and how far it slides
+        d = np.hypot(x - px, y - py); s = d < r; q[s, 0] += dx; q[s, 1] += dy; q[s, 2] = .004; w[s] = 1
+    mv.data.foreach_set("co", q.ravel()); mv.value = 0; mv.keyframe_insert("value", frame=1); mv.value = 1; mv.keyframe_insert("value", frame=34); g = o.vertex_groups.new(name="pin"); g.add([int(i) for i in np.nonzero(w)[0]], 1., "REPLACE")
+    fl = grid("hitfloor", 3, 3, 2, 2, m, (0, 0, 0)); fl.modifiers.new("hit", "COLLISION"); fl.collision.thickness_outer = .002; fl.collision.cloth_friction = 60
+    M = o.modifiers.new("c", "CLOTH"); z = M.settings; z.vertex_group_mass = "pin"; z.quality = 8; z.mass = .20; z.tension_stiffness = z.compression_stiffness = 20; z.shear_stiffness = 8; z.bending_stiffness = 9; z.tension_damping = z.compression_damping = 10; z.shear_damping = 8; z.air_damping = 2
+    M.collision_settings.distance_min = .002; M.collision_settings.use_self_collision = True; M.collision_settings.self_distance_min = .003; M.collision_settings.collision_quality = 3; M.point_cache.frame_start, M.point_cache.frame_end = 1, 46; sc = bpy.context.scene
+    for f in range(1, 47): sc.frame_set(f)
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); v = np.empty(n * 3, np.float32); e.data.vertices.foreach_get("co", v); o.modifiers.clear(); o.shape_key_clear(); o.vertex_groups.clear(); o.animation_data_clear(); me.vertices.foreach_set("co", v); me.update(); bpy.data.objects.remove(fl); sc.frame_set(1)
+    o.matrix_world = Matrix.Translation(P(*at)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); return o
+MATP = ((-.20, .25, .055, -.03, .05), (.02, .30, -.01, -.075, .05), (.24, .22, -.06, -.02, .05), (-.06, .06, .03, .01, .05), (.20, -.04, -.05, .035, .05), (-.24, -.12, .06, .02, .05), (-.05, -.30, .02, .07, .05), (.23, -.32, -.055, .04, .05), (-.29, -.37, .05, .035, .04), (.35, .44, -.02, -.035, .03))
+mat_cloth(cotton, pts=MATP)
 # ------------------------------------------------------------------ the sill: scents and treasures against the light. South to north as in the pictures
 SX, SYL = -10.845, 1.6045
 def dropper(name, z, col=None, h=.066):
@@ -361,7 +363,7 @@ CXX, CZZ = -10.40, -.90; ix("float_candle", tint(lathe("cup_", [(0, 0), (.020, 0
 ix("candle_flame", lathe("fl", [(0, 0), (.0042, .004), (.0056, .009), (.0042, .017), (.0018, .025), (0, .031)], (CXX, FY + .016, CZZ), flame_m, 12))
 
 # ------------------------------------------------------------------ out
-GL = {"porcelain": L(232, 230, 226), "counter": L(232, 226, 212), "roseglass": L(236, 150, 178), "bowlwater": L(150, 170, 176), "darkglass": L(24, 19, 34)}
+GL = {"porcelain": L(243, 242, 240), "counter": L(241, 237, 228), "roseglass": L(236, 150, 178), "bowlwater": L(150, 170, 176), "darkglass": L(24, 19, 34)}
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("ix") and len(o.data.materials) == 1 and o.data.materials[0].name in GL]: tint(o, GL[o.data.materials[0].name], gloss)
 def inside_out():                                       # every closed piece must hold a positive volume
     bad = []

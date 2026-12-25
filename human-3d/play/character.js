@@ -2,6 +2,7 @@
 // pelvis, spine and arms follow the gait phase, speed, turning, slope and wind.
 import * as THREE from 'three';
 import { height, normalAt, smooth } from './world.js';
+import { skin, eye } from './skin.js';
 import { WIND, windAt } from './wind.js';
 const { sin, cos, PI, abs, min, max, floor, hypot, sqrt, acos, exp } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Qn = () => new THREE.Quaternion();
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => min(b, max(a, x)), wrap = a => Math.atan2(sin(a), cos(a)), damp = (a, b, k, dt) => mix(a, b, 1 - exp(-k * dt));
@@ -10,29 +11,28 @@ const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 export class Walker {
   constructor(gltf, scene, world, cfg = {}) {
     this.world = world; this.env = scene.environment; const man = this.man = new THREE.Group(), root = gltf.scene; man.add(root); scene.add(man); this.b = {}; this.base = {};
-    root.traverse(o => { if (o.isBone) { this.b[o.name] = o; this.base[o.name] = { q: o.quaternion.clone(), p: o.position.clone() }; } });
-    this.lid = root.userData.lid ?? [.27, .05]; this.eyeEnv = root.userData.eyeEnv ?? 1.3; this.shut = 0;   // how far the lids turn in a blink (per person); shut = 1 holds the eyes closed
-    this.materials(root); man.updateMatrixWorld(true);
+    root.traverse(o => { if (o.isBone) { this.b[o.name] = o; this.base[o.name] = { q: o.quaternion.clone().normalize(), p: o.position.clone() }; } });
+    this.lid = root.userData.lid ?? [.27, .05]; this.eyeEnv = root.userData.eyeEnv ?? 1.3; this.hem = root.userData.hem ?? .05; this.shut = 0;   // how far the lids turn in a blink (per person); shut = 1 holds the eyes closed; hem: half the width over which a skirt passes from one thigh to the other
+    this.black = !!root.userData.blackhair; this.materials(root); man.updateMatrixWorld(true);
     const at = n => man.worldToLocal(this.b[n].getWorldPosition(V())); this.at = at;
     this.leg = {}; for (const [s, sg] of [['L', 1], ['R', -1]]) { const h = at('upperleg01' + s), k = at('lowerleg01' + s), a = at('foot' + s); const fq = this.mq(this.b['foot' + s], Qn());
       const toe = at('toe2-1' + s), splay = Math.atan2(toe.x - a.x, toe.z - a.z); this.leg[s] = { sg, a: h.distanceTo(k), b: k.distanceTo(a), fq, splay, ankle: a.y, ball: hypot(toe.x - a.x, toe.z - a.z) + .015,
         pos: V(sg * .095, 0, 0), yaw: 0, from: V(), fromYaw: 0, to: V(), toYaw: 0, planted: true, w: 0, t: 0, dur: .4, pitch: 0, contact: false, order: null, heel: 0, hu: 0, ov: { w: 0, p: V(), q: Qn() }, pole: V(0, 0, 1), pw: 0 }; }
+    this.smiles = []; root.traverse(o => { const i = o.morphTargetDictionary?.smile; if (i !== undefined) this.smiles.push([o, i]); }); this.smile = null; this.grin = 0; this.grinT = 6; this.dart = V();   // smile: 0..1 on request, null: now and then by itself in a quiet moment
     this.rootBase = at('root'); this.pos = V(); this.vel = V(); this.yaw = 0; this.speed = 0; this.phase = 0; this.time = 0; this.turn = 0; this.acc = 0; this.pelY = 0; this.lean = V(); this.look = V(); this.blinkT = 2; this.moving = false; this.m = 0; this.j = 0;
     this.body = [0, 0, 0, 0, 0, 0]; this.go = this.face = this.pin = this.stance = null; this.drive = V(); this.lift = this.air = this.hop = 0; this.steps = false; this.course = 0; this.measure(); this.drape();   // hooks for moves.js, see act() below
     this.k = (this.leg.L.a + this.leg.L.b) / .86; this.phase0 = cfg.phase ?? 0; this.cloths = (cfg.cloths ?? []).map(c => new Cloth(scene, this, c)); this.findHair(); this.reset(0, 0, 0);
   }
   reset(x, z, yaw) { this.go = this.face = this.pin = null; this.onReset?.(); this.pos.set(x, height(x, z), z); this.yaw = this.course = yaw; for (const s of 'LR') { const l = this.leg[s]; this.home(l, l.pos); l.yaw = yaw; l.planted = true; l.order = null; } this.pelY = this.pos.y; this.speed = 0; this.vel.set(0, 0, 0); this.moving = false; }
   home(l, out, yaw = this.yaw) { const st = this.stance?.[l.sg > 0 ? 'L' : 'R'], x = st ? st[0] * this.k : l.sg * .098, z = st ? st[1] * this.k : l.sg * .035; out.set(this.pos.x + cos(yaw) * x + sin(yaw) * z, 0, this.pos.z - sin(yaw) * x + cos(yaw) * z); out.y = height(out.x, out.z); return out; }
-  materials(root) { const tints = [];
+  materials(root) {
     root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const n = o.material.name, m = o.material; m.envMap = this.env; m.envMapIntensity = 1.7; for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = 8;
-      if (n.includes('skin')) { m.roughness = .50; m.normalScale.set(.9, .9);   // cheap subsurface: light wraps past the terminator, red furthest
-        m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance=dotNL*directLight.color;float dW=dot(geometryNormal,directLight.direction);vec3 wr=vec3(.30,.11,.06),wrapped=pow(clamp((vec3(dW)+wr)/(1.+wr),0.,1.),vec3(1.15))*directLight.color;').replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += wrapped * BRDF_Lambert( material.diffuseColor );')); }; }
-      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: this.eyeEnv }); o.castShadow = false; }
-      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .48; m.envMapIntensity = .13; m.alphaTest = .36; m.transparent = false; m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; if (m.map) { strands(o.geometry); m.onBeforeCompile = silk; m.customProgramCacheKey = () => 'silk'; } } if (/brow|lash|beard/.test(o.name)) o.castShadow = false; }
-      else if (n.includes('suit')) { m.side = THREE.DoubleSide; m.envMapIntensity = 1.35; m.roughness = .88; }
-      else if (n.includes('lens')) { o.castShadow = false; const a = m.opacity; o.material = new THREE.MeshPhysicalMaterial({ color: m.color, transparent: true, opacity: a, roughness: .06, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: 1.6, side: THREE.DoubleSide });
-        if (m.color.r > 2 * m.color.b + .1) { const t = o.clone(); t.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(.90, .63, .13), transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }); tints.push([o, t]); const g = o.material; g.color.set(0); g.blending = THREE.AdditiveBlending; g.depthWrite = false; g.fog = false; g.envMapIntensity = 1; } } });
-    for (const [o, t] of tints) o.parent.add(t);   // amber glass multiplies what is behind it; the first copy only adds the gloss
+      if (n.includes('skin')) { skin(m, { env: this.env, mesh: o, outside: () => this.wind ?? 1, lines: !!root.userData.squint }); if (this.black) { m.normalScale.multiplyScalar(.62); const q = m.userData.skin; if (q?.uMicro) q.uMicro = { value: .30 }; if (!n.includes('hands')) this.lidN = steady_(m, o, root); } }   // skin.js: light under the skin, pores, thin parts
+      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: this.eyeEnv }); eye(o.material, { mesh: o, clear: this.black, narrow: root.userData.squint ? () => root.userData.squint * this.grin : null }); if (this.black) { o.material.specularIntensity = .25; window_(o.material); } o.castShadow = false; }
+      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .48; m.envMapIntensity = .13; m.alphaTest = .36; m.transparent = false; m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; if (m.map) { strands(o.geometry); if (this.black) { m.defines = { ...m.defines, BLACK: 1 }; m.envMapIntensity = .07; m.roughness = .95; } m.onBeforeCompile = silk; m.customProgramCacheKey = () => 'silk'; } } if (/brow|lash|beard/.test(o.name)) { o.castShadow = false; if (this.black) { m.envMapIntensity = .3; m.roughness = .9; } } }
+      else if (n.includes('teeth') && m.vertexColors) m.envMapIntensity = .95;   // modelled teeth: little sky gets into the mouth
+      else if (n.includes('suit')) { m.side = THREE.DoubleSide; m.envMapIntensity = 1.35; m.roughness = .88; } });
+    root.traverse(o => { if (o.isMesh && o.material.name.includes('longhair_curl')) { o.material.onBeforeCompile = s => { silk(s); brown(s); }; o.material.alphaTest = .27; o.material.customProgramCacheKey = () => 'silk-brown'; } if (o.morphTargetDictionary?.shut !== undefined) (this.lids ??= []).push(o); });
   }
   // the skirt of a tunic or robe follows the thighs under it, so sitting and lunging don't push the trousers through the cloth
   drape() {
@@ -42,14 +42,18 @@ export class Walker {
     const lo = new Map(), hi = new Map(); for (let i = 0; i < n; i++) { const r = find(i), y = P.getY(i); lo.set(r, min(lo.get(r) ?? 9, y)); hi.set(r, max(hi.get(r) ?? -9, y)); }
     const hip = this.at('upperleg01L').y, sh = this.at('upperarm01L').y, bones = o.skeleton.bones, arm = bones.map(b => /arm|wrist|finger|clav|shoulder|meta/.test(b.name)), legs = [], skirt = []; for (let i = 0; i < n; i++) { const r = find(i), y = P.getY(i); if (hi.get(r) > sh - .1) { if (y < hip + .10 && !arm[J.getX(i)]) skirt.push(i); } else if (lo.get(r) < hip - .3 && y < hip + .12 && y > hip - .36) legs.push(i); } if (!legs.length || !skirt.length) return;
     const near = (x, y, z, sg) => { let b = -1, bd = 9; for (const j of legs) { const jx = P.getX(j); if (jx * sg < .012) continue; const dx = jx - x, dy = P.getY(j) - y, dz = P.getZ(j) - z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; b = j; } } return b; }, sum = new Map(), put = (j, k) => { if (k > 0) for (let q = 0; q < 4; q++) { const w = W.getComponent(j, q) * k, b = J.getComponent(j, q); if (w > 0) sum.set(b, (sum.get(b) ?? 0) + w); } };
-    const nw = []; for (const i of skirt) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 - smooth(hip - .10, hip + .045, y), l = smooth(-.05, .05, x); sum.clear(); put(i, 1 - k); const a = l > 0 ? near(max(x, .03), y, z, 1) : -1, b = l < 1 ? near(min(x, -.03), y, z, -1) : -1; if (a >= 0) put(a, k * l); if (b >= 0) put(b, k * (1 - l)); const t = [...sum].sort((p, q) => q[1] - p[1]).slice(0, 4), s = t.reduce((p, q) => p + q[1], 0) || 1; nw.push([i, t, s]); }
-    for (const [i, t, s] of nw) for (let q = 0; q < 4; q++) { J.setComponent(i, q, t[q]?.[0] ?? 0); W.setComponent(i, q, (t[q]?.[1] ?? 0) / s); } J.needsUpdate = W.needsUpdate = true;
+    // hw: half the width over which the cloth passes from one thigh to the other; kk: how closely it follows them
+    const lay = (hw, kk) => skirt.map(i => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = (1 - smooth(hip - .10, hip + .045, y)) * kk, l = smooth(-hw, hw, x); sum.clear(); put(i, 1 - k); const a = l > 0 ? near(max(x, .03), y, z, 1) : -1, b = l < 1 ? near(min(x, -.03), y, z, -1) : -1; if (a >= 0) put(a, k * l); if (b >= 0) put(b, k * (1 - l)); return [...sum]; });
+    const set = (i, w) => { const t = w.sort((p, q) => q[1] - p[1]).slice(0, 4), s = t.reduce((p, q) => p + q[1], 0) || 1; for (let q = 0; q < 4; q++) { J.setComponent(i, q, t[q]?.[0] ?? 0); W.setComponent(i, q, (t[q]?.[1] ?? 0) / s); } }, tight = lay(.05, 1); if (!(this.hem > .05)) { skirt.forEach((i, n) => set(i, tight[n])); J.needsUpdate = W.needsUpdate = true; return; }
+    // a loose shirt: its hem hangs almost level in a step, and lies on the thighs once they are raised to sit or crouch
+    const loose = lay(this.hem, .4), A = V(), B = V(); let at = -1; const mixTo = f => { if (abs(f - at) < .02 && f % 1) return; if (f === at) return; at = f; skirt.forEach((i, n) => { const m = new Map(); for (const [b, w] of loose[n]) m.set(b, w * (1 - f)); for (const [b, w] of tight[n]) m.set(b, (m.get(b) ?? 0) + w * f); set(i, [...m]); }); J.needsUpdate = W.needsUpdate = true; };
+    mixTo(0); o.onBeforeRender = () => { let up = 0; for (const s of 'LR') { this.mp(this.b['upperleg01' + s], A); this.mp(this.b['lowerleg01' + s], B).sub(A); up = max(up, Math.atan2(B.z, -B.y)); } mixTo(smooth(.55, .85, up)); };
   }
   // ---- model-space rotations on top of whatever the bone currently has
   mq(b, out) { out.copy(b.quaternion); for (let p = b.parent; p && p !== this.man; p = p.parent) out.premultiply(p.quaternion); return out; }
   add(name, axis, ang) { const b = this.b[name]; if (!b || abs(ang) < 1e-6) return; this.rotQ(b, _q.setFromAxisAngle(axis, ang)); }
-  rotQ(b, r) { this.mq(b.parent, _p); b.quaternion.premultiply(_p).premultiply(r).premultiply(_p.invert()); }
-  setQ(b, q) { this.mq(b.parent, _p); b.quaternion.copy(q).premultiply(_p.invert()); }
+  rotQ(b, r) { this.mq(b.parent, _p); b.quaternion.premultiply(_p).premultiply(r).premultiply(_p.invert()).normalize(); }
+  setQ(b, q) { this.mq(b.parent, _p); b.quaternion.copy(q).premultiply(_p.invert()).normalize(); }
   mp(b, out) { out.set(0, 0, 0); for (let p = b; p && p !== this.man; p = p.parent) out.multiply(p.scale).applyQuaternion(p.quaternion).add(p.position); return out; }
 
   // ---- what moves.js uses. go {x,z,run}: walk there instead of where the stick says; face: keep turned to this yaw, stepping sideways if need be; pin {x,z,yaw,y}: held in place (a chair, a bed);
@@ -132,7 +136,7 @@ export class Walker {
     setRoot(crouch); for (let i = 0; i < (this.pin ? 0 : this.steps ? 1 : 3); i++) { let ex = 0; for (const s of 'LR') { const l = L[s]; if (this.steps && !l.planted) continue; const d = this.mp(B['upperleg01' + s], _a).distanceTo(l.t3); ex = max(ex, d - (l.a + l.b) * .9965); } if (ex <= 0) break; crouch += min(ex * 1.12, this.steps ? .09 : 9); setRoot(crouch); }
     this.dropS = damp(this.dropS ?? crouch, crouch, crouch > (this.dropS ?? 0) ? 40 : 10, dt); setRoot(this.dropS); if (this.steps) for (const s of 'LR') { const l = L[s]; l.ex = l.planted ? this.mp(B['upperleg01' + s], _a).distanceTo(l.t3) - (l.a + l.b) : 0; }
     for (const s of 'LR') { const l = L[s], up = B['upperleg01' + s], lo = B['lowerleg01' + s], ft = B['foot' + s], H = this.mp(up, _h), K = this.mp(lo, _k); _d.copy(l.t3).sub(H); const d = clamp(_d.length(), held ? .16 : .35, (l.a + l.b) * .9985); _d.normalize();
-      const ca = clamp((l.a * l.a + d * d - l.b * l.b) / (2 * l.a * d), -1, 1), sa = sqrt(1 - ca * ca), fy = (l.yaw - this.yaw) * .55; _e.set(sin(fy) + l.sg * .07, 0, cos(fy)); if (l.pw > 0) _e.lerp(l.pole, l.pw); _e.addScaledVector(_d, -_e.dot(_d)).normalize();
+      const ca = clamp((l.a * l.a + d * d - l.b * l.b) / (2 * l.a * d), -1, 1), sa = sqrt(1 - ca * ca), fy = wrap(l.yaw - this.yaw) * .55; _e.set(sin(fy) + l.sg * .07, 0, cos(fy)); if (l.pw > 0) _e.lerp(l.pole, l.pw); _e.addScaledVector(_d, -_e.dot(_d)).normalize();
       _g.copy(H).addScaledVector(_d, l.a * ca).addScaledVector(_e, l.a * sa); this.rotQ(up, _q.setFromUnitVectors(_a.copy(K).sub(H).normalize(), _b.copy(_g).sub(H).normalize()));
       if (l.pw > 0) { _a.copy(_g).sub(H).normalize(); _b.copy(_e).addScaledVector(_a, -_e.dot(_a)).normalize(); _h2.copy(_a); this.aim('upperleg01' + s, _h2, _b, .5 * l.pw); this.aim('upperleg02' + s, _h2, _b, l.pw); }
       this.mp(lo, K); const A = this.mp(ft, _c); _b.copy(H).addScaledVector(_d, d); this.rotQ(lo, _q.setFromUnitVectors(_a.copy(A).sub(K).normalize(), _b.sub(K).normalize()));
@@ -146,16 +150,26 @@ export class Walker {
     for (const s of 'LR') { const l = L[s], k = cos(ph + (l.sg > 0 ? PI : 0)), sw = mix(.40, .66, j) * g * clamp(v / 1.35, .35, 1.1), a = -k * sw + .05 * g - .05 * j; const lag = cos(ph + (l.sg > 0 ? PI : 0) - .45);
       this.add('clavicle' + s, Z, l.sg * (.012 * br + .02 * j)); this.add('clavicle' + s, Y, -k * .05 * g * 1); this.add('upperarm01' + s, X, a * .92 + this.lean.z * -.35); this.add('upperarm01' + s, Z, l.sg * (.05 * g + .10 * j)); this.add('upperarm01' + s, Y, -l.sg * .22 * j);
       const fl = -(.10 * g + .26 * g * max(0, lag) + j * (1.12 + .22 * lag)); _a.set(1, 0, 0).applyAxisAngle(Y, -l.sg * .28 * j); this.add('lowerarm01' + s, _a, fl); this.add('wrist' + s, X, -.10 * lag * g);
-      const cu = .16 + .10 * g + .42 * j; _a.copy(this.mp(B['finger5-1' + s], _b)).sub(this.mp(B['finger2-1' + s], _c)).normalize(); _e.copy(_a); for (const f of '2345') for (const q of '123') this.add(`finger${f}-${q}${s}`, _e, FIST[s] * cu * (.8 + .1 * f)); }
+      const cu = (this.black ? .07 : .16) + .10 * g + .42 * j; _a.copy(this.mp(B['finger5-1' + s], _b)).sub(this.mp(B['finger2-1' + s], _c)).normalize(); _e.copy(_a); for (const f of '2345') for (const q of '123') this.add(`finger${f}-${q}${s}`, _e, FIST[s] * cu * (.8 + .1 * f)); }
     this.overlay?.(this, dt, lookYaw, lookPitch);   // moves.js layers sword work, sitting, reaching... on top of the gait
     // blinks
-    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = max(this.shut, bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0); for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, this.lid[0] * c + .015), this.add('orbicularis04' + s, _a, -this.lid[1] * c);
+    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = max(this.shut, bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0); if (this.lidN) this.lidN.value = c; const lb = this.lids ? 0 : c; for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, this.lid[0] * lb + (this.lids ? 0 : .015)), this.add('orbicularis04' + s, _a, -this.lid[1] * lb); this.beam(dt, c);
+    if (this.black && B.eyeL) { const d = this.dart; if ((d.z -= dt) < 0) { d.z = .7 + Math.random() * 2.6; d.x = (Math.random() - .5) * .07; d.y = (Math.random() - .5) * .035; }   // level gaze with small quick glances
+      this.mq(B.head, _q2).multiply(this.hq); _a.set(0, 0, 1).applyQuaternion(_q2); const up = clamp(-Math.asin(clamp(_a.y, -1, 1)) - (this.lookP ?? 0) * .6, -.24, .24); _b.set(1, 0, 0).applyQuaternion(_q2); for (const s of 'LR') { this.add('eye' + s, _b, -up + d.y); this.add('eye' + s, Y, d.x); } }
     this.man.updateMatrixWorld(true);
+  }
+  // a face with a 'smile' shape: set walker.smile to 0..1 to ask for one (greeting, mirror, petting), or null to leave it to them: now and then a brief, smaller one while they stand at ease
+  beam(dt, c) {
+    const her = this.black; if (this.smiles.length) {
+      this.grinT -= dt; if (her) { if (this.grinT < -4.5 || this.speed > .3) this.grinT = 12 + Math.random() * 16; } else if (this.grinT < -3.2) this.grinT = 14 + Math.random() * 18;
+      const w = this.smile ?? (this.grinT < 0 && !this.shut && (her || (!this.stance && !this.go && this.m < .3)) ? (her ? .42 : .55) : 0), k = this.grin = damp(this.grin, w, her ? 3.4 : w > this.grin ? 4.5 : 2.4, dt); for (const [o, i] of this.smiles) o.morphTargetInfluences[i] = k;
+      if (!this.lids && k > .002) for (const s of 'LR') { this.add('orbicularis04' + s, _a, -this.lid[1] * 1.5 * k * (1 - .8 * c)); this.add('orbicularis03' + s, _a, this.lid[0] * .11 * k * (1 - c)); } }   // the eyes narrow with it
+    if (this.lids) { const w = { shut: c, shutmid: 4 * c * (1 - c), shutsmile: c * this.grin }; for (const o of this.lids) for (const n in w) { const i = o.morphTargetDictionary[n]; if (i !== undefined) o.morphTargetInfluences[i] = w[n]; } }   // sculpted closed eyes: the lid slides over the eyeball, half-way and in a smile it has a shape of its own
   }
   headBase() { let q = this.base.head.q.clone(); for (let p = this.b.head.parent; p && p !== this.man; p = p.parent) q.premultiply(this.base[p.name]?.q ?? p.quaternion); return q.invert(); }
 
   capsules() { const pt = n => this.b[n].getWorldPosition(V()), k = this.k, cap = [[pt('root'), pt('spine03'), .150 * k], [pt('spine03'), pt('spine01'), .150 * k], [pt('spine01'), pt('neck02'), .075 * k]]; for (const s of 'LR') cap.push([pt('clavicle' + s), pt('upperarm01' + s), .068 * k], [pt('upperarm01' + s), pt('lowerarm01' + s), .062 * k], [pt('upperleg01' + s), pt('lowerleg01' + s), .105 * k]); return cap; }
-  soft(dt) { if (dt <= 0 || !(this.cloths.length || this.chains.length)) return; const cap = this.capsules(); for (const c of this.cloths) c.step(dt, this, cap); this.hair(dt, cap.slice(0, 3).concat(cap.filter((_, i) => i > 2 && i % 3 === 0))); }
+  soft(dt) { if (dt <= 0 || !(this.cloths.length || this.chains.length)) return; const cap = this.capsules(); const own = this.black ? cap.concat([...'LR'].map(s => [this.b['wrist' + s].getWorldPosition(V()), this.b['finger3-2' + s].getWorldPosition(V()), .004])) : cap; for (const c of this.cloths) c.step(dt, this, own); this.hair(dt, cap.slice(0, 3).concat(cap.filter((_, i) => i > 2 && i % 3 === 0))); }
   // ---- long hair: heavy and settled. Each chain of bones keeps its styled shape, carried by the head at the roots and by the back and shoulders further down;
   //      the only freedom is a small, well damped lag when she speeds up, bounces or turns.
   findHair() {
@@ -173,17 +187,18 @@ export class Walker {
     for (const c of this.chains) {
       const N = c.bones.length, P = c.p;
       for (let k = 0; k <= N; k++) {
-        const s = k / N, lie = .88 * smooth(.12, .75, s); _a.copy(c.hp[k]).applyMatrix4(hm); _b.copy(c.sp[k]).applyMatrix4(sm); _a.lerp(_b, lie);   // where this point rests now
+        const s = k / N, lie = this.black ? .90 * smooth(.05, .72, s) : .88 * smooth(.12, .75, s); _a.copy(c.hp[k]).applyMatrix4(hm); _b.copy(c.sp[k]).applyMatrix4(sm); _a.lerp(_b, lie);   // where this point rests now
         const t = c.t[k], v = c.v[k], e = c.e[k], u = c.u[k]; if (!c.n || t.distanceToSquared(_a) > .25) { t.copy(_a); v.set(0, 0, 0); e.set(0, 0, 0); u.set(0, 0, 0); }
         _c.copy(_a).sub(t).divideScalar(dt); _d.copy(_c).sub(v).divideScalar(dt); const g = _d.length(); if (g > 25) _d.multiplyScalar(25 / g); v.copy(_c); t.copy(_a);
         for (let i = 0; i < sub; i++) { u.addScaledVector(_d, -h).addScaledVector(e, -W * W * h).multiplyScalar(1 / (1 + D * h)); e.addScaledVector(u, h); }
         if (!k) { P[0].copy(_a); continue; }
-        const L = .045, m = .34 * s * sqrt(s) / (1 + e.length() * .34 / L), br = .0022 * gale * (this.wind ?? 1) * s * s * sin(T * .9 + c.hp[0].x * 25); P[k].copy(_a).addScaledVector(e, m); P[k].x += WIND.x * br; P[k].z += WIND.z * br;
+        const L = this.black ? .032 : .045, M = this.black ? .24 : .34, m = M * s * sqrt(s) / (1 + e.length() * M / L), br = (this.black ? 0 : .0022) * gale * (this.wind ?? 1) * s * s * sin(T * .9 + c.hp[0].x * 25); P[k].copy(_a).addScaledVector(e, m); P[k].x += WIND.x * br; P[k].z += WIND.z * br;
         for (let i = 0; i < cap.length; i++) { const [a, b] = cap[i], R = c.R[i][k]; _d.copy(b).sub(a); _e.copy(P[k]).sub(a); _e.addScaledVector(_d, -clamp(_e.dot(_d) / _d.lengthSq(), 0, 1)); const q = _e.length(); if (q < R) P[k].addScaledVector(_e, R / (q || 1e-5) - 1); }
-        _d.copy(P[k]).sub(P[k - 1]); P[k].copy(P[k - 1]).addScaledVector(_d, c.len[k - 1] / (_d.length() || 1e-5));
+        _d.copy(P[k]).sub(P[k - 1]); if (this.black) { _e.copy(c.t[k]).sub(c.t[k - 1]).normalize(); _d.addScaledVector(_e, max(0, .8 * c.len[k - 1] - _d.dot(_e))); }   // a lock that has become too long for its place hangs on, it never folds back
+        P[k].copy(P[k - 1]).addScaledVector(_d, c.len[k - 1] / (_d.length() || 1e-5));
       }
       c.n++;
-      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); _b.copy(P[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(c.dir[k], _b)); b.updateWorldMatrix(false, false); }
+      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); if (this.black && k && c.len[k] < .012) continue; /* a stub of a bone follows the one before it, else a braid beside it would bend */ _b.copy(P[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(c.dir[k], _b)); b.updateWorldMatrix(false, false); }
     }
   }
 }
@@ -195,20 +210,35 @@ class Cloth {
     const g = new THREE.PlaneGeometry(1, 1, cols - 1, rows - 1), o = this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: .95, envMap: me.env, envMapIntensity: 1.7 })); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o);
   }
   step(dt, me, cap) {
-    const { W, H, sx, sy, bone, pins } = this, N = W * H, h = 1 / 120, T = me.time; bone.localToWorld(_a.copy(pins[0])); const A = windAt(_a.x, _a.z, undefined, _air), gu = this.wind * (me.wind ?? 1), ux = A.x * gu, uz = A.z * gu;
+    const { W, H, sx, sy, bone, pins } = this, N = W * H, h = 1 / 120, T = me.time; bone.localToWorld(_a.copy(pins[0])); const A = windAt(_a.x, _a.z, undefined, _air), calm = me.black, gu = this.wind * (me.wind ?? 1) * (calm ? .3 : 1), keep = calm ? .975 : .994, ux = A.x * gu, uz = A.z * gu;
     if (!this.p || hypot(this.p[0] - _a.x, this.p[2] - _a.z) > 1.5) { this.p = new Float32Array(N * 3); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { bone.localToWorld(_a.copy(pins[x])); this.p.set([_a.x, _a.y - y * sy, _a.z], (y * W + x) * 3); } this.o = this.p.slice(); }
     const p = this.p, o = this.o; this.t = min(this.t + dt, 5 * h);
     while (this.t >= h) { this.t -= h;
-      for (let i = W; i < N; i++) { const k = i * 3, ph = p[k] * 9 + p[k + 1] * 11 + p[k + 2] * 9 - T * 9, tu = 1 + 1.1 * sin(ph), vx = (p[k] - o[k]) / h, vy = (p[k + 1] - o[k + 1]) / h, vz = (p[k + 2] - o[k + 2]) / h; o[k] = p[k]; o[k + 1] = p[k + 1]; o[k + 2] = p[k + 2]; p[k] += vx * h * .994 + (ux * tu - vx) * 1.4 * h * h; p[k + 1] += vy * h * .994 + (-9.8 - vy * 1.2) * h * h; p[k + 2] += vz * h * .994 + (uz * tu - vz) * 1.4 * h * h; }
+      for (let i = W; i < N; i++) { const k = i * 3, ph = p[k] * 9 + p[k + 1] * 11 + p[k + 2] * 9 - T * 9, tu = 1 + 1.1 * sin(ph), vx = (p[k] - o[k]) / h, vy = (p[k + 1] - o[k + 1]) / h, vz = (p[k + 2] - o[k + 2]) / h; o[k] = p[k]; o[k + 1] = p[k + 1]; o[k + 2] = p[k + 2]; p[k] += vx * h * keep + (ux * tu - vx) * 1.4 * h * h; p[k + 1] += vy * h * keep + (-9.8 - vy * 1.2) * h * h; p[k + 2] += vz * h * keep + (uz * tu - vz) * 1.4 * h * h; }
       for (let i = 0; i < W; i++) { bone.localToWorld(_a.copy(pins[i])); p[i * 3] = o[i * 3] = _a.x; p[i * 3 + 1] = o[i * 3 + 1] = _a.y; p[i * 3 + 2] = o[i * 3 + 2] = _a.z; }
       const link = (a, b, r, k) => { a *= 3; b *= 3; const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-5, wa = a < W * 3 ? 0 : 1, wb = b < W * 3 ? 0 : 1; if (!(wa + wb)) return; const f = (d - r) / d * k / (wa + wb); p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa; p[b] -= dx * f * wb; p[b + 1] -= dy * f * wb; p[b + 2] -= dz * f * wb; };
       for (let it = 0; it < 6; it++) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (y) link(i - W, i, sy, 1); if (x) link(i - 1, i, sx, .9); if (x && y) { link(i - W - 1, i, hypot(sx, sy), .3); link(i - W, i - 1, hypot(sx, sy), .3); } if (y > 1) link(i - 2 * W, i, 2 * sy, .08); }
-        for (const [a, b, r0] of cap) { const r = r0 + .02; _d.copy(b).sub(a); const L2 = _d.lengthSq(); for (let i = W; i < N; i++) { const k = i * 3, t = clamp(((p[k] - a.x) * _d.x + (p[k + 1] - a.y) * _d.y + (p[k + 2] - a.z) * _d.z) / L2, 0, 1), dx = p[k] - a.x - _d.x * t, dy = p[k + 1] - a.y - _d.y * t, dz = p[k + 2] - a.z - _d.z * t, q = dx * dx + dy * dy + dz * dz; if (q < r * r) { const f = r / sqrt(q || 1e-9) - 1; p[k] += dx * f; p[k + 1] += dy * f; p[k + 2] += dz * f; } } } }
+        for (const [a, b, r0] of cap) { const r = r0 + (me.black ? .046 - .026 * min(1, me.speed * 1.5) : .02); _d.copy(b).sub(a); const L2 = _d.lengthSq(); for (let i = W; i < N; i++) { const k = i * 3, t = clamp(((p[k] - a.x) * _d.x + (p[k + 1] - a.y) * _d.y + (p[k + 2] - a.z) * _d.z) / L2, 0, 1), dx = p[k] - a.x - _d.x * t, dy = p[k + 1] - a.y - _d.y * t, dz = p[k + 2] - a.z - _d.z * t, q = dx * dx + dy * dy + dz * dz; if (q < r * r) { const f = r / sqrt(q || 1e-9) - 1; p[k] += dx * f; p[k + 1] += dy * f; p[k + 2] += dz * f; } } }
+        if (calm && !me.pin) for (let i = W; i < N; i++) { const k = i * 3, j = (i % W) * 3, dx = p[k] - p[j], dz = p[k + 2] - p[j + 2], q = hypot(dx, dz), L = (i / W | 0) * sy, lim = .006 + .37 * L; if (q > lim) { const f = lim / q; p[k] = p[j] + dx * f; p[k + 2] = p[j + 2] + dz * f; } p[k + 1] = min(p[k + 1], p[j + 1] - .86 * L); } }
     }
     this.mesh.geometry.attributes.position.array.set(p); this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
   }
 }
 const segDist = (p, a, b) => { const d = b.clone().sub(a), q = p.clone().sub(a); return q.addScaledVector(d, -clamp(q.dot(d) / d.lengthSq(), 0, 1)).length(); };
+// closing lids turn a long way; the skin around them keeps catching the light as the face does
+function steady_(m, o, root) {
+  const E = []; root.traverse(e => { if (e.isMesh && /^eye/.test(e.name)) { e.geometry.computeBoundingBox(); E.push(e.geometry.boundingBox.getCenter(V())); } }); const u = { uShut: { value: 0 }, uLids: { value: [E[0] ?? V(), E[1] ?? V()] }, uHead: { value: o.skeleton.bones.findIndex(b => b.name === 'head') } }, f = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => key + 'steady'; m.onBeforeCompile = function (s, r) { f.call(this, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uShut;uniform vec3 uLids[2];uniform int uHead;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+#ifdef USE_SKINNING
+{ float q=.85*uShut*smoothstep(.030,.018,min(distance(position,uLids[0]),distance(position,uLids[1])));objectNormal=normalize(mix(objectNormal,mat3(bindMatrixInverse*getBoneMatrix(float(uHead))*bindMatrix)*normal,q));vSkin.z=mix(mix(vSkin.z,1.,.5),.92,min(1.,q*1.15)); }   // the occlusion counts hair cards as solid: half of it is enough on her face
+#endif`); }; return u.uShut;
+}
+// the reflection of a window high on the left of the iris: seen from anywhere, as bright as the light on the face
+function window_(m) {
+  const f = m.onBeforeCompile; m.customProgramCacheKey = () => 'eye-window'; m.onBeforeCompile = function (s) { f.call(this, s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor=textureGrad(map,vMapUv,vec2(0.,dFdx(vMapUv.y)),vec2(0.,dFdy(vMapUv.y)));diffuseColor*=sampledDiffuseColor;   // the picture runs around the pupil: from far away it must not blur the iris into the white').replace('#include <opaque_fragment>', `{ vec3 R=reflect(-normalize(vViewPosition),nonPerturbedNormal);vec2 p=vec2(R.x+.47,R.y-.50)*vec2(1.,.92);p=mat2(.985,.17,-.17,.985)*p;vec2 q=smoothstep(vec2(.150,.190),vec2(.105,.140),abs(p));float bar=smoothstep(.010,.028,abs(p.x));
+float E=dot((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.004)),vec3(.3333));outgoingLight+=min(E,1.5)*2.4*q.x*q.y*(.45+.55*bar)*step(0.,R.z); }
+#include <opaque_fragment>`); };
+}
 // black hair: two highlights that run across the strands instead of a plastic sheen. The strand direction is worked out once per vertex from the texture's long axis.
 function strands(g) {
   const p = g.attributes.position, uv = g.attributes.uv, ix = g.index, t = new Float32Array(p.count * 3), a = V(), b = V(), c = V();
@@ -223,16 +253,35 @@ vStrand=normalMatrix*(skinMatrix*vec4(strand,0.)).xyz;
 #else
 vStrand=normalMatrix*strand;
 #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStrand;vec3 hT;float hJ;').replace('#include <lights_fragment_begin>', `hT=normalize(vStrand-normal*dot(vStrand,normal)+vec3(0.,1e-5,0.));hJ=clamp(sampledDiffuseColor.r/.0148-.5,-.5,.5);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStrand;vec3 hT;float hJ,hB=1.,hE=1.;').replace('#include <lights_fragment_begin>', `hT=normalize(vStrand-normal*dot(vStrand,normal)+vec3(0.,1e-5,0.));hJ=clamp(sampledDiffuseColor.r/.0148-.5,-.5,.5);
+#ifdef BLACK
+hB=vMapUv.x>.8889?1.15:.34;   // black in every light: little shine, and that without colour
+#ifdef USE_COLOR
+hB*=vColor.r*vColor.r;   // none in the hollows between locks and between the strands of a braid
+#endif
+#endif
 #include <lights_fragment_begin>`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 {vec3 up=normalize((viewMatrix*vec4(.0,1.,.0,0.)).xyz),H=normalize(up+geometryViewDir*1.2),E=irradiance;   // the same sheen from the open sky, so black hair keeps its strands in the shade
 #if defined(RE_IndirectSpecular)
 E+=iblIrradiance*7.7;
 #endif
 float a=dot(normalize(hT+normal*(.05+.30*hJ)),H),k=pow(max(1.-a*a,0.),34.)*smoothstep(-.2,.7,dot(normal,up));
-reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*vec3(1.,.99,.985)*(.0130*(.06+1.9*(hJ+.5)*(hJ+.5))+.024*k*(.3+1.4*(hJ+.5)));}`).replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `{vec3 H=normalize(directLight.direction+geometryViewDir);float w=smoothstep(-.15,.55,dot(geometryNormal,directLight.direction));
+
+#ifdef BLACK
+hE=mix(4.,9.,exp(-dot(E,vec3(4.))));   // the soft light of the room still shows the strands where no sun falls
+#endif
+reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*(.06+1.9*(hJ+.5)*(hJ+.5))+.024*k*(.3+1.4*(hJ+.5)));}`).replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `{vec3 H=normalize(directLight.direction+geometryViewDir);float w=smoothstep(-.15,.55,dot(geometryNormal,directLight.direction));
 float a=dot(normalize(hT+geometryNormal*(.10+.26*hJ)),H),b=dot(normalize(hT-geometryNormal*(.14-.20*hJ)),H);float s1=pow(max(1.-a*a,0.),70.),s2=pow(max(1.-b*b,0.),13.);
-reflectedLight.directSpecular+=directLight.color*w*(vec3(.0135)*s1*(.25+1.5*(hJ+.5))+vec3(.0018)*s2*(.6+.8*(hJ+.5)));}`));
+vec3 hC=directLight.color;
+#ifdef BLACK
+hC=mix(vec3(dot(hC,vec3(.3,.55,.15))),hC,.1);
+#endif
+reflectedLight.directSpecular+=hC*w*hB*(vec3(.0135)*s1*(.25+1.5*(hJ+.5))+vec3(.0018)*s2*(.6+.8*(hJ+.5)));}`));
+}
+// dark brown hair, lighter than hers: strand shades read on its own scale, highlights half as strong, warm and broken up from lock to lock
+function brown(s) {
+  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `{vec2 a=dFdx(vMapUv)*vec2(1024.,512.),b=dFdy(vMapUv)*vec2(1024.,512.);diffuseColor.a*=1.+.36*clamp(.5*log2(max(max(dot(a,a),dot(b,b)),1.)),0.,5.);}\n#ifdef ALPHA_TO_COVERAGE\ndiffuseColor.a=smoothstep(alphaTest*.55,alphaTest*.55+max(fwidth(diffuseColor.a),.38),diffuseColor.a);if(diffuseColor.a<.02)discard;\n#else\n#include <alphatest_fragment>\n#endif`);   // single hairs would thin out to dots in the smaller pictures: keep what they cover, and let the tips fade
+  s.fragmentShader = s.fragmentShader.replace('sampledDiffuseColor.r/.0148', 'sampledDiffuseColor.r/.0440').replace('vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*', 'vec3(1.,.78,.64)*(.0170*').replace('.024*k*', '.0085*k*').replace('vec3(.0135)*s1', 'vec3(.0060,.0049,.0040)*s1').replace('vec3(.0018)*s2', 'vec3(.0018,.0014,.0011)*s2');
 }
 const _m = new THREE.Matrix4(), _z = V(), _a2 = V(), _h2 = V(), _h3 = V(); function basis(d, s, out) { _z.crossVectors(d, s); return out.setFromRotationMatrix(_m.makeBasis(d, s, _z)); }
 const FIST = { L: 1, R: -1 }, _air = {}, _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _g = V(), _h = V(), _k = V(), _n = V(), _p = Qn(), _q = Qn(), _q2 = Qn(), _q3 = Qn(), _q4 = Qn();

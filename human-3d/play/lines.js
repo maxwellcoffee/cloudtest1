@@ -20,6 +20,7 @@ export default {
     walk: [['O', { pad: 'Feet first, then. Left stick walks, right stick looks around.', keys: 'Feet first, then. W, A, S, D to walk, drag the mouse to look around.', touch: 'Feet first, then. Drag on the left to walk, on the right to look around.' }], ['M', 'You say that as if I’m new here.'], ['O', 'Everybody’s new here before breakfast.']],
     touch: [['O', { pad: 'And when a small light settles on something, press X. The house likes to be touched.', keys: 'And when a small light settles on something, press E. The house likes to be touched.', touch: 'And when a small light settles on something, tap it. The house likes to be touched.' }]],
     swap: [['O', { pad: 'Want to see it from where I stand? Left bumper, and we trade eyes.', keys: 'Want to see it from where I stand? Press C, and we trade eyes.', touch: 'Want to see it from where I stand? Tap me, and we’ll trade eyes.' }]],
+    view: [['O', { pad: 'If you’d rather look out of your own eyes, press Y. Press it again to float.', keys: 'If you’d rather look out of your own eyes, press V. Press it again to float.' }]],
   },
   swapped: {
     him: [['K', 'Well? How’s the weather up there?'], ['H', 'I can see the top of the fridge. We’re never telling anyone.']],
@@ -245,6 +246,23 @@ export default {
     },
   },
 
+  // ================ touching the string: calling the next one, or calling it a day
+  string: {
+    label: 'The string of lights', prompt: 'Some of the hooks are still dark.',
+    options: { next: 'Who’s next?', end: 'Let the day end here', look: 'Only looking' },
+    next: [
+      [['K', 'Go on, then. Ask the room.'], ['H', 'Who’s next? Please wipe your feet.']],
+      [['H', 'Next, please.'], ['K', 'You sound like the post office.'], ['H', 'The nice one, though.']],
+      [['K', 'Listen to us. We’re inviting them now.'], ['H', 'I know. I nearly put snacks out.']],
+      [['H', 'We’re open. Come as you are.']],
+      [['K', 'There. I think somebody heard that.']],
+    ],
+    look: [
+      [['H', 'I’d say don’t touch the bulbs, but I’m touching the bulbs.']],
+      [['K', 'I like to check that they’re still warm.']],
+    ],
+  },
+
   // ================ the smaller ending, after three (and again after six)
   evening: {
     best: ['K', 'Best part of the day?'],
@@ -259,13 +277,21 @@ export default {
     silly: [['H', 'You asked for silly. I fought a floating head before breakfast.']],
     honest: [['H', 'You asked for honest. I’d say the heads were honest.']],
     prompt: ['The day could end here, and be a good one.', 'Bed, or one more round of being alive?'], options: ['Let it end here', 'Stay up a little longer'],
-    stay: [[['K', 'Good. I’m not tired either. Only warm.']], [['H', 'A little longer, then. Famous last words.']]],
-    night: [[['H', 'Come on, then. Leave the lights on.'], ['-', 'And the house kept a few small lights burning over the word.']], [['K', 'Bed. Real bed. You carry the swords.'], ['-', 'A row of small lights, and somebody snoring. Nobody ever finds out who.']]],
+    stay: [[['K', 'Good. I’m not tired either. Only warm.'], ['H', 'When you’ve had enough, touch the string. It’ll understand.']], [['H', 'A little longer, then. Famous last words.']]],
+    night: [[['H', 'Come on, then. Leave the lights on.'], ['-', 'And the house kept a few small lights burning over the word.']], [['K', 'Bed. Real bed. You carry the swords.'], ['-', 'A row of small lights, and somebody snoring. Nobody ever finds out who.']],
+      [['K', 'That’s the day, then. Look at us, still standing.'], ['-', 'They stayed there a little while. The lights didn’t mind.']], [['H', 'I’m asleep already. This is just my mouth.'], ['-', 'Outside, the Joshua trees kept their arms up all night, just in case.']]],
   },
 
   // ================ the whole string: at the mirror, where they began
   finale: {
-    follow: [['K', 'The mirror, love. Where we started.']],
+    follow: [
+      [['K', 'The mirror, love. Where we started.']],
+      [['H', 'They’re all over by the mirror. Nobody wants to start without us.']],
+      [['K', 'No hurry. They’ve waited longer than this.'], ['H', 'One of them is fixing its crown.']],
+      [['O', 'Whenever you’re ready. I’ll save you a place at the mirror.']],
+      [['H', 'The living room’s glowing like a fridge at midnight.'], ['K', 'That’s the mirror. That’s us, in a minute.']],
+    ],
+    named: [[], ['shame', 'fear'], ['unworthy', 'rage', 'jealousy'], ['control'], ['abandon', 'grief', 'numb']],   // whose light swells while a line of say is spoken
     say: [['K', 'Look. Everybody came.'], ['H', 'There’s the one who hides. And the one on night watch.'], ['K', 'The one with the crown. The one with the embers. The one who counts the spoons.'], ['H', 'The one with the strings. Still holding two of them. Fine.'], ['K', 'The small one with the lantern. The rain. The quiet one.'], ['H', 'That’s a lot of us for one mirror.'], ['K', 'It’s a good mirror.']],
     wish: { slow: [['H', 'You asked for a slow day. It took all nine of them.']], silly: [['H', 'You asked for a silly day. Look at us.'], ['K', 'I’m looking.']], honest: [['H', 'About that tangerine.'], ['K', 'Forgiven. Around the fourth demon.']] },
     prompt: 'What do we say to them?', options: [

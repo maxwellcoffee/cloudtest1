@@ -1,16 +1,18 @@
 """The light of the house: sky light and every bounce (the sun's too) for all rooms together. The direct sun is not baked, so people cast real shadows in it.
 
-    bash $S/run.sh v/bin/python -u REPO/house/bake.py [draft|final] [--fresh] [--reuse] [--no-capture] [--threads=2]
+    bash $S/run.sh v/bin/python -u REPO/house/bake.py [look|draft|final] [--write] [--fresh] [--reuse] [--no-capture] [--threads=2]
 
+look: a quick preview from the coarse pass alone. --write: only step 4 again (about two minutes), with the light of the last run of that quality.
 One run does everything, writes REPO/play/house/light/ and says how long it took. It can be stopped and started again: finished pieces are kept in house_build/light/first and /<quality>
 as long as no room, the sky or this file's settings changed (--reuse takes them anyway when the counts still fit: for trying out step 4; --fresh never does).
   1. capture  the game's own page is opened without people: which things stand where, which are hidden, and the sky the game uses
   2. geometry comes from play/house/*.glb, so vertex i here is vertex i in the game. Big flat surfaces get a second unwrap (charts, packed per part), all else light per vertex
   3. sample points (texels, vertices, and a coarse grid of points in the air of every room) are baked in Cycles as swarms of tiny squares that no ray can see: first coarsely with
      whole light paths, then finely with a single bounce onto a house that glows with the first result
-  4. noise is smoothed inside each surface only, then written: <part>.webp + <part>.bin, grid.bin, a panorama per room for reflections and for the people, index.json
+  4. noise is smoothed inside each surface only, then graded (paint white, corners deeper) and written: <part>.webp (12 bits of light in two halves,
+     two colour ratios) + <part>.bin, grid.bin, gloss.webp (what a polished floor mirrors), a panorama per room for reflections and for the people, index.json
 play/house/light.js reads it. A mesh that no longer matches (name, counts, checksum) falls back to the grid."""
-import bpy, json, math, os, pathlib, subprocess, sys, time, hashlib, struct, io, zlib
+import bpy, json, math, os, pathlib, pickle, re, subprocess, sys, time, hashlib, struct, io, zlib
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -20,10 +22,11 @@ from scipy.spatial import cKDTree
 HERE = pathlib.Path(__file__).resolve().parent; PLAY = HERE.parent / "play"; SRC = PLAY / "house"; OUT = SRC / "light"; PLAN = json.loads((SRC / "plan.json").read_text())
 CACHE = pathlib.Path(os.environ.get("HUMAN_CACHE", HERE.parent / ".cache")); WORK = CACHE / "house_build" / "light"; WORK.mkdir(parents=True, exist_ok=True); OUT.mkdir(exist_ok=True)
 PARTS = ["shell", "living_n", "living_s", "movement", "dining", "kitchen", "hall", "bathroom", "office", "bedroom"]
-QUALITY = "final" if "final" in sys.argv else "draft"; ARG = {a.split("=")[0]: (a.split("=") + [""])[1] for a in sys.argv if a.startswith("--")}
+QUALITY = next((q for q in ("final", "look") if q in sys.argv), "draft"); ARG = {a.split("=")[0]: (a.split("=") + [""])[1] for a in sys.argv if a.startswith("--")}
 # texel: scale of the lightmaps; rays per texel, per vertex, per point in the air; panorama size and rays
-FIRST = dict(texel=2.0, tex=32, vert=16); Q = dict(draft=dict(texel=2.0, tex=24, vert=12, air=96, pano=(192, 96, 48)), final=dict(texel=1.0, tex=128, vert=56, air=384, pano=(256, 128, 192)))[QUALITY]
+FIRST = dict(texel=2.0, tex=96, vert=32); Q = dict(look=dict(texel=2.0, tex=0, vert=0, air=24, pano=(256, 128, 24)), draft=dict(texel=2.0, tex=24, vert=12, air=96, pano=(192, 96, 48)), final=dict(texel=1.0, tex=128, vert=64, air=384, pano=(256, 128, 192)))[QUALITY]
 TEXEL, TEXEL_SMALL, TEXEL_OUT, SIDE = .034, .022, .16, 512       # metres per lightmap texel: rooms, small things, outside; samples are baked SIDE*SIDE at a time
+PAINT = re.compile(r"^(wall|ceiling|popcorn|popcorn_soft|trim|board|block|wall_low|closet_wall)$")      # white paint: the names shell.js uses too
 LUM = np.array((.2126, .7152, .0722)); T0 = time.time(); log = lambda *a: print("##", round(time.time() - T0, 1), *a, flush=True)
 
 # ------------------------------------------------------------------ 1. what the game shows
@@ -77,6 +80,7 @@ def node_world(j):
             x, y, z, w = n.get("rotation", (0, 0, 0, 1)); s = n.get("scale", (1, 1, 1)); L[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * s; L[:3, 3] = n.get("translation", (0, 0, 0))
         W[i] = M @ L; [go(c, W[i]) for c in n.get("children", [])]
     [go(i, np.eye(4)) for i in j["scenes"][j.get("scene", 0)]["nodes"]]; return W
+def smoothstep(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def lin(c): return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 def albedo(j, body, pr, acc, n, cache):
     """a colour per vertex: factor x vertex colour x blurred texture"""
@@ -110,7 +114,7 @@ def load(cap):
                 if c and not c["visible"]: continue
                 raw = acc(pr["attributes"]["POSITION"]); o.n = len(raw); o.t = (acc(pr["indices"]).reshape(-1, 3) if "indices" in pr else np.arange(o.n).reshape(-1, 3)); o.M = np.array(c["m"], float).reshape(4, 4).T if c else W[i]
                 s = np.arange(0, o.n, max(1, o.n >> 6)); o.sum = float((raw[s] * [1, 2, 3]).sum(1) @ (np.arange(len(s)) % 7 + 1)); o.p = raw @ o.M[:3, :3].T + o.M[:3, 3]; N = acc(pr["attributes"]["NORMAL"]) if "NORMAL" in pr["attributes"] else np.tile((0, 1, 0), (o.n, 1)); N = N @ np.linalg.inv(o.M[:3, :3]); o.nor = N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
-                o.alb, o.mode = albedo(j, body, pr, acc, o.n, imgs); o.ghost = o.mode == "BLEND"; o.ix = bool(nd.get("extras", {}).get("ix")); shape(o); o.moves = bool(o.ix and name.startswith(("blind_", "cords_", "front_door"))); L.append(o)
+                o.alb, o.mode = albedo(j, body, pr, acc, o.n, imgs); o.ghost = o.mode == "BLEND"; o.mat = j["materials"][pr["material"]].get("name", "") if "material" in pr else ""; o.white = np.ones(o.n) if PAINT.match(o.mat) else .6 * smoothstep(.42, .70, o.alb[:, :3].min(1)); o.paint = bool(PAINT.match(o.mat)); o.ix = bool(nd.get("extras", {}).get("ix")); shape(o); o.moves = bool(o.ix and name.startswith(("blind_", "cords_", "front_door"))); L.append(o)
     log(len(L), "meshes,", sum(o.n for o in L), "vertices,", sum(len(o.t) for o in L), "triangles"); return L
 
 # ------------------------------------------------------------------ 3. second unwrap: big flat pieces become charts
@@ -153,7 +157,7 @@ def unwrap(L, fine):
         for o in L:
             if o.part != part: continue
             o.chart = np.full(len(o.t), -1)
-            if o.ghost or o.mode == "MASK" or o.moves: continue
+            if o.ghost or o.mode == "MASK" or o.key.startswith(("blind_", "cords_")): continue      # slats change their shape, the door only turns
             for tris, N, area in charts(o):
                 U, W, lo, sz = flatten(o, tris, N, area); out = part == "shell" and outside(o.p[o.t[tris]].mean(1) + N * .05).mean() > .5; tx = max(TEXEL_OUT, math.sqrt(area) / 60) if out else fine * (TEXEL_SMALL if area < .5 else TEXEL)
                 w, h = (max(2, int(math.ceil(s / tx)) + 1) for s in sz)
@@ -276,14 +280,14 @@ def swarm(P, N, S):
     m = bpy.data.materials.get("target")
     if not m: m = bpy.data.materials.new("target"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); d = nt.nodes.new("ShaderNodeBsdfDiffuse"); d.inputs[0].default_value = (1, 1, 1, 1); q = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(d.outputs[0], q.inputs[0]); t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.new("target", SIDE, SIDE, float_buffer=True, is_data=True); nt.nodes.active = t
     me.materials.append(m); return o
-def bake(s, P, N, S, spp, folder, tag, sign):
+def bake(s, P, N, S, spp, folder, tag, sign, kind=dict(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})):
     """radiosity / pi at every sample, in two independent halves: what differs between them is noise"""
     out = np.zeros((2, len(P), 3), np.float32); im = lambda: bpy.data.materials["target"].node_tree.nodes["Image Texture"].image; CH = SIDE * SIDE; n = math.ceil(len(P) / CH); buf = np.empty(CH * 4, np.float32); s.cycles.samples = max(1, spp // 2)
     for c in range(n):
         f = WORK / folder / f"{tag}_{c}.npy"; sl = slice(c * CH, min(len(P), (c + 1) * CH))
         if f.exists() and (f.with_suffix(".sig").read_text() == sign or "--reuse" in ARG and np.load(f, mmap_mode="r").shape[1] == sl.stop - sl.start): out[:, sl] = np.load(f); continue
         t = time.time(); o = swarm(P[sl], N[sl], S[sl]); bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o
-        for h in (0, 1): s.cycles.seed = 11 + c * 7 + h * 1000; bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=0, use_clear=True); im().pixels.foreach_get(buf); out[h, sl] = buf.reshape(-1, 4)[:sl.stop - sl.start, :3]
+        for h in (0, 1): s.cycles.seed = 11 + c * 7 + h * 1000; bpy.ops.object.bake(margin=0, use_clear=True, **kind); im().pixels.foreach_get(buf); out[h, sl] = buf.reshape(-1, 4)[:sl.stop - sl.start, :3]
         me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me); f.parent.mkdir(exist_ok=True); np.save(f, out[:, sl]); f.with_suffix(".sig").write_text(sign); log("baked", tag, c + 1, "of", n, "in", round(time.time() - t, 1), "s")
     return out
 def turn_sheets(L):
@@ -317,7 +321,7 @@ def calm(A, ok):
     """single sparks (a ray that found the sun by luck) come down to their neighbourhood"""
     from scipy.ndimage import uniform_filter
     l = (A @ LUM) * ok; m = uniform_filter(l, 7, mode="constant") / np.maximum(uniform_filter(ok.astype(float), 7, mode="constant"), 1e-3); return A * np.where(l > 2 * m + 1e-4, (2 * m + 1e-4) / np.maximum(l, 1e-9), 1)[..., None]
-def smooth_chart(A, B, ok, pos, rounds):
+def smooth_chart(A, B, ok, pos, rounds, noise=0):
     """a-trous filter over the chart's own texels, only as strong as the noise seen between two half renders"""
     A, B = calm(A, ok), calm(B, ok); x = (A + B) / 2
     def sh(a, dy, dx):
@@ -332,14 +336,19 @@ def smooth_chart(A, B, ok, pos, rounds):
                 if dy or dx: v2 += sh(var, dy, dx); w2 += sh(w, dy, dx)
         var = np.where(w2 > 0, v2 / np.maximum(w2, 1e-9), 0) * ok; w = ok.astype(float)
     var = np.maximum(var, own)      # a lone bright texel knows that it is noise
+    if noise: var = np.maximum(var, noise ** 2)
     for r in range(rounds):
-        d = 2 ** r; l = x @ LUM; s = np.sqrt(var) + 1e-4 + .006 * l; num = x * ok[..., None]; den = ok.astype(float); nv = var * ok
+        d = 2 ** r; l = x @ LUM; s = 2.3 * np.sqrt(var) + 1e-4 + .024 * l; num = x * ok[..., None]; den = ok.astype(float); nv = var * ok
         for dy, ky in ((-d, .6), (0, 1), (d, .6)):
             for dx, kx in ((-d, .6), (0, 1), (d, .6)):
                 if not (dy or dx): continue
                 q, ql, qo, qv = sh(x, dy, dx), sh(l, dy, dx), sh(ok, dy, dx), sh(var, dy, dx); k = ky * kx * np.exp(-np.abs(ql - l) / (2.2 * s)) * qo; num += q * k[..., None]; den += k; nv += qv * k * k
         g = den > 0; x = np.where(g[..., None], num / np.maximum(den, 1e-9)[..., None], x); var = np.where(g, nv / np.maximum(den, 1e-9) ** 2, 0)
-    return x
+    # last, take the steps out of soft edges: a small round blur that stops only at hard ones
+    l = np.log(np.maximum(x @ LUM, 1e-7)); num = np.zeros_like(x); den = np.zeros(ok.shape)
+    for dy in range(-2, 3):
+        for dx in range(-2, 3): qo = sh(ok, dy, dx); k = math.exp(-(dx * dx + dy * dy) / 2.6) * np.exp(-((sh(l, dy, dx) - l) / .45) ** 2) * qo; num += sh(x, dy, dx) * k[..., None]; den += k
+    return np.where((den > 1e-6)[..., None], num / np.maximum(den, 1e-6)[..., None], x)
 def fill(x, ok):
     """grow known texels outward until the picture is full"""
     x = x * ok[..., None]; ok = ok.copy()
@@ -364,10 +373,43 @@ def smooth_mesh(o, A, B, ok):
         t = cKDTree(P[g]); q = slice(None) if o.hairy else ~g; d, k = t.query(P[q], k=min(48 if o.hairy else 4, int(g.sum()))); m = X[g][k.reshape(len(k), -1)].mean(1); X[q] = m if not o.hairy else np.where(g[:, None], X * .2 + m * .8, m)      # loose blades share the light of the tuft; what is wholly buried takes the nearest
     return X[w]
 RNG = np.random.default_rng(5)
-# indoors the light is really thirty times weaker than outside and very orange (it comes off the sand). The eye gets used to both, so: lift, soften the contrast between bright and dim rooms, take most of the tint out.
-LIFT, SOFT, WHITE = 4.3, .82, .70; TINT, WB = .62, np.ones(3)
-def grade(x, inside): l = np.maximum(x @ LUM, 1e-7)[..., None]; g = x * WB; k = (g @ LUM)[..., None]; g = k + (g - k) * TINT; return np.where(inside[..., None], g * LIFT * l ** (SOFT - 1), x)
+# Indoors the light is really thirty times weaker than outside and very orange (it comes off the sand). The eye gets used to both, room by room, and sees white paint as white. So:
+# every room gets its own level and its own white balance (they slide into each other through the openings); the slow part of the light on paint is evened out, its corners stay.
+LEVEL, SOFT, ROOMS, WHITE, WARM, TINT = .100, .92, .22, .88, .24, .70                           # mean light in the air of a room; contrast inside a room; how much of the difference between rooms stays; how much of a room's own colour goes, and how much of it comes back on things that are not white; what is left of local tints (a couch on the wall beside it)
+P_LIFT, P_SOFT, P_DEEP, P_TINT = 2.95, .72, 1.7, .50; CORNER = .85                                 # paint: how much brighter, contrast of the slow light, of corners and edges, local tints; how much corners darken
+ROOM = {}                                                                            # id -> level, white balance
+def meet_rooms(G, grid, ok, first):
+    for id, (ax, sl) in grid.items():
+        at = slice(sl.start - first, sl.stop - first); q = G[:, at].mean(0).reshape(-1, 6, 3); g = ok[at].reshape(-1, 6).all(1); q = q[g].mean(1) if g.any() else q.mean(1); m = np.median(q, 0); y = m @ LUM; wb = (m / y) ** -WHITE; ROOM[id] = (float(y), wb / ((wb * m / y) @ LUM))
+    mid = math.exp(np.mean([math.log(v[0]) for v in ROOM.values()])); ROOM["_"] = (mid, np.ones(3)); log("rooms:", {k: (round(v[0], 4), v[1].round(2).tolist()) for k, v in ROOM.items()})
+def rooms_at(p):
+    """weights of the rooms at a point, wide enough to slide through an opening"""
+    ids = list(PLAN["rooms"]); w = np.zeros((len(p), len(ids)))
+    for k, id in enumerate(ids): R = PLAN["rooms"][id]; d = np.minimum.reduce([p[:, 0] - R["x0"], R["x1"] - p[:, 0], p[:, 2] - R["z0"], R["z1"] - p[:, 2]]); t = np.clip((d + .35) / .7, 0, 1); w[:, k] = t * t * (3 - 2 * t) + 1e-7 * np.exp(-np.abs(d))
+    return ids, w / w.sum(1)[:, None]
+def tune(p):
+    ids, w = rooms_at(p); mid = ROOM["_"][0]; ly = w @ np.log([ROOM[i][0] for i in ids]); wb = w @ np.array([ROOM[i][1] for i in ids]); y = np.exp(ly); return y, wb, LEVEL * (y / mid) ** ROOMS
+def grade(x, p, white=None, base=None, ao=None):
+    """x: light found, p: where (a little in front of the surface). Outside nothing changes."""
+    sh = x.shape; x = x.reshape(-1, 3); p = p.reshape(-1, 3); inn = ~outside(p); y, wb, lev = tune(p); warm = wb ** (-WARM * (1 - (0 if white is None else np.broadcast_to(white, sh[:-1]).reshape(-1, 1)))); g = x * wb * warm; l = np.maximum(g @ LUM, 1e-7); r = l / y; k = lev * r ** SOFT; t = np.full(len(x), TINT)
+    if white is not None:      # white: 1 for paint, a little less for a white fridge or cloth, 0 for everything with a colour
+        a = np.broadcast_to(white, sh[:-1]).ravel(); b = np.ones(len(x)) if base is None else np.maximum(base.ravel() / y, 1e-6); b = r if base is None else b; pk = LEVEL * (lev / LEVEL) ** .7 * P_LIFT * b ** P_SOFT * np.maximum(r / b, .3) ** P_DEEP; k = np.exp(np.log(k) * (1 - a) + np.log(pk) * a); t = t + (P_TINT - t) * a
+    if ao is not None: k = k * np.clip(ao.ravel(), .3, 1) ** CORNER
+    c = l[:, None] + (g - l[:, None]) * t[:, None]; return np.where(inn[:, None], c * (k / l)[:, None], x).reshape(sh)
+def slow_light(P, N, X, ok):
+    """the light of the wider surroundings on the same face (a wall, a ceiling), so that corners can be told from the general brightness. Works across charts, so it leaves no seams."""
+    ax = np.argmax(np.abs(N), 1); side = ax * 2 + (np.take_along_axis(N, ax[:, None], 1)[:, 0] > 0); cell = .12; key = np.c_[np.floor(P / cell).astype(np.int64), side]; ids, w = rooms_at(P + N * .1); zone = np.array([0 if i in ("movement", "dining", "kitchen") else 1 + ids.index(i) for i in ids])[w.argmax(1)]; key = np.c_[key, zone]
+    _, inv = np.unique(key[ok], axis=0, return_inverse=True); inv = inv.ravel(); n = inv.max() + 1; c = np.bincount(inv, minlength=n); far = np.c_[P, side * 9., zone * 90.]; q = np.stack([np.bincount(inv, far[ok][:, i], n) for i in range(5)], 1) / c[:, None]; v = np.bincount(inv, np.log(np.maximum((X @ LUM)[ok], 1e-6)), n) / c; w = np.sqrt(c / c.mean()); T = cKDTree(q)
+    def blur(at, val, wt, sig, k):
+        out = np.zeros(len(at))
+        for a in range(0, len(at), 100000): d, i = T.query(at[a:a + 100000], k=min(k, n)); g = np.exp(-(d / sig) ** 2 / 2) * wt[i] + 1e-12 * (d < 1e3); out[a:a + 100000] = (g * val[i]).sum(1) / g.sum(1)
+        return out
+    return np.exp(blur(far, blur(q, v, w, .42, 400), np.ones(n), .09, 16))
 def enc(x, R): return np.clip(np.floor(np.sqrt(np.clip(x / R, 0, 1)) * 255 + RNG.random(x.shape)), 0, 255).astype(np.uint8)
+def deep(pic, R):
+    """12 bits of brightness and two colour ratios in one lossless picture: no steps on a white wall. Below it lie the low four bits, three rows to one."""
+    y = np.maximum(pic @ LUM, 1e-9); q = np.round(np.sqrt(np.clip(y / R, 0, 1)) * 4095).astype(int); c = np.clip(np.round(128 + 84 * np.log(np.maximum(pic[..., (0, 2)], 1e-9) / y[..., None])), 0, 255).astype(np.uint8); H, W = y.shape; h = -(-H // 3); lo = np.zeros((h * 3, W), np.uint8); lo[:H] = q & 15
+    return np.concatenate([np.stack([c[..., 0], (q >> 4).astype(np.uint8), c[..., 1]], -1), np.stack([lo[:h], lo[h:2 * h], lo[2 * h:]], -1)])
 def panos(s, bg, sun, tiles, sign):
     """what the middle of each room sees all round, sun patches and all"""
     W, H, spp = Q["pano"]; f = WORK / QUALITY / "pano.npz"
@@ -385,12 +427,20 @@ def panos(s, bg, sun, tiles, sign):
     for id, R in PLAN["rooms"].items(): p = ((R["x0"] + R["x1"]) / 2, R["y"] + 1.35, (R["z0"] + R["z1"]) / 2); co.location = B3(np.array(p)); r[id] = shot("pano").reshape(-1, 3)[idx].reshape(H, W, 3)
     log("panoramas done"); np.savez(f, sign=sign, **r); return r
 
-def pictures(part, atlas, X, valid, rounds, finish=lambda q, c: q):
-    C, AW, AH = atlas[part]; pic = np.zeros((AH, AW, 3)); full = np.zeros((AH, AW), bool)
+def sheen(p, W=128, H=64, side=math.radians(7), tall=math.radians(15)):
+    """the same view as a polished floor gives it back: soft, and drawn out upwards"""
+    h, w = p.shape[0] // H, p.shape[1] // W; q = np.minimum(p, np.quantile(p, .997)).reshape(H, h, W, w, 3).mean((1, 3)); el = ((np.arange(H) + .5) / H - .5) * np.pi; az = (np.arange(W) + .5) / W * 2 * np.pi; out = np.zeros_like(q)
+    k = np.exp(-((el[:, None] - el[None]) / tall) ** 2 / 2) * np.cos(el)[None]; q = np.einsum("ij,jwc->iwc", k / k.sum(1)[:, None], q); da = np.abs((az[:, None] - az[None] + np.pi) % (2 * np.pi) - np.pi)
+    for i in range(H): k = np.exp(-(da * max(np.cos(el[i]), .08) / side) ** 2 / 2); out[i] = (k / k.sum(1)[:, None]) @ q[i]
+    return out
+def pictures(part, atlas, X, valid, rounds, noise=0):
+    C, AW, AH = atlas[part]; T = Tl = None; pic = np.zeros((AH, AW, 3)); full = np.zeros((AH, AW), bool)
     for c in C:
         A, B = np.zeros((2, c.h, c.w, 3)); A[c.ok], B[c.ok] = X[0, c.s], X[1, c.s]; good = c.ok.copy(); good[c.ok] = valid[c.s]
-        if not good.any(): good = c.ok
-        q = np.pad(finish(fill(smooth_chart(A, B, good, c.pos, rounds), good), c), ((1, 1), (1, 1), (0, 0)), mode="edge"); w = slice(c.y - 1, c.y + c.h + 1), slice(c.x - 1, c.x + c.w + 1); pic[w] = q; full[w] = True
+        if not good.any():      # wholly buried (the back of a board): the light of the nearest spot that faces about the same way, never black
+            if T is None: q = [(c_.pos[c_.ok][v] + c_.N * .3, X[:, c_.s][:, v].mean(0)) for c_ in C for v in [valid[c_.s]] if v.any()]; T = cKDTree(np.concatenate([a for a, _ in q])); Tl = np.concatenate([b for _, b in q])
+            good = c.ok; k = T.query(c.pos[c.ok] + c.N * .3, k=6)[1]; A[c.ok] = B[c.ok] = Tl[k].mean(1)
+        q = np.pad(fill(smooth_chart(A, B, good, c.pos, rounds, noise), good), ((1, 1), (1, 1), (0, 0)), mode="edge"); w = slice(c.y - 1, c.y + c.h + 1), slice(c.x - 1, c.x + c.w + 1); pic[w] = q; full[w] = True
     return pic, full
 def gather(s, L, atlas, P, N, S, valid, q, folder, sign):
     nv = sum(o.n for o in L); end = min(o.s.start for o in L); X = np.zeros((2, end + nv, 3), np.float32)      # samples: texels, vertices, then the air
@@ -404,27 +454,32 @@ def rays(L, P, N, sd, folder, sign):
     return z["valid"], z["sunny"]
 
 def main():
-    cap = capture(); L = load(cap); turn_sheets(L); h = hashlib.sha1(); [h.update(np.round(o.p, 4).tobytes() + np.round(o.alb, 3).tobytes() + np.round(o.nor, 3).tobytes()) for o in L]; h.update(json.dumps(cap and [cap["sky"][::97], cap["sun"]]).encode()); h.update(json.dumps([FIRST, SIDE, TEXEL]).encode()); sign = h.hexdigest()
+    cap = capture(); L = load(cap); turn_sheets(L); h = hashlib.sha1(); [h.update(np.round(o.p, 4).tobytes() + np.round(o.alb, 3).tobytes() + np.round(o.nor, 3).tobytes()) for o in L]; h.update(json.dumps(cap and [cap["sky"][::97], cap["sun"]]).encode()); h.update(json.dumps([FIRST, SIDE, TEXEL, "charts 2"]).encode()); sign = h.hexdigest()
     if "--fresh" in ARG: sign += str(T0)
     nv = sum(o.n for o in L); atlas = unwrap(L, FIRST["texel"]); P, N, S, _ = samples(L, atlas, False); end = len(P) - nv; log("first pass:", end, "texels,", nv, "vertices"); s, bg, sun, tiles, sd = build_scene(L, cap); sun.hide_render = True
     valid, sunny = rays(L, P, N, sd, "first", sign); X = gather(s, L, atlas, P, N, S, valid, FIRST, "first", sign); vv, vs = valid[end:], sunny[end:]
     for o in L: o.found = smooth_mesh(o, X[0, o.s], X[1, o.s], valid[o.s].astype(float))
     for part in atlas: atlas[part][0][0].picture = pictures(part, atlas, X, valid, 5)[0]
     glow(atlas); sign += json.dumps(Q); atlas = unwrap(L, Q["texel"]) if Q["texel"] != FIRST["texel"] else atlas; P, N, S, grid = samples(L, atlas, True); end = min(o.s.start for o in L); first = end + nv; log("second pass:", end, "texels,", nv, "vertices,", len(P) - first, "in the air")
-    i = np.r_[0:end, first:len(P)]; v, u = rays(L, P[i], N[i], sd, QUALITY, sign); valid = np.r_[v[:end], vv, v[end:]]; sunny = np.r_[u[:end], vs, u[end:]]; X = gather(s, L, atlas, P, N, S, valid, Q, QUALITY, sign); G = bake(s, P[first:], N[first:], S[first:], Q["air"], QUALITY, "air", sign); pan = panos(s, bg, sun, tiles, sign)
-    # ---- write
-    global WB; m = G[:, ok_air].mean((0, 1)) if (ok_air := valid[first:]).any() else np.ones(3); WB = (m / (m @ LUM)) ** -WHITE; WB /= WB @ LUM; log('light in the air', m.round(4), 'white balance', WB.round(3))
+    i = np.r_[0:end, first:len(P)]; v, u = rays(L, P[i], N[i], sd, QUALITY, sign); valid = np.r_[v[:end], vv, v[end:]]; sunny = np.r_[u[:end], vs, u[end:]]; X = gather(s, L, atlas, P, N, S, valid, Q, QUALITY, sign) if Q["tex"] else X; G = bake(s, P[first:], N[first:], S[first:], Q["air"], QUALITY, "air", sign); pan = panos(s, bg, sun, tiles, sign)
+    s.world.light_settings.distance = .75; i = np.nonzero(valid[:end])[0]; AO = np.ones(end, np.float32); AO[i] = bake(s, P[i], N[i], S[i], 64, QUALITY, "near", sign, dict(type="AO")).mean((0, 2)) if Q["tex"] else 1      # how open the nearest .75 m are: corners, and the walls behind things
+    state = dict(AO=AO, L=L, atlas=atlas, X=X, G=G, valid=valid, sunny=sunny, pan=pan, grid=grid, first=first); pickle.dump(state, open(WORK / (QUALITY + ".state"), "wb"), 4); write(**state)
+
+def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO):
     from PIL import Image
-    idx = dict(v=2, quality=QUALITY, parts={}, rooms={}, panos={}); total = 0
+    meet_rooms(G, grid, valid[first:], first); idx = dict(v=3, quality=QUALITY, parts={}, rooms={}, panos={}); total = 0
     for part in PARTS:
         M = [o for o in L if o.part == part]
         if not M: continue
-        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), ~outside(o.p + o.nor * .05))
-        R = 0; info = idx["parts"][part] = dict(meshes={}); at = atlas.get(part); pic = None
+        at = atlas.get(part); R = 0; info = idx["parts"][part] = dict(meshes={}); pic = None
+        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), o.p + o.nor * .1, o.white)
         if at:
-            _, AW, AH = at; pic, full = pictures(part, atlas, X, valid, 4 if QUALITY == "final" else 5, lambda q, c: grade(q, ~outside((c.pos + c.nor * .05).reshape(-1, 3)).reshape(c.h, c.w)))
-        vals = np.concatenate([o.light.max(1) for o in M] + ([pic[full].max(1)] if pic is not None else [])); R = float(np.clip(np.quantile(vals, .9985) * 1.1, .05, 4)); info["R"] = round(R, 4)
-        if pic is not None: Image.fromarray(enc(pic, R)).save(OUT / f"{part}.webp", lossless=True, quality=100, method=6); info["tex"] = [AW, AH]; total += (OUT / f"{part}.webp").stat().st_size
+            C, AW, AH = at; raw, full = pictures(part, atlas, X, valid, 5 if QUALITY == "final" else 6); pic = raw.copy(); near = pictures(part, atlas, np.broadcast_to(AO[None, :, None], (2, len(AO), 3)), valid, 4, .08)[0]; cut = lambda c, a: a[c.y - 1:c.y + c.h + 1, c.x - 1:c.x + c.w + 1]; pad = lambda a: np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
+            D = [c for c in C if c.o.paint]; base = {}
+            if D: sz = np.cumsum([0] + [(c.h + 2) * (c.w + 2) for c in D]); b = slow_light(np.concatenate([pad(c.pos).reshape(-1, 3) for c in D]), np.repeat([c.N for c in D], np.diff(sz), 0), np.concatenate([cut(c, raw).reshape(-1, 3) for c in D]), np.concatenate([np.pad(c.ok, 1).ravel() for c in D])); base = {c.id: b[sz[i]:sz[i + 1]].reshape(c.h + 2, c.w + 2) for i, c in enumerate(D)}
+            for c in C: cut(c, pic)[:] = grade(cut(c, raw), pad(c.pos) + c.N * .1, c.o.white[c.o.t[c.tris]].mean(), base.get(c.id), cut(c, near)[..., 0])
+        vals = np.concatenate([o.light.max(1) for o in M] + ([pic[full].max(1)] if pic is not None else [])); R = float(np.clip(np.quantile(vals, .9985) * 1.1, .05, 1.7)); info["R"] = round(R, 4)
+        if pic is not None: Image.fromarray(deep(pic, R)).save(OUT / f"{part}.webp", lossless=True, quality=100, method=6, exact=True); info["tex"] = [AW, AH]; total += (OUT / f"{part}.webp").stat().st_size
         elif (OUT / f"{part}.webp").exists(): (OUT / f"{part}.webp").unlink()
         blob = bytearray()
         def put(a): o_ = len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); blob.extend(b"\0" * (-len(blob) % 4)); return o_
@@ -441,13 +496,14 @@ def main():
         z = zlib.compress(bytes(blob), 9); (OUT / f"{part}.bin").write_bytes(z); info["bytes"] = len(blob); total += len(z); log(part, "range", info["R"], "vertex data", round(len(z) / 1e3), "kB", "picture", round((OUT / f"{part}.webp").stat().st_size / 1e3) if pic is not None else 0, "kB")
     blob = bytearray(); ok = valid[first:]
     for id, (ax, sl) in grid.items():
-        sl = slice(sl.start - first, sl.stop - first); n = [len(a) for a in ax]; g = G[:, sl].mean(0).reshape(*n, 6, 3); g = grade(g, np.ones(g.shape[:-1], bool)); o_ = ok[sl].reshape(*n, 6).mean(-1) > .7
+        sl = slice(sl.start - first, sl.stop - first); n = [len(a) for a in ax]; g = G[:, sl].mean(0); g = grade(g, np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3).repeat(6, 0)).reshape(*n, 6, 3); o_ = ok[sl].reshape(*n, 6).mean(-1) > .7
         for _ in range(8):   # points inside furniture take their neighbours' light
             if o_.all() or not o_.any(): break
             p = np.pad(g * o_[..., None, None], ((1, 1),) * 3 + ((0, 0),) * 2); m = np.pad(o_.astype(float), 1); s_ = sum(np.roll(p, d, a) for a in range(3) for d in (-1, 1))[1:-1, 1:-1, 1:-1]; c = sum(np.roll(m, d, a) for a in range(3) for d in (-1, 1))[1:-1, 1:-1, 1:-1]; new = ~o_ & (c > 0); g[new] = s_[new] / c[new][:, None, None]; o_ = o_ | new
         R = float(np.quantile(g, .998) * 1.1); idx["rooms"][id] = dict(o=[round(float(a[0]), 3) for a in ax], s=[round(float(a[1] - a[0]), 4) for a in ax], n=n, R=round(R, 4), at=len(blob)); blob.extend(enc(g, R).tobytes())
-    (OUT / "grid.bin").write_bytes(zlib.compress(bytes(blob), 9)); total += (OUT / "grid.bin").stat().st_size; strip = []
-    for id in PLAN["rooms"]: p = np.maximum(pan[id], 0); p = grade(p, np.ones(p.shape[:-1], bool)); R = float(np.quantile(p, .999)); idx["panos"][id] = dict(R=round(R, 4), row=len(strip)); strip.append(np.clip(np.round(np.cbrt(np.clip(p / R, 0, 1)) * 255), 0, 255).astype(np.uint8))
-    a = np.concatenate(strip); Image.fromarray(a).save(OUT / "panos.webp", quality=92, method=6); idx["pano"] = [a.shape[1], strip[0].shape[0]]; total += (OUT / "panos.webp").stat().st_size
+    (OUT / "grid.bin").write_bytes(zlib.compress(bytes(blob), 9)); total += (OUT / "grid.bin").stat().st_size; strip = []; gloss = []
+    for id in PLAN["rooms"]: p = np.maximum(pan[id], 0); R_ = PLAN["rooms"][id]; p = grade(p, np.broadcast_to(np.array(((R_["x0"] + R_["x1"]) / 2, R_["y"] + 1.35, (R_["z0"] + R_["z1"]) / 2)), p.shape)); R = float(np.quantile(p, .999)); idx["panos"][id] = dict(R=round(R, 4), row=len(strip)); gloss.append((sheen(p), R)); strip.append(np.clip(np.round(np.cbrt(np.clip(p / R, 0, 1)) * 255), 0, 255).astype(np.uint8))
+    a = np.concatenate(strip); Image.fromarray(a).save(OUT / "panos.webp", quality=92, method=6); idx["pano"] = [a.shape[1], strip[0].shape[0]]; g = np.concatenate([np.clip(np.round(np.cbrt(np.clip(p / R, 0, 1)) * 255), 0, 255).astype(np.uint8) for p, R in gloss]); Image.fromarray(g).save(OUT / "gloss.webp", quality=92, method=6); idx["gloss"] = [g.shape[1], gloss[0][0].shape[0]]; total += (OUT / "gloss.webp").stat().st_size; total += (OUT / "panos.webp").stat().st_size
     (OUT / "index.json").write_text(json.dumps(idx, separators=(",", ":"))); total += (OUT / "index.json").stat().st_size; log("light of the house written:", round(total / 1e6, 2), "MB,", QUALITY)
-main()
+if "--write" in ARG: write(**pickle.load(open(WORK / (QUALITY + ".state"), "rb")))      # step 4 alone, with the light of the last run
+else: main()

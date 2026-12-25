@@ -2,22 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Joshua Tree walk</title>
-<meta name="claude:search" content="A playable third-person 3D walk through a Joshua Tree style desert at golden hour. One controller moves two people together, side by side, past Joshua trees, granite boulder piles, cholla, creosote and yucca, leaving footprints. Works with a gamepad, keyboard and mouse, or touch. A walking simulator with no on-screen interface.">
+<title>Two in the Desert</title>
+<meta name="claude:search" content="A playable 3D day with Max and Kuan Yin, seen through their own eyes. They wake up in their house in the Mojave desert, walk through its rooms, touch what they find there, step out among the Joshua trees, and meet floating demons that stand for feelings, which are fought first and then understood. Swap between the two at any time. Works with a gamepad, keyboard and mouse, or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#c9a27c;color:#2b1a10;font:16px/1.5 system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#120604;color:#ffe9c8;font:500 18px/1.5 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
 canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;cursor:grab}
-#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;background:#c9a27c;transition:opacity 1.2s;text-align:center}
-#load i{display:block;width:min(240px,60vw);height:2px;background:#0002}
-#load b{display:block;height:100%;width:0;background:#2b1a10}
+#load{position:fixed;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:16px;padding:16px;background:#120604;transition:opacity 1.2s;text-align:center}
+#load i{display:block;width:min(240px,60vw);height:2px;background:#ffe9c826}
+#load b{display:block;height:100%;width:0;background:#ffb35c;transition:width .3s}
+#load .pick{display:grid;gap:10px;width:min(320px,80vw)}
+#load button{font:inherit;color:inherit;min-height:48px;padding:8px 18px;border:0;border-radius:4px;background:#3a1d10;cursor:pointer}
+#load button:hover,#load button:focus{background:#b4541e}
+#load button:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
 #load.done{opacity:0;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.2/build/index.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="Third-person desert walk. Move with a gamepad, W A S D or arrow keys, or touch."></canvas>
-<div id="load"><span id="say">Walking out to the boulders</span><i><b id="bar"></b></i></div>
+<canvas id="view" tabindex="0" aria-label="The house in the desert, through the eyes of Max or Kuan Yin. Move with W A S D or the arrow keys and look with the mouse, or use a gamepad or two thumbs. E touches what is marked, C swaps the two, V changes the view, M is the sound."></canvas>
+<div id="load"><span id="say" role="status">Two people are asleep in the desert</span><i><b id="bar"></b></i></div>
 <script type="module" src="./game.js"></script>
 </body>
 </html>

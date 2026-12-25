@@ -5,7 +5,7 @@ from kit import *
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, zoom
 start("hall"); ARGS = sys.argv[1:]; CACHE = BUILD.parent / "w_house" / "hall"; Y = .16; W, E, N, S = -7.53, -5.07, -1.53, .53   # floor and the inner faces of the walls
-ALTAR = (-7.255, -.330); TOP = Y + .64; TW, TD = .53, .53   # table: centre, top height, width along the wall, depth
+ALTAR = (-7.275, -.375); TOP = Y + .64; TW, TD = .51, .49   # table: centre, top height, width along the wall, depth
 
 # ---------------------------------------------------------------- small tools
 lin = lambda *c: tuple(((v / 255 + .055) / 1.055) ** 2.4 if v > 10 else v / 255 / 12.92 for v in c)
@@ -38,6 +38,11 @@ def put(objs, x, y, z, ry=0, rx=0, rz=0, s=1.):   # carries a group built around
     bpy.context.view_layer.update(); return objs
 def verts(o): a = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get("co", a); return a.reshape(-1, 3)
 def setv(o, v): o.data.vertices.foreach_set("co", np.asarray(v, np.float32).ravel()); o.data.update(); return o
+def edges(o): e = np.empty(len(o.data.edges) * 2, np.int32); o.data.edges.foreach_get("vertices", e); return e.reshape(-1, 2)
+def relax(v, e, k, w):                    # moves every point towards the middle of its neighbours
+    s_, n_ = np.zeros(v.shape), np.zeros(len(v))
+    for a, b in ((0, 1), (1, 0)): np.add.at(s_, e[:, a], v[e[:, b]]); np.add.at(n_, e[:, a], 1)
+    return v + (k * np.where(n_ > 1, w, 0))[:, None] * (s_ / np.maximum(n_, 1)[:, None] - v)
 def paint(o, col, m):                     # one linear colour per vertex
     c = np.clip(np.asarray(col, np.float32), 0, 1); s = np.where(c <= .0031308, 12.92 * c, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055); l = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get("vertex_index", l); a = o.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER"); a.data.foreach_set("color_srgb", np.concatenate([s[l], np.ones((len(l), 1), np.float32)], 1).ravel()); return setm(o, m)
 def strand(name, pts, r, m, n=7, step=None):   # a tube whose radius may follow a function of 0..1
@@ -47,14 +52,14 @@ def strand(name, pts, r, m, n=7, step=None):   # a tube whose radius may follow 
     uv = np.concatenate([np.stack([np.tile(np.arange(n) / n, k + 1), np.repeat(np.linspace(0, 1, k + 1), n)], 1), [[.5, 0], [.5, 1]]]); o = mesh(name, v, F, m, uv); bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
     for a, b, c, _ in F3: bm.faces.new((bm.verts[a], bm.verts[b], bm.verts[c]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); return o
-def cloth(name, o, solids, frames=60, pin=None, bend=.4, stretch=15, mass=.25, selfhit=False, dist=.006, ver=0, friction=20, damp=6):
+def cloth(name, o, solids, frames=60, pin=None, bend=.4, stretch=15, mass=.25, selfhit=False, dist=.006, ver=0, friction=20, damp=6, fine=1):
     """lets a sheet fall over solids and keeps the result (cached)"""
     v = verts(o); key = hashlib.md5(repr((ver, frames, bend, stretch, mass, dist, selfhit, v.shape, np.round(v, 3).tobytes(), [np.round(np.array(s.matrix_world), 3).tolist() for s in solids])).encode()).hexdigest()[:10]; f = CACHE / f"cloth_{name}_{key}.npy"
     if f.exists(): return setv(o, np.load(f))
     sc = bpy.context.scene; sc.frame_start, sc.frame_end = 1, frames; mods = []
     for s in solids: mods.append((s, s.modifiers.new("hit", "COLLISION"))); s.collision.thickness_outer = dist; s.collision.cloth_friction = friction; s.collision.use_culling = False
     if pin is not None: g = o.vertex_groups.new(name="pin"); g.add([int(i) for i in pin], 1., "REPLACE")
-    m = o.modifiers.new("c", "CLOTH"); q = m.settings; q.quality = 5; q.mass = mass; q.tension_stiffness = q.compression_stiffness = stretch; q.shear_stiffness = stretch * .4; q.bending_stiffness = bend; q.tension_damping = q.compression_damping = damp; q.air_damping = 1.5; m.collision_settings.distance_min = dist; m.collision_settings.collision_quality = 2; m.collision_settings.use_self_collision = selfhit; m.collision_settings.self_distance_min = dist * .8; m.point_cache.frame_start = 1; m.point_cache.frame_end = frames
+    m = o.modifiers.new("c", "CLOTH"); q = m.settings; q.quality = 5 * fine; q.mass = mass; q.tension_stiffness = q.compression_stiffness = stretch; q.shear_stiffness = stretch * .4; q.bending_stiffness = bend; q.tension_damping = q.compression_damping = damp; q.air_damping = 1.5; m.collision_settings.distance_min = dist; m.collision_settings.collision_quality = 2 + 3 * (fine - 1); m.collision_settings.use_self_collision = selfhit; m.collision_settings.self_distance_min = dist * .8; m.point_cache.frame_start = 1; m.point_cache.frame_end = frames
     if pin is not None: q.vertex_group_mass = "pin"
     for k in range(1, frames + 1): sc.frame_set(k); k % 10 == 0 and log(name, k)
     e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); a = np.empty(len(e.data.vertices) * 3, np.float32); e.data.vertices.foreach_get("co", a); o.modifiers.clear(); [s.modifiers.remove(k) for s, k in mods]; sc.frame_set(1); a = a.reshape(-1, 3); np.save(f, a); return setv(o, a)
@@ -82,31 +87,35 @@ def onto(field, p, d, far=8.):   # walk from p along d to the surface
     return p
 
 # ---------------------------------------------------------------- materials
-glaze = vcol("glaze", .20); gloss = vcol("gloss", .30, True); matte = vcol("matte", .85, True); fabric = vcol("fabric", .93, True); brass = mat("brass", lin(222, 176, 92), .26, 1.)
+glaze = vcol("glaze", .13); gloss = vcol("gloss", .30, True); matte = vcol("matte", .85, True); fabric = vcol("fabric", .93, True); brass = mat("brass", lin(244, 200, 108), .32, .9)
 plaster = mat("plaster", lin(226, 212, 188), .9, two=True); pearl = mat("pearl", lin(248, 243, 236), .22); bronze = mat("bronze", lin(52, 42, 36), .38, .8)
 def crepe(n=256):
-    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(236, 166, 180) * (1 + .03 * h[..., None] + .03 * noise(n, n, 60, 5, 2)[..., None]), 0, 1), h
+    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(244, 172, 187) * (1 + .025 * h[..., None]), 0, 1), h
 c_, h_ = crepe(); pinkm = mat("pink_cloth", rough=.72, image=img("pink", c_), normal=img("pink_n", bump(h_, .28), True), scale=5, two=True)
 def waffle(n=256):
-    y, x = np.mgrid[0:n, 0:n] / n; h = np.maximum(np.abs(np.sin(x * np.pi * 16)), np.abs(np.sin(y * np.pi * 16))) ** 2; return np.clip(rgb(240, 232, 218) * (.86 + .14 * h[..., None] + .012 * noise(n, n, 3, 9, 2)[..., None]), 0, 1), h
+    y, x = np.mgrid[0:n, 0:n] / n; h = np.maximum(np.abs(np.sin(x * np.pi * 16)), np.abs(np.sin(y * np.pi * 16))) ** 2; return np.clip(rgb(240, 232, 218) * (.92 + .08 * h[..., None] + .012 * noise(n, n, 3, 9, 2)[..., None]), 0, 1), h
 c_, h_ = waffle(); wafflem = mat("waffle", rough=.95, image=img("waffle", c_), normal=img("waffle_n", bump(h_, .8), True), scale=9, two=True)
-def oak(h=128, w=512): return np.clip(rgb(206, 168, 124) * (1 + .10 * noise(h, w, (3, 160), 3, 4)[..., None] + .05 * noise(h, w, (12, 300), 5, 2)[..., None]), 0, 1)
+def oak(h=128, w=512): return np.clip(rgb(222, 188, 146) * (1 + .035 * noise(h, w, (3, 160), 3, 4)[..., None] + .025 * noise(h, w, (14, 300), 5, 2)[..., None]), 0, 1)
 oakm = mat("oak", rough=.55, image=img("oak", oak()), scale=2.5)
 
 # ---------------------------------------------------------------- the altar table and its cloth
 def altar():
-    cx, cz = ALTAR; col = lin(228, 214, 190); t = box("top", TD - .02, .025, TW - .02, (cx, TOP - .032, cz), vcol("matte"), bevel=.006); tint(t, col, matte); legs = [tint(strand("leg", [(cx + a * (TD / 2 - .05), TOP - .03, cz + b * (TW / 2 - .05)), (cx + a * (TD / 2 - .045), Y + .3, cz + b * (TW / 2 - .045)), (cx + a * (TD / 2 - .04), Y, cz + b * (TW / 2 - .04))], lambda k: .013 - .005 * k, None, 8, 6), col, matte) for a in (-1, 1) for b in (-1, 1)]
+    cx, cz = ALTAR; col = lin(228, 214, 190); t = box("top", TD - .03, .022, TW - .03, (cx, TOP - .034, cz), vcol("matte"), bevel=.010); tint(t, col, matte); legs = [tint(strand("leg", [(cx + a * (TD / 2 - .05), TOP - .03, cz + b * (TW / 2 - .05)), (cx + a * (TD / 2 - .045), Y + .3, cz + b * (TW / 2 - .045)), (cx + a * (TD / 2 - .04), Y, cz + b * (TW / 2 - .04))], lambda k: .013 - .005 * k, None, 8, 6), col, matte) for a in (-1, 1) for b in (-1, 1)]
     tint(box("apron", TD - .10, .05, TW - .10, (cx, TOP - .08, cz), None, bevel=.003), col, matte)
-    hit = box("hit", TD, .10, TW, (cx, TOP - .10, cz), matte, bevel=.012, seg=3); fl = box("hitf", 3, .1, 3, (-6.6, Y - .1, -.4), matte, bevel=0); wall = box("hitw", .1, 3, 3, (W - .05, 0, -.4), matte, bevel=0); lg = [cyl("hitl", .02, TOP - Y - .1, (cx + TD / 2 - .05, Y, cz + b * (TW / 2 - .05)), matte, n=10, bevel=0) for b in (-1, 1)]
-    A, B = 1.78, 1.00; nx, nz = (110, 62); x0 = cx - TD / 2 + .004
+    hit = box("hit", TD, .20, TW, (cx, TOP - .20, cz), matte, bevel=.020, seg=4); fl = box("hitf", 3, .1, 3, (-6.6, Y - .1, -.4), matte, bevel=0); wall = box("hitw", .1, 3, 3, (W - .05, 0, -.4), matte, bevel=0); lg = [cyl("hitl", .02, TOP - Y - .1, (cx + TD / 2 - .05, Y, cz + b * (TW / 2 - .05)), matte, n=10, bevel=0) for b in (-1, 1)]
+    A, B = 1.68, 1.00; nx, nz = (110, 62); x0 = cx - TD / 2 + .004
     def f(u, v):   # u across the wall, v out from it; a little askew, pre-bent over the edges so it settles fast
         a = (u - .5) * A; b = v * B + .025 * np.sin(u * 5) * v; ox = np.maximum(0, b - TD) ; oz = np.maximum(0, np.abs(a) - TW / 2); d = np.hypot(ox * (ox > 0), oz); k = np.where(d > 0, .45, 0); x = x0 + np.minimum(b, TD) + ox * .80; z = cz + np.sign(a) * (np.minimum(np.abs(a), TW / 2) + oz * .72) ; y = TOP + .008 - .60 * d * np.minimum(1, d * 5) + .012 * np.sin(u * 47 + v * 9) * np.minimum(1, d * 4) + .010 * np.sin(v * 39 + u * 11) * np.minimum(1, d * 4); return x, np.maximum(y, Y + .02), z
-    c = sheet("altar_cloth", f, nx, nz, pinkm, (0, 0, A, B), flip=False); cloth("altar", c, [hit, fl, wall, *lg], 14 if "nosim" in ARGS else 85, [i for i in range(nx + 1) if abs(i / nx - .5) * A < TW / 2 - .01], bend=.12, stretch=12, mass=.18, selfhit=True, dist=.006, ver=1)
+    c = sheet("altar_cloth", f, nx, nz, pinkm, (0, 0, A, B), flip=False); cloth("altar", c, [hit, fl, wall, *lg], 14 if "nosim" in ARGS else 85, [i for i in range(nx + 1) if abs(i / nx - .5) * A < TW / 2 - .01], bend=.12, stretch=12, mass=.18, selfhit=True, dist=.006, ver=3, fine=2)
+    v = verts(c); e = edges(c); hem = np.bincount(e.ravel(), minlength=len(v)) < 4
+    for _ in range(5): v = relax(v, e, .45, np.where(hem, 0, np.clip((TOP - .03 - v[:, 2]) * 20, 0, 1)))   # crushed folds come out soft
+    px, pz, py = v[:, 0] - cx, -v[:, 1] - cz, v[:, 2] - TOP; dx, dz = TD / 2 + .004 - np.abs(px), TW / 2 + .004 - np.abs(pz); m_ = (dx > 0) & (dz > 0) & (py < .004) & (py > -.20); up = m_ & (-py < np.minimum(np.where(px > 0, dx, 9), dz)); v[up, 2] = TOP + .005; ax = m_ & ~up & (dx < dz) & (px > 0); az = m_ & ~up & ~ax; v[ax, 0] += dx[ax]; v[az, 1] -= np.sign(pz[az]) * dz[az]; log("pushed out", int(m_.sum()))
+    z = -v[:, 1]; lo, hi = cz - TW / 2 - .012, cz + TW / 2 + .055; z = np.where(z < lo, lo - .036 * (1 - np.exp((z - lo) / .036)), z); z = np.where(z > hi, hi + .06 * (1 - np.exp((hi - z) / .06)), z); x = v[:, 0]; xh = cx + TD / 2 + .06; v[:, 0] = np.where(x > xh, xh + .09 * (1 - np.exp((xh - x) / .09)), x); v[:, 1] = -z; setv(c, v); log("cloth", np.round(v.min(0), 3), np.round(v.max(0), 3))   # the doorways stay free
     for o in (hit, fl, wall, *lg): bpy.data.objects.remove(o)
     return c
 
 # ---------------------------------------------------------------- the two mermaids
-TEAL, DEEP, PALE, LUST, SKIN = (np.array(lin(*c)) for c in ((92, 180, 160), (34, 98, 92), (164, 228, 208), (206, 158, 122), (220, 108, 96)))
+TEAL, DEEP, PALE, LUST, SKIN = (np.array(lin(*c)) for c in ((126, 200, 180), (62, 148, 132), (192, 236, 220), (214, 178, 104), (232, 164, 152)))
 def mermaid(which):
     v3 = lambda *a: np.array(a, np.float32)
     if which == "a":   # facing you, her tail swept round to the left, one hand held out to the shell
@@ -129,14 +138,16 @@ def mermaid(which):
     def bits(p): s, a = skirt(p) + .30 * (1 - ridge(p)) ** 2 * 1.4 - .1, arms(p) + .10 * sl(p); return [s, torso(p) + .05 * np.sin(p[..., 1] * 5), a, neck(p) + .12 * np.sin(p[..., 1] * 6), hair(p) + .10 * np.sin(np.arctan2(p[..., 1] - H[1], p[..., 0] - H[0]) * 16), halo(p), face(p), hands(p)]
     def field(p):
         b = bits(p); d = smin(b[0], b[1], 1.0); d = smin(d, b[2], .45); d = smin(d, b[3], .5); e = smin(b[4], b[5], .3); d = smin(d, e, .25); d = smin(d, b[6], .12); d = smin(d, b[7], .2); return np.maximum(d, -p[..., 1])
-    def col(p):
-        b = np.stack(bits(p), -1); near = b.argmin(-1); r = ridge(p); c = np.tile(TEAL, (len(p), 1)); cloth_ = near == 0; t = np.clip(r, 0, 1)[:, None]; c = np.where(cloth_[:, None], DEEP + (TEAL - DEEP) * np.clip(t * 1.45, 0, 1), c); s = np.clip((sl(p) + .2), 0, 1)[:, None] ; c = np.where((near == 2)[:, None], TEAL + (LUST - TEAL) * .85 * s * np.clip(n3(p, .5, 3) + .5, 0, 1)[:, None], c)
-        g = np.clip(n3(p, .55, 5) * 1.2, 0, 1)[:, None]; c = np.where(cloth_[:, None], c + (LUST - c) * .9 * g * np.clip(t * 3 - 2, 0, 1), c); c = c + (PALE - c) * .35 * np.clip(n3(p, .8, 9), 0, 1)[:, None]; c = np.where((near == 5)[:, None], TEAL * .8 + LUST * .2, c)
-        f = near == 6; front = (p - H) @ look; c[f] = np.where((front[f] > .55)[:, None], SKIN + (PALE - SKIN) * .45 * np.clip((p[f, 1:2] - H[1] - .9) * .8, 0, 1), TEAL); c[near == 7] = SKIN; return c * (.93 + .07 * n3(p, 1.8, 11))[:, None]
-    o = [carve("mermaid_" + which, field, lo, hi, .3 if "draft" in ARGS else .2, 13000, glaze, col)]; side = np.cross(np.array([0, 1, 0]), look); side /= np.linalg.norm(side); up = np.cross(look, side)
+    def col(p):   # sea mint, deeper in the grooves, a fine line of gold brushed along the ridges
+        S = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); L = lambda a, b, k: a + (b - a) * np.reshape(k, (-1, 1)); b = np.stack(bits(p), -1); near = b.argmin(-1); r = ridge(p); worn = .45 + .55 * S(-.5, .4, n3(p, .9, 5)); c = L(DEEP, TEAL, S(.0, .55, r)); body = near == 0
+        c = np.where((body | (near == 2))[:, None], c, L(DEEP, TEAL, np.full(len(p), .85))); c = np.where((near == 2)[:, None], L(DEEP, TEAL, S(-1, -.2, sl(p))), c); c = c + (PALE - c) * (.45 * np.clip(n3(p, .8, 9) * .6 + .3, 0, 1))[:, None]
+        ha = np.sin(np.arctan2(p[..., 1] - H[1], p[..., 0] - H[0]) * 16); g = np.where(body, S(.90, .975, r), 0) + np.where(near == 2, S(.80, .97, sl(p)), 0) + np.where(near == 4, .8 * S(.82, .97, ha), 0) + np.where(near == 5, S(.55, .9, np.abs(ha)) * .8, 0) + np.where(near == 3, S(.7, .95, np.sin(p[..., 1] * 6)), 0); c = c + (LUST - c) * np.clip(g * worn, 0, 1)[:, None] * .9
+        f = near == 6; q = p - H; front = q @ look; sd = np.abs(q @ np.cross(np.array([0, 1, 0], np.float32), look)); skin = L(SKIN, np.array(lin(246, 200, 186)), S(1.5, 2.6, front)); skin = skin + (np.array(lin(236, 132, 128)) - skin) * (.45 * np.exp(-((sd - 1.25) / .6) ** 2 - ((q[..., 1] + .95) / .6) ** 2))[:, None]; skin = skin + (TEAL - skin) * S(1.5, 2.2, q[..., 1])[:, None]
+        c[f] = np.where((front[f] > .55)[:, None], skin[f], TEAL); c[near == 7] = SKIN; return c * (.97 + .03 * n3(p, 1.8, 11))[:, None]
+    o = [carve("mermaid_" + which, field, lo, hi, .3 if "draft" in ARGS else .2, 17000, glaze, col)]; side = np.cross(np.array([0, 1, 0]), look); side /= np.linalg.norm(side); up = np.cross(look, side)
     def dab(q, name, pts, r, c): o.append(tint(strand(name, [onto(field, q + side * a + up * b + look * 5, -look) + look * .02 for a, b in pts], r, None, 5, 8), lin(*c), gloss))
     for s in (-1, 1): dab(H, "eye", [(s * .45, -.25), (s * .95, -.42), (s * 1.55, -.12)], lambda k: .035 + .075 * math.sin(math.pi * min(1, k * 1.1)), (38, 26, 30)); dab(H, "brow", [(s * .4, .45), (s * 1.0, .75), (s * 1.75, .55)], lambda k: .02 + .05 * math.sin(math.pi * k), (52, 34, 34))
-    dab(H, "lip", [(-.5, -1.85), (0, -1.98), (.5, -1.85)], lambda k: .05 + .16 * math.sin(math.pi * k), (150, 22, 30)); dab(H, "nose", [(0, -.4), (0, -1.05)], lambda k: .05 + .12 * k, (222, 122, 108))
+    dab(H, "lip", [(-.5, -1.85), (0, -1.98), (.5, -1.85)], lambda k: .05 + .16 * math.sin(math.pi * k), (176, 44, 62)); dab(H, "nose", [(0, -.4), (0, -1.05)], lambda k: .05 + .12 * k, (238, 178, 166))
     bead = lambda at, r, c=(206, 214, 196): o.append(tint(ball("bead", r, tuple(float(x) for x in at), None, 1), lin(*c), glaze))
     if which == "a":
         for t in np.linspace(-.42, math.pi + .42, 25): bead((H[0] + 5.35 * math.cos(t), H[1] + 1.0 + 5.35 * math.sin(t), H[2] - 1.15), .36)
@@ -153,29 +164,33 @@ def shell_():
     def valve(name, up):
         def f(u, v): a = (u * 2 - 1) * 1.50; rib = np.cos(a * 11.5); s = v ** .8; R = 13.4 * np.cos(a) ** .30 * (1 + .075 * np.abs(np.cos(a * 5.75)) ** .7 * s ** 4); x, z = R * s * np.sin(a) * .98, R * s * np.cos(a); y = (-3.6 * np.sin(np.pi * np.clip(s, 0, 1) ** .8) ** .75 + rib * (.14 + .42 * s ** 2) * np.minimum(1, s * 4)) * np.sqrt(np.clip(1 - (a / 1.52) ** 6, 0, 1)); return x, (-y if up else y), z
         o = sheet(name, f, nx, ny, None, flip=not up); mod(o, "SOLIDIFY", thickness=.42, offset=-1 if up else 1); v = verts(o); paint(o, white + (inner - white) * np.clip(-v[:, 2:3] * (-1 if up else 1) * .28, 0, 1), gloss); return o
-    base = valve("shell_base", False); lid = valve("shell_lid", True); put(lid, 0, -.75, .15, rx=-57); [put(o, 0, 4.25, 0, rx=4) for o in (base, lid)]; pl = ball("pearl", 2.95, (0, 3.95, 6.6), pearl, 4)
+    base = valve("shell_base", False); lid = valve("shell_lid", True); put(lid, 0, -.5, .1, rx=-80); knob = tint(ball("umbo", 1, (0, -.35, .1), None, 3, (3.0, 1.25, 1.35)), (.78, .74, .66), gloss); pl = ball("pearl", 4.1, (0, .85, 6.6), pearl, 4)
     # one small marigold and a folded note
     c = [tint(sheet("pt", lambda u, v, a=a, r=r, h=h: ((v * r * math.cos(a) - (u - .5) * r * .75 * np.sin(np.pi * v * .92 + .1) * math.sin(a)), h + .5 * v - .55 * v ** 3 + .12 * np.cos(u * 6.28), (v * r * math.sin(a) + (u - .5) * r * .75 * np.sin(np.pi * v * .92 + .1) * math.cos(a))), 4, 5, None), lin(*cc), fabric) for n_, r, h, cc, off in ((11, 2.3, 0, (246, 164, 34), 0), (9, 1.6, .3, (252, 188, 48), .3), (6, .9, .55, (240, 142, 26), .1)) for a in np.arange(n_) / n_ * 6.283 + off] + [tint(ball("ct", .42, (0, .6, 0), None, 2), lin(150, 84, 20), fabric), tint(strand("st", [(0, 0, 0), (.6, -.5, 1.6), (2.4, -.3, 3.4)], .11, None, 5), lin(96, 122, 60), fabric)]
-    fl = put(c, 3.7, 4.05, 9.0, rx=24, rz=-14); note = put([tint(sheet("nt", lambda u, v: ((u - .5) * 3.6, .15 + .55 * np.abs(v - .5) * 2 + .12 * np.sin(u * 4), (v - .5) * 2.5), 6, 8, None), lin(250, 206, 214), fabric), tint(sheet("nt2", lambda u, v: ((u - .5) * 3.6, .1 + .16 * np.sin(u * 5 + 1) * v, (v - .5) * 2.7), 6, 4, None), lin(244, 192, 202), fabric)], -3.2, 3.2, 9.6, ry=24, rx=10); return base, lid, pl, fl, note
+    fl = put(c, 5.2, 2.3, 9.2, rx=38, rz=-12, s=1.7); crease = lambda u, v: .10 * np.sin(u * 5 + v * 2)
+    note = put([tint(sheet("nt", lambda u, v: ((u - .5) * 6.2, 2.1 * v + crease(u, v), .6 - 1.3 * v), 8, 5, None), lin(252, 246, 232), fabric), tint(sheet("nt2", lambda u, v: ((u - .5) * 6.2 + .15 * v, 2.1 * v + crease(u, v) - .06, -.72 - .5 * (1 - v)), 8, 5, None, flip=True), lin(246, 236, 216), fabric)], -3.4, -.5, 9.6, ry=12, rx=-6, s=1.3); all_ = [base, knob, lid, pl, *fl, *note]; put(all_, 0, 0, 0, rx=17, s=.74); bpy.context.view_layer.update(); up = .02 - float((verts(base) @ np.array(base.matrix_world)[:3, :3].T)[:, 2].min()); put(all_, 0, up, 0); return base, knob, lid, pl, fl, note, up
 
 def altar_things():
     cx, cz = ALTAR; s = .01; at = lambda objs, x, z, ry=0, y=0.: put(objs, W + z, TOP + .008 + y, cz - x, 90 + ry, s=s)   # x to the viewer's right along the wall, z out from it
     a = mermaid("a"); at(a, -.128, .125, 4); b = mermaid("b"); at(b, .166, .112, -4); [o.__setitem__("fig", 1) for o in a + b]
-    base, lid, pl, fl, note = shell_(); at([base, lid, pl, *fl, *note], .010, .168, 3); hinge = P(W + .168, TOP + .008 + .037, cz - .010); ix("shell_base", base); pivot(ix("shell_lid", lid), hinge.x, hinge.z, -hinge.y); p = ix("pearl", pl); c = sum((p.matrix_world @ Vector(q) for q in p.bound_box), Vector()) / 8; pivot(p, c.x, c.z, -c.y); ix("offer_flower", *fl); ix("offer_note", *note)
+    base, knob, lid, pl, fl, note, up = shell_(); at([base, knob, lid, pl, *fl, *note], .012, .172, 3); hinge = P(W + .172, TOP + .008 + up * s, cz - .012); ix("shell_base", base, knob); pivot(ix("shell_lid", lid), hinge.x, hinge.z, -hinge.y); bpy.context.view_layer.update(); c = pl.matrix_world @ Vector(verts(pl).mean(0)); p = ix("pearl", pl); pivot(p, c.x, c.z, -c.y); ix("offer_flower", *fl); ix("offer_note", *note)
     # the two bells: a gilded one with a blue enamel bird, and a tiny cream one with a cord
     big = [lathe("bell", [(2.05, .1), (2.15, 0), (2.2, .2), (2.05, .9), (1.95, 2.0), (1.7, 3.2), (1.15, 4.0), (.4, 4.35), (.32, 4.5), (0, 4.5)], (0, 0, 0), brass, 24), tube("loop", [(0, 4.45, 0), (.42, 4.95, 0), (0, 5.4, 0), (-.42, 4.95, 0)], .13, brass, 6, True, res=3), ball("clap", .42, (0, .55, 0), brass, 1)]; [big.append(tint(sheet("enamel", lambda u, v, w=w, dx=dx, dy=dy, tw=tw: ((lambda a, h: (np.interp(h, [0, .9, 2, 3.2, 4], [2.2, 2.05, 1.95, 1.7, 1.15]) * 1.02 * np.sin(a), h, np.interp(h, [0, .9, 2, 3.2, 4], [2.2, 2.05, 1.95, 1.7, 1.15]) * 1.02 * np.cos(a)))(dx + (u - .5) * w * np.sin(np.pi * (v * .9 + .05)) + tw * (v - .5), dy + v * 1.9)), 5, 8, None), lin(*c), gloss)) for w, dx, dy, tw, c in ((.55, .05, 1.1, .5, (44, 84, 150)), (.34, -.28, .8, -.5, (120, 172, 214)), (.22, .42, .9, .1, (236, 232, 220)))]
     for k in range(12): big.append(ball("gr", .16, (2.12 * math.cos(k * .5236), 2.75 - .9 * 0, 2.12 * math.sin(k * .5236)) if False else (1.93 * math.cos(k * .5236), 2.55, 1.93 * math.sin(k * .5236)), brass, 1))
-    at(big, -.128, .325, 10); ix("bell_a", *big)
-    sm = [lathe("bell2", [(1.35, .1), (1.45, 0), (1.5, .2), (1.36, .8), (1.25, 1.2)], (0, 0, 0), brass, 20), tint(lathe("band", [(1.31, .95), (1.38, 1.0), (1.33, 1.6), (1.1, 2.1), (1.02, 2.1)], (0, 0, 0), None, 20), lin(240, 230, 204), gloss), lathe("cap", [(1.08, 2.0), (.95, 2.4), (.5, 2.75), (0, 2.85)], (0, 0, 0), brass, 20), tube("loop2", [(0, 2.75, 0), (.28, 3.1, 0), (0, 3.45, 0), (-.28, 3.1, 0)], .10, brass, 6, True, res=3), ball("clap2", .3, (0, .45, 0), brass, 1)]; at(sm, .012, .365, -8); ix("bell_b", *sm)
-    at([tint(strand("cord", [(0, 3.3, 0), (.5, 1.2, 1.3), (.9, .1, 2.6), (2.2, .1, 3.6), (4.0, .1, 3.2), (4.6, .1, 4.8)], .06, None, 5), lin(96, 52, 40), fabric)], .012, .365, -8)
+    at(big, -.168, .355, 10); ix("bell_a", *big)
+    sm = [lathe("bell2", [(1.35, .1), (1.45, 0), (1.5, .2), (1.36, .8), (1.25, 1.2)], (0, 0, 0), brass, 20), tint(lathe("band", [(1.31, .95), (1.38, 1.0), (1.33, 1.6), (1.1, 2.1), (1.02, 2.1)], (0, 0, 0), None, 20), lin(240, 230, 204), gloss), lathe("cap", [(1.08, 2.0), (.95, 2.4), (.5, 2.75), (0, 2.85)], (0, 0, 0), brass, 20), tube("loop2", [(0, 2.75, 0), (.28, 3.1, 0), (0, 3.45, 0), (-.28, 3.1, 0)], .10, brass, 6, True, res=3), ball("clap2", .3, (0, .45, 0), brass, 1)]; at(sm, .118, .410, -8); ix("bell_b", *sm)
+    at([tint(strand("cord", [(0, 3.3, 0), (.5, 1.2, 1.3), (.9, .1, 2.6), (2.2, .1, 3.6), (4.0, .1, 3.2), (4.6, .1, 4.8)], .06, None, 5), lin(96, 52, 40), fabric)], .118, .410, -8)
 
 # ---------------------------------------------------------------- print, plaster flower
-def pink_print(h=640, w=464):
+def pink_print(h=480, w=307):
     y, x = np.mgrid[0:h, 0:w]; x, y = x / w * 2 - 1, y / h * 2 - 1; a, b, c = (noise(h, w, q, s, 5) for q, s in ((90, 1), (40, 2), (150, 3))); wx, wy = x + .10 * a, y + .08 * b; e = lambda t, k=26: 1 / (1 + np.exp(-t * k))
     fig = np.maximum.reduce([e(.17 - np.hypot(wx + .02, (wy + .52) * .8)), e(.30 + .10 * np.clip(wy, 0, 1) - np.abs(wx)) * e(wy + .42), e(.44 - np.hypot(wx * .9, (wy - .62) * .9)) * e(wy - .12)]); pillars = np.maximum(e(.27 - np.abs(np.abs(wx) - .72)) * e(wy + .18), .8 * e(.16 - np.abs(wy + .80)) * e(np.abs(wx) - .15)); inside = np.maximum.reduce([e(.10 - np.hypot((wx + .02) * 1.2, wy + .50), 30), e(.05 - np.abs(np.hypot(wx, wy - .52) - .26), 40), .7 * e(.05 - np.abs(wx + .05 * np.sin(wy * 9))) * e(.4 - np.abs(wy - .1)), .8 * e(.10 - np.hypot(wx - .06, (wy - .32) * .7), 30)])
-    pig = np.clip(pillars * (1 - .80 * fig) + .74 * inside * fig + .17, 0, 1) * np.clip(.80 + .30 * c + .22 * b, .15, 1.15); edge = np.clip(np.hypot(*np.gradient(gaussian_filter(pig, 1.5))) * 14, 0, 1); pig = np.clip(pig + .18 * edge, 0, 1); paper = rgb(246, 236, 222); out = paper * (1 - pig[..., None]) + (rgb(246, 132, 172) * (1 - pig[..., None] * .22) + rgb(236, 84, 140) * pig[..., None] * .22) * pig[..., None]
+    pig = np.clip(pillars * (1 - .80 * fig) + .74 * inside * fig + .17, 0, 1) * np.clip(.80 + .30 * c + .22 * b, .15, 1.15); edge = np.clip(np.hypot(*np.gradient(gaussian_filter(pig, 1.5))) * 14, 0, 1); pig = np.clip(pig + .18 * edge, 0, 1); paper = rgb(246, 236, 222); pig = gaussian_filter(pig, 2) * .8; out = paper * (1 - pig[..., None]) + rgb(242, 142, 176) * pig[..., None]
     m = np.minimum(e(.90 + .02 * a - np.abs(x), 60), e(.925 + .015 * b - np.abs(y), 60))[..., None]; return np.clip(paper * (1 - m) + out * m + .008 * noise(h, w, 2, 7, 1)[..., None], 0, 1)
-def print_(): picture("print", .40, .555, mat("print", rough=.28, image=img("print", pink_print())), (W + .016, Y + 1.70, ALTAR[1]), 90, frame=oakm, fw=.019, fd=.024); box("printback", .010, .57, .41, (W + .0065, Y + 1.70, ALTAR[1]), oakm, bevel=0, base=False)
+def print_():
+    old = set(bpy.data.objects); picture("print", .355, .555, mat("print", rough=.28, image=img("print", pink_print())), (W + .016, Y + 1.70, ALTAR[1]), 90, frame=oakm, fw=.017, fd=.024); box("printback", .010, .57, .365, (W + .0065, Y + 1.70, ALTAR[1]), oakm, bevel=0, base=False)
+    for k, o in enumerate(o for o in bpy.data.objects if o not in old and o.name.startswith("print_f")):   # the grain runs along each bar, no two bars alike
+        up = o.dimensions.z > max(o.dimensions.x, o.dimensions.y); l = o.data.uv_layers[0].data; a = np.empty(len(l) * 2, np.float32); l.foreach_get("uv", a); a = a.reshape(-1, 2); a = (a[:, ::-1] if up else a) * (.55, 1) + (k * .37, k * .23); l.foreach_set("uv", np.ascontiguousarray(a, np.float32).ravel())
 def flower():
     r = np.random.default_rng(3); L = []
     def petal(ang, l, w, lift, curl, pl, ph, o=(0, 0), n=(26, 14), k0=5.):   # rooted at o, pointing along ang (0 = up, + to the right); torn, unevenly pleated plaster
@@ -193,11 +208,11 @@ def flower():
     put(L, W, Y + 1.53, .235, 90, s=1.0)
 
 # ---------------------------------------------------------------- the blue silk scroll
-def silk(h=1024, w=288, n=3):
-    r = np.random.default_rng(5); im = Image.new("RGB", (w * n, h * n), (16, 30, 138)); d = ImageDraw.Draw(im); cols = [(232, 232, 244), (178, 196, 236), (216, 56, 70), (246, 214, 190), (120, 150, 232)]; rows = 42
+def silk(h=768, w=224, n=3):
+    r = np.random.default_rng(5); im = Image.new("RGB", (w * n, h * n), (16, 30, 138)); d = ImageDraw.Draw(im); cols = [(236, 236, 246), (226, 230, 246), (222, 48, 62), (240, 232, 226), (170, 188, 240)]; rows = 58
     for j in range(rows):
-        for i in range(7):
-            x, y = (i + .5 * (j % 2) + .25 + r.normal(0, .06)) * w * n / 7, (j + .5 + r.normal(0, .08)) * h * n / rows; s = 4.6 * n * r.uniform(.8, 1.15); k = (i * 2 + j * 3) % 5; c = cols[(i + j * 2) % 5 if k < 4 else 0]
+        for i in range(10):
+            x, y = (i + .5 * (j % 2) + .25 + r.normal(0, .06)) * w * n / 10, (j + .5 + r.normal(0, .08)) * h * n / rows; s = 5.4 * n * r.uniform(.75, 1.25); k = (i * 2 + j * 3) % 5; c = cols[(i + j * 2) % 5 if k < 4 else 0]
             if k in (0, 3):
                 for q in range(5): a = q * 1.2566 + r.uniform(0, .4); d.ellipse((x + s * .75 * math.cos(a) - s * .48, y + s * .75 * math.sin(a) - s * .48, x + s * .75 * math.cos(a) + s * .48, y + s * .75 * math.sin(a) + s * .48), outline=c, width=n)
                 d.ellipse((x - s * .3, y - s * .3, x + s * .3, y + s * .3), fill=cols[(k + j) % 5])
@@ -207,17 +222,17 @@ def silk(h=1024, w=288, n=3):
     a = arr(im.resize((w, h), 1)); return np.clip(a * (1 + .10 * noise(h, w, (2, 14), 8, 2)[..., None] + .06 * noise(h, w, 60, 9, 2)[..., None]), 0, 1)
 # invented signs, only in the spirit of the flowing ones: strokes on a 0..10 grid (y down), drawn with a slanted broad nib
 SIGNS = [((250, 246, 238), [[(1.0, 3.6), (5, 3.3), (8.6, 3.6)], [(3.0, 3.6), (1.6, 5.2), (3.2, 6.4), (4.4, 5.2), (3.4, 7.6), (1.6, 8.6)], [(6.0, 3.6), (5.4, 6.0), (6.6, 7.0), (7.8, 5.6)], [(7.9, 3.6), (8.2, 6.8), (7.8, 10)], [(3.2, 1.9), (4.8, 2.7), (6.6, 1.7)], [(4.9, .3), (5.1, .7)]]), ((24, 122, 74), [[(.8, 2.6), (4.6, 2.3), (9.0, 2.6)], [(2.6, 2.6), (2.2, 5.2), (3.9, 6.6), (5.4, 5.0)], [(6.8, 2.5), (6.6, 5.6), (6.9, 9.0)], [(6.8, 5.6), (4.4, 7.6), (2.2, 7.8)]]), ((250, 208, 34), [[(1.6, 2.0), (5.2, 1.6), (7.8, 2.6), (6.2, 4.4), (3.6, 4.6)], [(3.6, 4.6), (6.6, 5.2), (7.4, 7.2), (5.0, 8.6), (2.6, 7.6)], [(5.0, 4.8), (3.4, 6.8), (2.0, 9.6)]]), ((44, 78, 178), [[(.4, 2.8), (3.0, 2.5), (5.4, 2.8)], [(1.5, 2.8), (1.3, 5.6), (3.0, 6.4)], [(4.3, 2.8), (4.2, 6.0), (4.4, 8.4)], [(6.2, 3.0), (8.8, 2.7), (9.6, 4.2), (7.8, 5.2), (6.6, 4.6)], [(8.0, 5.2), (9.0, 7.0), (8.4, 9.6)]]), ((206, 36, 40), [[(1.0, 3.4), (4.8, 3.0), (9.0, 3.4)], [(2.8, 3.4), (2.0, 5.6), (3.8, 6.8), (5.4, 5.4)], [(7.0, 3.3), (6.8, 6.4), (7.2, 9.4)], [(3.0, 2.0), (5.4, .6), (7.6, 1.8)], [(5.8, 6.6), (3.4, 8.6), (1.6, 8.2)]]), ((30, 26, 34), [[(2.0, 1.2), (4.8, .9), (7.4, 1.3)], [(6.8, 1.3), (5.4, 2.8), (7.4, 3.8), (4.0, 4.4)], [(2.6, 4.2), (5.6, 4.0), (7.6, 4.8), (5.8, 6.2), (3.0, 6.0)], [(5.8, 6.2), (7.6, 7.6), (6.2, 9.6), (3.2, 9.6), (2.2, 7.6)]])]
-def panel(h=1024, w=176, n=3):
-    im = Image.new("RGB", (w * n, h * n), (226, 132, 24)); d = ImageDraw.Draw(im); d.rectangle((9 * n, 11 * n, (w - 9) * n, (h - 11) * n), outline=(240, 162, 60), width=2 * n); a0 = arr(im)
+def panel(h=768, w=128, n=3):
+    im = Image.new("RGB", (w * n, h * n), (238, 142, 28)); d = ImageDraw.Draw(im); d.rectangle((9 * n, 11 * n, (w - 9) * n, (h - 11) * n), outline=(240, 162, 60), width=2 * n); a0 = arr(im)
     for i, (c, strokes) in enumerate(SIGNS):
-        cx, cy, s = w * .5, h * (.022 + .956 * (i + .5) / 6), 138
+        cx, cy, s = w * .5, h * (.022 + .956 * (i + .5) / 6), 100
         for st in strokes:
-            p = np.array(st, float); t = np.linspace(0, len(p) - 1, 60); q = np.concatenate([[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2]]]); k = np.clip(t.astype(int), 0, len(p) - 2); f = (t - k)[:, None]; A, B, C, D = q[k], q[k + 1], q[k + 2], q[k + 3]; z = .5 * (2 * B + (C - A) * f + (2 * A - 5 * B + 4 * C - D) * f ** 2 + (3 * B - A - 3 * C + D) * f ** 3); z = np.stack([cx + (z[:, 0] - 5) / 10 * s, cy + (z[:, 1] - 5) / 10 * s], 1) * n; e = np.array([.80, -.60]) * 8.2 * n
+            p = np.array(st, float); t = np.linspace(0, len(p) - 1, 60); q = np.concatenate([[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2]]]); k = np.clip(t.astype(int), 0, len(p) - 2); f = (t - k)[:, None]; A, B, C, D = q[k], q[k + 1], q[k + 2], q[k + 3]; z = .5 * (2 * B + (C - A) * f + (2 * A - 5 * B + 4 * C - D) * f ** 2 + (3 * B - A - 3 * C + D) * f ** 3); z = np.stack([cx + (z[:, 0] - 5) / 10 * s, cy + (z[:, 1] - 5) / 10 * s], 1) * n; e = np.array([.80, -.60]) * 6.0 * n
             for g in range(59):
                 r0, r1 = (min(1, .45 + 1.6 * min(x / 59, 1 - x / 59 * .92)) for x in (g, g + 1)); d.polygon([tuple(v) for v in (z[g] - e * r0, z[g] + e * r0, z[g + 1] + e * r1, z[g + 1] - e * r1)], fill=c); d.ellipse((z[g][0] - 2.2 * n, z[g][1] - 2.2 * n, z[g][0] + 2.2 * n, z[g][1] + 2.2 * n), fill=c)
-    a = arr(im.resize((w, h), 1)); return np.clip(a * (1 + .05 * noise(h, w, (2, 2), 8, 1)[..., None] + .06 * noise(h, w, 50, 9, 3)[..., None]), 0, 1)
+    a = arr(im.resize((w, h), 1)); return np.clip(a * (1 + .02 * noise(h, w, (2, 2), 8, 1)[..., None]), 0, 1)
 def scroll():
-    x0, yt, w, h = -5.86, Y + 1.86, .345, 1.20; pw, ph, pt = .135, .79, .165; Z = lambda x, y: N + .014 + .0045 * np.sin(y * 5.2 + 1) * (yt - y) + .0028 * np.sin(x * 21 + y * 3) * np.clip((yt - y) * 2, 0, 1) + .004 * (yt - y); sm = mat("silk", rough=.50, image=img("silk", silk()), two=True); pm = mat("panel", rough=.60, image=img("panel", panel()), two=True); wood = lambda o: tint(o, lin(112, 56, 34), gloss)
+    x0, yt, w, h = -5.86, Y + 1.73, .275, .93; pw, ph, pt = .105, .607, .098; Z = lambda x, y: N + .014 + .0045 * np.sin(y * 5.2 + 1) * (yt - y) + .0028 * np.sin(x * 21 + y * 3) * np.clip((yt - y) * 2, 0, 1) + .004 * (yt - y); sm = mat("silk", rough=.50, image=img("silk", silk()), two=True); pm = mat("panel", rough=.60, image=img("panel", panel()), two=True); wood = lambda o: tint(o, lin(112, 56, 34), gloss)
     B = [sheet("silk", lambda u, v: (x0 + (u - .5) * w * (1 - .02 * np.sin(np.pi * v)), yt - h + v * h, Z((u - .5) * w, yt - h + v * h)), 12, 48, sm), wood(cyl("rod", .0065, w + .012, (x0, yt, N + .014), None, n=12, rz=90, base=False)), wood(cyl("dowel", .0115, w + .02, (x0, yt - h, float(Z(0, yt - h))), None, n=16, rz=90, base=False))]
     B += [wood(put(lathe("end", [(.0115, 0), (.018, .002), (.0195, .012), (.018, .022), (.012, .027), (0, .028)], (0, 0, 0), None, 18), x0 + s * (w / 2 + .008), yt - h, float(Z(0, yt - h)), 0, 0, 90 * s)[0]) for s in (-1, 1)]; red = lin(196, 26, 40)
     B += [tint(strand("hang", [(x0 + s * .012, yt + .002, N + .016), (x0 + s * .010, yt + .05, N + .012), (x0, yt + .098, N + .012)], .0035, None, 6), red, fabric) for s in (-1, 1)] + [cyl("nail", .003, .02, (x0, yt + .094, N + .008), bronze, n=8, rx=90, base=False), ball("nailh", .0055, (x0, yt + .094, N + .019), bronze, 1)]
@@ -225,15 +240,18 @@ def scroll():
     for i, o in enumerate(g): ix(f"sign_{i}", o)
 
 # ---------------------------------------------------------------- the laundry basket
-def seagrass(n=256):
-    y, x = np.mgrid[0:n, 0:n] / n; k = 8; row = np.floor(y * k); ph = x * k * .5 + (row % 2) * .5; over = np.abs(np.sin(ph * np.pi)); st = np.abs(np.sin(y * k * np.pi)); hgt = over ** .6 * st ** .6; tw = .5 + .5 * np.sin((x * 60 + y * 90 + noise(n, n, 20, 3, 2) * .3) * 2 * np.pi); c = rgb(188, 142, 92) * (.42 + .58 * hgt[..., None]) * (1 + .12 * noise(n, n, (6, 30), 4, 3)[..., None]) * (.88 + .16 * tw[..., None]); return np.clip(c, 0, 1), hgt + .15 * tw
+def seagrass(h=512, w=1024, rows=17, cols=26):   # one picture all the way round, so no plait repeats: thick straw, over and under, each strand a little different
+    r = np.random.default_rng(6); y, x = np.mgrid[0:h, 0:w]; y, x = y / h * rows, x / w * cols; y = y + .16 * noise(h, w, (90, 70), 2, 3); y = np.clip(y, 0, rows - 1e-3); row = np.floor(y).astype(int); off = (row % 2) * .5 + r.normal(0, .07, rows)[row]; x_ = x + off + .10 * noise(h, w, (60, 60), 7, 2); col = np.floor(x_).astype(int) % cols; fx, fy = x_ % 1, y % 1
+    fat = r.uniform(.8, 1.15, (rows, cols))[row, col]; hgt = np.sin(np.pi * fx) ** .55 * np.sin(np.pi * fy) ** .5 * fat; twist = .5 + .5 * np.sin((fx * 2.2 + fy * 1.7 + r.uniform(0, 6, (rows, cols))[row, col]) * 2 * np.pi); tone = r.normal(1, .075, (rows, cols))[row, col]; warm = r.normal(0, .02, (rows, cols))[row, col]
+    c = rgb(206, 170, 128) * ((.70 + .30 * np.clip(hgt, 0, 1) ** .7) * tone * (.95 + .07 * twist))[..., None] * (1 + .05 * noise(h, w, (4, 26), 4, 3)[..., None]); c[..., 2] *= 1 - warm * 2; return np.clip(c, 0, 1), np.clip(hgt, 0, 1.15) + .10 * twist
 def laundry():
-    cx, cz, H = -5.60, -1.300, .43; c, h = seagrass(); m = mat("seagrass", rough=.9, image=img("seagrass", c), normal=img("seagrass_n", bump(h, 1.6), True), two=True); rad = lambda v: .150 + .045 * v ** .7 + .010 * np.sin(np.pi * v)
-    def f(u, v): a = -u * 2 * np.pi; r = rad(v) + .0035 * np.abs(np.sin(v * 9 * np.pi)) + .003 * np.sin(a * 3 + 1) * v; return cx + r * np.cos(a), Y + .004 + v * H + .006 * np.sin(a * 2) * v, cz + r * np.sin(a)
-    o = [sheet("basket", f, 56, 36, m, (0, 0, 6, 2.1), flip=False), sheet("basketi", lambda u, v: (cx + (rad(v) - .012) * np.cos(-u * 2 * np.pi), Y + .010 + v * H, cz + (rad(v) - .012) * np.sin(-u * 2 * np.pi)), 40, 6, m, (0, 0, 6, 2.1), flip=True), cyl("bottom", .152, .012, (cx, Y + .003, cz), m, n=36, bevel=0)]
-    ring = [(cx + (rad(1) - .005) * math.cos(a), Y + .006 + H + .006 * math.sin(2 * a), cz + (rad(1) - .005) * math.sin(a)) for a in np.arange(16) / 16 * 2 * math.pi]; o.append(tube("rim", ring, .0105, m, 8, True, res=3))
-    for a in (.35, .35 + math.pi):
-        t = [(cx + (rad(1) + .012 + .012 * math.sin(math.pi * k)) * math.cos(a + (k - .5) * .62), Y + H - .045 + .085 * math.sin(math.pi * k), cz + (rad(1) + .012 + .012 * math.sin(math.pi * k)) * math.sin(a + (k - .5) * .62)) for k in np.linspace(0, 1, 6)]; o.append(strand("handle", t, .0085, m, 7)); o.append(strand("handle2", [(x, y - .004, z + .006) for x, y, z in t], .006, m, 6))
+    cx, cz, H = -5.60, -1.300, .43; c, h = seagrass(); m = mat("seagrass", rough=.9, image=img("seagrass", c), normal=img("seagrass_n", bump(np.asarray(zoom(h, (.5, .5), order=1)), 1.3), True), two=True); rad = lambda v: .150 + .045 * v ** .7 + .010 * np.sin(np.pi * v); hs = gaussian_filter(h, (3, 3), mode=("nearest", "wrap"))
+    def f(u, v):   # the plaits stand out for real, so the outline is as uneven as the thing itself
+        a = -u * 2 * np.pi; k = hs[np.clip(((1 - v) * (h.shape[0] - 1)).astype(int), 0, h.shape[0] - 1), ((u % 1) * h.shape[1]).astype(int) % h.shape[1]]; r = rad(v) - .002 + .0075 * k + .004 * np.sin(a * 3 + 1) * v + .003 * np.sin(a * 5 + v * 4); return cx + r * np.cos(a), Y + .004 + v * H + .007 * np.sin(a * 2) * v, cz + r * np.sin(a)
+    o = [sheet("basket", f, 130, 51, m, (0, 0, 1, 1), flip=False), sheet("basketi", lambda u, v: (cx + (rad(v) - .012) * np.cos(-u * 2 * np.pi), Y + .010 + v * H, cz + (rad(v) - .012) * np.sin(-u * 2 * np.pi)), 40, 6, m, (0, 0, 1, 1), flip=True), cyl("bottom", .152, .012, (cx, Y + .003, cz), m, n=36, bevel=0)]
+    edge = lambda a, ph: ((rad(1) - .004 + .0055 * math.cos(a * 13 + ph)), Y + .008 + H + .007 * math.sin(2 * a) + .0055 * math.sin(a * 13 + ph) + .003 * math.sin(a * 5))   # two strands twisted round each other
+    for ph in (0, math.pi): o.append(tint(strand("rim", [(cx + edge(a, ph)[0] * math.cos(a), edge(a, ph)[1], cz + edge(a, ph)[0] * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 105)], lambda k, ph=ph: .0085 + .0012 * math.sin(k * 61 + ph), None, 6, 208), lin(*((204, 168, 126) if ph else (188, 150, 108))), fabric))
+    a0 = -1.05; t = [(cx + (rad(1) + .004 + .010 * math.sin(math.pi * k)) * math.cos(a0 + (k - .5) * .58), Y + H - .035 + .115 * math.sin(math.pi * k) ** .8, cz + (rad(1) + .004 + .010 * math.sin(math.pi * k)) * math.sin(a0 + (k - .5) * .58)) for k in np.linspace(0, 1, 8)]; o.append(tint(strand("loop", t, lambda k: .0042 + .0005 * math.sin(k * 90), None, 6, 48), lin(236, 224, 200), fabric))
     # washing: a black dress sunk in the middle, a cream towel, a white shirt over the edge
     fill = ball("fill", 1, (cx, Y + H * .70, cz), matte, 3, (.176, .10, .176)); wal = lathe("wal", [(.19, 0), (.202, H + .012), (.180, H + .012), (.172, H * .6)], (cx, Y, cz), matte, 28); fl = box("fl", 1.4, .1, 1.4, (cx, Y - .1, cz), matte, bevel=0); bw = box("bw", 2, 2, .1, (cx, 0, N - .05), matte, bevel=0)
     def piece(name, col, ox, oz, w, d, y, sq, seed, ang, n=40, fr=45, more=(), over=False):
@@ -243,6 +261,7 @@ def laundry():
             t = u * w; r0 = .06 + t; k = np.clip((r0 - .185) / .05, 0, 1); out = np.maximum(0, r0 - .235); rr = np.minimum(r0, .235) + .012 * np.sin(v * 34 + ph[0]) * k; h = .045 * np.sin(np.pi * np.clip(r0 / .235, 0, 1) * .75) + .012 * np.sin(u * 21 + v * 9) * (1 - k) - out; b = (v - .5) * d * (.62 + .10 * np.sin(u * 6)); p, q = rr, b + .006 * np.sin(v * 41 + u * 5); return cx + p * ca - q * sa, Y + H + .022 + h, cz + p * sa + q * ca
         s = sheet(name, hang if over else g, n, n, None, flip=True); cloth(name, s, [fill, wal, fl, bw, *more], 8 if "nosim" in ARGS else fr, [j * (n + 1) + i for j in range(n + 1) for i in range(5)] if over else None, .05, 8, .2, True, .004, 4 if over else 2); return tint(s, lin(*col), fabric)
     b = piece("black", (30, 28, 34), .02, -.01, .52, .50, .035, .52, 4, .5, 34); c1 = piece("cream", (226, 212, 190), -.075, .055, .40, .36, .10, .50, 8, 1.2, 30, 45, [b]); wh = piece("white", (240, 238, 240), 0, 0, .52, .36, 0, 1, 12, .12, 40, 45, [b, c1], True)
+    v = verts(wh); dx, dy = v[:, 0] - cx, v[:, 1] + cz; r = np.hypot(dx, dy); top = v[:, 2] > Y + H - .05; near = np.exp(-((r - rad(1)) / .030) ** 2) * top; out = np.clip((r - .185) / .015, 0, 1) * (v[:, 2] < Y + H + .02); v[:, 2] += .011 * near; k = 1 + .008 * out / np.maximum(r, .05); v[:, 0], v[:, 1] = cx + dx * k, -cz + dy * k; setv(wh, v)   # over the plaited rim, not through it
     for q in (fill, wal, fl, bw): bpy.data.objects.remove(q)
     # one striped sock, on top
     k = 40; pts = [(0, 0, 0), (.045, .004, .01), (.085, .010, 0), (.118, .012, .018), (.128, .008, .055), (.124, .003, .092)]; s = strand("sock", pts, lambda t: .021 + .006 * math.sin(t * 6) - .010 * max(0, t - .93) * 12, fabric, 12, 44); v = verts(s); v[:, 2] *= .55; setv(s, v); i = np.clip(np.arange(len(v)) // 12, 0, 44); A_, B_, C_ = (np.array(lin(*q)) for q in ((236, 84, 130), (250, 214, 90), (64, 170, 176))); paint(s, np.where((i > 40)[:, None] | ((i > 22) & (i < 29))[:, None], C_, np.where((i // 2 % 2 == 0)[:, None], A_, B_)), fabric); put(s, cx - .085, Y + H + .055, cz + .035, 40, 8, 12); ix("sock", s); return o
@@ -266,8 +285,12 @@ def robe():
                 if None in q or any(x is None for x in q):   # the other edge of the slit
                     for t, jj in ((0, j), (3, j + 1)):
                         if q[t] is None: key[(0, jj, 1, 1)] = len(V); b_ = V[vert(0, jj, 1)]; V.append((b_[0] + .004, b_[1], b_[2] - .003)); U.append((0, -jj * c)); q[t] = len(V) - 1
-                F.append(q if f == 0 else q[::-1]); lap = f and (abs(i + .5) < 2.6 + max(0, 3 - j * .12)) or (abs(i) >= arm - 3 and j < slv) or (i == -arm); mats_.append(1 if lap else 0)
+                F.append(q if f == 0 else q[::-1]); lap = f and (abs(i + .5) < 3) or (abs(i) >= arm - 3 and j < slv) or (i == -arm); mats_.append(1 if lap else 0)
     o = mesh("robe", V, F, wafflem, np.array(U)); pins = [n for (i, j, f, k), n in key.items() if j <= 1 and abs(i) <= 2]; wall = box("rw", 2.4, 2.6, .1, (x0, 0, S + .05), matte, bevel=0); fl_ = box("rf", 2.4, .1, 1, (x0, Y - .1, S - .3), matte, bevel=0); cloth("robe", o, [wall, fl_], 10 if "nosim" in ARGS else 110, pins, .25, 14, .25, True, .005, 3, 5, 9); [bpy.data.objects.remove(q) for q in (wall, fl_)]
+    seam = np.array(sorted(n for (i, j, f, k), n in key.items() if k or i in (-body, body) or j == slv or not (has(i, j) and has(i - 1, j) and has(i, j - 1) and has(i - 1, j - 1)))); v = verts(o); e = edges(o); on = np.zeros(len(v), bool); on[seam] = True; hold = np.zeros(len(v), bool); hold[pins] = True; hard = e[on[e[:, 0]] & on[e[:, 1]]]
+    for _ in range(6): v = relax(v, hard, .5, on & ~hold)
+    for _ in range(6): v = relax(v, e, .4, ~hold)
+    setv(o, v); k = len(o.data.polygons) // 2; z = np.array([p.normal.y * p.area for p in o.data.polygons]); log("robe front looks", "into the room" if z[k:].sum() > 0 else "at the wall, turned"); z[k:].sum() < 0 and o.data.flip_normals()
     paint(o, np.tile(rose, (len(V), 1)), wafflem); o.data.materials.append(fabric); o.data.polygons.foreach_set("material_index", mats_); o.data.update(); pivot(ix("robe", o), x0, yt, S - .04)
 def bag():
     a, b, h = .175, .080, .285; c = lin(26, 25, 29)
@@ -296,7 +319,11 @@ def doors():   # strikes on the jambs, latches in the door edges, and a small th
 # ---------------------------------------------------------------- all of it
 altar(); log("altar"); altar_things(); log("altar things"); print_(); flower(); scroll(); log("walls"); laundry(); log("laundry"); robe(); bag(); lamp(); switch(); doors(); log("all")
 VIEWS = {"door": ((-4.95, 1.80, -.80), (-7.5, 1.02, -.28), 74), "altar": ((-6.62, 1.68, -.36), (-7.5, 1.02, -.32), 66), "close": ((-6.95, 1.18, -.34), (-7.5, .94, -.33), 40), "scroll": ((-6.0, 1.62, .15), (-5.75, 1.10, -1.53), 66), "north": ((-6.95, 1.75, .30), (-5.95, .85, -1.55), 70), "south": ((-6.35, 1.65, -1.25), (-6.2, 1.10, .55), 78), "west": ((-6.2, 1.70, -.35), (-7.53, 1.45, .12), 60), "basket": ((-5.75, 1.45, -.55), (-5.58, .5, -1.32), 50), "bag": ((-5.9, 1.2, -.5), (-5.5, .75, .5), 60), "shell": ((-7.02, 1.10, -.34), (-7.42, .86, -.335), 40)}
-if "export" in ARGS: finish(quality=84)
+if "export" in ARGS:
+    for o in bpy.context.scene.objects:   # plain vertex colours need no texture coordinates
+        if o.type == "MESH" and not o.get("context") and {m.name for m in o.data.materials} <= {"glaze", "gloss", "matte", "fabric", "brass", "bronze", "pearl", "plaster", "lampglass"} and not o.name.startswith("sign"):
+            while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
+    finish(quality=84)
 if "preview" in ARGS:
     if "bare" not in ARGS: context("shell")
     size = (360, 480) if "draft" in ARGS else (540, 720)

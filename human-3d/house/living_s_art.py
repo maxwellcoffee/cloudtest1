@@ -185,7 +185,7 @@ def fur_cards(s=512, seed=4):
     a = np.asarray(im.resize((s, s), Image.LANCZOS), np.float32) / 255; v = (1 - np.arange(s) / s)[:, None, None]; a = a.copy(); fill = (root + (tip - root) * v ** .55) / 255; a[..., :3] = np.where(a[..., 3:] > .5, a[..., :3], fill); w = int(.19 * s); a[:, :w, :3] = np.clip(np.array((230, 217, 192)) / 255 * (1 + .07 * noise(s, w, (24, 10), 3, 3))[..., None], 0, 1); a[:, :w, 3] = 1; return a
 def mink(s=512):
     """short dense plush in a warm off-white: fine nap that lies a little this way and that. Colour and height, tiling"""
-    fine = noise(s, s, (9, 4), 5, 2); lie = noise(s, s, (100, 64), 6, 3); st = noise(s, s, (32, 9), 7, 2); return np.clip(rgb(224, 214, 196) * (1 + .040 * fine + .022 * lie + .018 * st)[..., None], 0, 1), fine * .8 + st * .35
+    fine = noise(s, s, (9, 4), 5, 2); lie = noise(s, s, (100, 64), 6, 3); st = noise(s, s, (32, 9), 7, 2); return np.clip(rgb(210, 200, 180) * (1 + .040 * fine + .022 * lie + .018 * st)[..., None], 0, 1), fine * .8 + st * .35
 def quilt(s=512):
     a, h = fabric(rgb(150, 21, 76), s, 5, .05); return a, h * .3
 def knit(s=512):

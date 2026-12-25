@@ -21,13 +21,13 @@ flip = lambda a: a[::-1].copy()                                 # pictures are p
 # ------------------------------------------------------------------ the forest: boughs of leaves laid from the dark at the back to the sunlit front
 def forest():
     W, H = 2048, 1376; r = np.random.default_rng(12)
-    blobs = [(.52, .22, .20, .20, .85), (.68, .16, .16, .18, 1.0), (.82, .30, .15, .16, .95), (.60, .45, .16, .10, .62), (.50, .66, .13, .10, .60), (.36, .80, .14, .10, .70), (.72, .62, .16, .08, .55), (.08, .60, .12, .22, .48), (.05, .16, .10, .2, .42), (.30, .10, .10, .12, .45), (.93, .10, .06, .10, .40), (.18, .86, .12, .08, .5)]
-    dark = [(.80, .84, .20, .16, .95), (.30, .42, .09, .14, .75), (.45, .38, .07, .08, .5), (.20, .05, .06, .1, .5), (.97, .70, .07, .3, .7)]
+    blobs = [(.52, .22, .20, .20, .85), (.68, .16, .16, .18, 1.0), (.82, .30, .15, .16, .95), (.60, .45, .16, .10, .62), (.50, .66, .13, .10, .60), (.36, .80, .14, .10, .70), (.72, .62, .16, .08, .55), (.08, .60, .12, .22, .48), (.05, .16, .10, .2, .42), (.30, .10, .10, .12, .45), (.93, .10, .06, .10, .40), (.18, .86, .12, .08, .5), (.70, .82, .12, .10, .5), (.90, .52, .10, .12, .6)]
+    dark = [(.86, .86, .10, .09, .8), (.30, .42, .08, .10, .7), (.45, .38, .06, .06, .5), (.20, .05, .06, .1, .5), (.97, .62, .05, .12, .6)]
     g = lambda L, x, y: sum(a * math.exp(-((x - cx) / sx) ** 2 - ((y - cy) / sy) ** 2) for cx, cy, sx, sy, a in L); light = lambda x, y: max(.02, min(1, .13 + g(blobs, x, y)) * (1 - min(.97, g(dark, x, y))))
-    stops = np.array([[5, 9, 9], [15, 27, 18], [32, 54, 26], [62, 92, 38], [104, 134, 58], [150, 172, 88], [205, 212, 146]], float)
+    stops = np.array([[7, 15, 10], [18, 34, 18], [32, 54, 26], [62, 92, 38], [104, 134, 58], [150, 172, 88], [205, 212, 146]], float)
     def col(k, cool=0.):
         k = min(.999, max(0, k)) * 6; i = int(k); c = stops[i] + (stops[i + 1] - stops[i]) * (k - i); return tuple(int(min(255, max(0, v))) for v in (c[0] * (1 - .34 * cool), c[1] * (1 + .02 * cool), c[2] * (1 + .24 * cool)))
-    im = Image.new("RGB", (W, H), (4, 7, 8)); d = ImageDraw.Draw(im)
+    im = Image.new("RGB", (W, H), (6, 13, 9)); d = ImageDraw.Draw(im)
     for x in (300, 640, 905, 1480, 1700, 1930):                     # trunks in the shade
         a = r.normal(0, 30); w = r.uniform(12, 30); d.polygon([(x - w, H), (x + w, H), (x + a + w * .6, 0), (x + a - w * .6, 0)], fill=(20, 18, 14))
     def leaf(x, y, L, a, k, cool, star=False):
@@ -52,7 +52,7 @@ def forest():
                 leaf(x, y, s0 * r.uniform(.6, 1.35), math.atan2(v * .6 + down, u) + r.normal(0, .45), k_, cool if not wh else .25, big)
         if k < layers - 1: im = im.filter(ImageFilter.GaussianBlur((4.2, 3.2, 2.2, 1.4, .8, .4)[k])); d = ImageDraw.Draw(im)
     a = arr(im.resize((1024, 688), Image.LANCZOS)); y, x = np.mgrid[0:688, 0:1024]; sh = 1 + .10 * nse(688, 1024, 60, 300, 5); v = 1 - .28 * (((x / 1024 - .5) * 2) ** 2 * .7 + ((y / 688 - .5) * 2) ** 2 * .5); a = a * sh[..., None] * v[..., None]
-    haze = np.exp(-((x / 1024 - .62) / .16 - (y / 688 - .2) * .8) ** 2 * 1.5) * np.exp(-(y / 688) * 2.2); return np.clip(a + haze[..., None] * np.array([.08, .08, .045]), 0, 1) ** .84
+    haze = np.exp(-((x / 1024 - .62) / .16 - (y / 688 - .2) * .8) ** 2 * 1.5) * np.exp(-(y / 688) * 2.2); a = np.clip(a + haze[..., None] * np.array([.08, .08, .045]), 0, 1) ** .84; return arr(Image.fromarray((a * 255).astype(np.uint8)).resize((768, 516), Image.LANCZOS))     # small: the real picture is laid over it (play/house/art.js)
 
 # ------------------------------------------------------------------ everything flat on one sheet. ATLAS: cell -> (x, y, w, h) in pixels, y from the top
 ATLAS = dict(poster=(0, 0, 300, 660), sketch=(304, 0, 300, 400), chalk=(608, 0, 412, 300), card_pink=(608, 304, 160, 220), card_red=(772, 304, 160, 220), page=(304, 404, 300, 390), cover=(608, 528, 220, 300), book_l=(0, 664, 300, 360), book_r=(304, 798, 300, 226), plain=(832, 528, 188, 300), pads=(608, 832, 412, 190))

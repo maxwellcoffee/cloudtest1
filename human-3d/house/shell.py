@@ -38,7 +38,7 @@ def t_rock(n=512, s=9, seed=41):   # gravel: rounded cells
     e = np.clip((sec - best) / s, 0, 1); return S01(0, .55, e), r.random(m * m)[idn]
 
 cC, cN = t_carpet(); pC, pN = t_plank(); bN, bK = t_block(); wK, wN = t_wood(); gH, gI = t_rock(); n5 = 512
-bN = image("block_n", bN, True); peel = nse(n5, n5, 5, 20, 51); wallN = image("wall_n", nrm(peel * .16 + nse(n5, n5, 50, 160, 52) * .5, .8), True)
+bN = image("block_n", bN, True); peel = nse(n5, n5, 5, 20, 51); wallN = image("wall_n", nrm(peel * .16 + nse(n5, n5, 50, 160, 52) * .12, .8), True)
 pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2.2, 5, 54)); popN = image("pop_n", nrm(pop * 2.0, .9), True); popC = image("pop_c", tone((248, 247, 245), .97 + .03 * np.clip(pop, 0, 1)))
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
@@ -47,7 +47,7 @@ bmC = image("beam_c", tone((104, 40, 31), wK)); lwC = image("low_c", tone((206, 
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
 wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)
-low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.52, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.40, image=bmC, normal=wdN, scale=1.4)
+low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.43, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.40, image=bmC, normal=wdN, scale=1.4)
 stucco = mat("stucco", rough=.95, image=stC, normal=stN, scale=.8); gravel = mat("gravel", rough=.97, image=grC, normal=grN, scale=1.25); conc = mat("concrete", rough=.93, image=coC, normal=stN, scale=.6); strength(conc, .35); steel = mat("steel", (.55, .54, .52), .30, 1.); brass = mat("brass", (.62, .42, .17), .28, 1.); glass = mat("glass", (.80, .88, .90), .04, alpha=.10, two=True); screen = mat("screen", (.05, .055, .06), .9, alpha=.34, two=True); slat = mat("blind", (.80, .79, .765), .50, two=False); props = vcol(rough=.7); wood = mat("bench_wood", (.36, .225, .125), .72, normal=wdN, scale=2)
 
 # ------------------------------------------------------------------ the solid house as one clean skin (no doubled or hidden faces)
@@ -192,20 +192,24 @@ ix("glass_noshadow", *glasses); ix("glass_screens_noshadow", *screens)
 def framed(o, top, wa, wb, proud=.018, extra_n=0):
     """wa / wb: casing width on the +n and -n side; extra_n widens the one nearest the start of the wall"""
     s0, s1, y0 = o["s"], o["e"], o["y0"]; J = .016
-    for a, b in ((s0 - .002, s0 + J), (s1 - J, s1 + .002)): bar(o, a, b, y0, top, -H2 - .010, H2 + .010, trim, .003)
-    bar(o, s0 + J - .001, s1 - J + .001, top - J, top + (o["y1"] - top) + .001, -H2 - .009, H2 + .009, trim, .003)
+    f = H2 + proud + .002   # the jamb boards reach out past the casings: no thin undersides tucked between two boards, the light bake sees those as black
+    for a, b in ((s0 - .002, s0 + J), (s1 - J, s1 + .002)): bar(o, a, b, y0, top, -f, f, trim, .003)
+    bar(o, s0 + J - .0005, s1 - J + .0005, top - J, top, -f, f, trim, .003); bar(o, s0 + .001, s1 - .001, top - .002, o["y1"] + .001, -H2 - .009, H2 + .009, trim, 0)
     for sg, w in ((1, wa), (-1, wb)):
         if not w: continue
         lim = 2.95 if o["w"] == "mid" and sg == 1 else 2.5
-        for a, b in ((s0 - w - extra_n, s0 + J * .45), (s1 - J * .45, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .006, 2)
-        bar(o, s0, s1, top - J * .45, top + w, sg * (H2 - .003), sg * (H2 + proud - .001), trim, .006, 2)
+        for a, b in ((s0 - w - extra_n, s0 + .0005), (s1 - .0005, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .006, 2)
+        bar(o, s0, s1, top - .001, top + w, sg * (H2 - .003), sg * (H2 + proud - .001), trim, .006, 2)
 # wall 'mid' runs south, so its +n looks west (the long room) and -n east (the living room)
 framed(O["o_wide"], 2.30, .085, .10, .022, .035); framed(O["o_din"], 2.16, .07, .09)
 for k in ("d_hall", "d_bed", "d_office", "d_bath"): framed(O[k], 2.17 if k != "d_hall" else 2.18, .062, .062)
 framed(O["d_front"], 2.045, .07 if O["d_front"]["out"] < 0 else .09, .09 if O["d_front"]["out"] < 0 else .07)
 for k in ("d_office", "d_bed"): o = O[k]; bar(o, o["s"] + .016, o["e"] - .016, .158, .168, (-1 if o["w"] == "hallN" else 1) * -.066, (-1 if o["w"] == "hallN" else 1) * -.030, steel, .003)
 o = O["d_front"]; bar(o, o["s"] + .016, o["e"] - .016, -.02, .012, -.075, .085, steel, .005, 2, name="threshold")
-for k in ("o_wide", "o_din"): o = O[k]; bar(o, o["s"] + .008, o["e"] - .008, .06, CURB, .170, -.064, carpet, .046, 6, name="curb")   # a carpeted curb on the threshold, higher than the boards behind it and the wide ledge before it
+def cut(o, y):
+    """off with everything below the floor: points down there catch light from outside and shine through the last centimetre"""
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, y + .001 - o.matrix_world.translation.z), plane_no=(0, 0, 1), clear_inner=True); bm.to_mesh(o.data); bm.free(); return o
+for k in ("o_wide", "o_din"): o = O[k]; cut(bar(o, o["s"] + .008, o["e"] - .008, -.10, CURB, .170, -.064, carpet, .046, 6, name="curb"), .16)   # a carpeted curb on the threshold, higher than the boards behind it and the wide ledge before it
 
 # ---- doors: flush white slabs, brass knobs, open where the video shows them open
 def knob(at, axis, m, r=.026, rose=.030):
@@ -247,9 +251,10 @@ battens(ob["az"] + ob["s"], ob["az"] + ob["e"], 2.402, 2.462, .15); battens(od["
 box("crown", .022, .038, 7.86, (X + .010, 2.4615, -.60), trim, bevel=.006)
 for a, b, dp in ((z_n0, z_n1, .115), (z_a0, z_a1, .075), (z_b0, z_b1, .075)): box("ledge", dp, .034, b - a, (X + dp / 2 - .002, 1.128, (a + b) / 2), trim, bevel=.007, seg=2); box("ledge2", .018, .045, b - a, (X + .008, 1.084, (a + b) / 2), trim, bevel=.004)
 for s in PLAN["steps"]:
-    x1 = s["x1"]; w = x1 + .05; q = box("step", w, s["y"] + .02, s["z1"] - s["z0"], ((x1 - .05) / 2, -.02, (s["z0"] + s["z1"]) / 2), carpet, bevel=.076, seg=6)
+    x1 = s["x1"]; w = x1 + .05; q = box("step", w, s["y"] + .14, s["z1"] - s["z0"], ((x1 - .05) / 2, -.14, (s["z0"] + s["z1"]) / 2), carpet, bevel=.076, seg=6)
     v = np.array([tuple(p.co) for p in q.data.vertices]); jig = rng.normal(0, 1, 3)
-    for p in q.data.vertices: p.co.z += .003 * math.sin(p.co.y * 7 + jig[0]) * (p.co.z > .05)
+    for p in q.data.vertices: p.co.z += .003 * math.sin(p.co.y * 7 + jig[0]) * (p.co.z > .17)
+    cut(q, 0)
 
 # ---- baseboards, the grey half wall with its cap in the hall, sockets and switches
 def base(id, side, gaps, h=.075, d=.012):
@@ -331,7 +336,7 @@ def bench():
 bench(); tint(box("cush", .40, .05, .40, (7.03, .369, -.39), None, bevel=.022, seg=4), (.55, .10, .05)); bpy.data.objects["cush"].rotation_euler.z = .12
 # pots
 terra = (.44, .17, .085)
-def pot(x, z, r, h, col, y=-.02): tint(lathe("pot", [(0, 0), (r * .66, 0), (r * .70, .01), (r * .93, h * .80), (r * 1.06, h * .81), (r * 1.08, h), (r * .95, h), (r * .92, h * .88), (0, h * .88)], (x, y, z), None, 28), col); tint(cyl("soil", r * .90, .01, (x, y + h * .87, z), None, n=20, bevel=0), (.10, .07, .05)); return y + h * .88
+def pot(x, z, r, h, col, y=-.02): tint(lathe("pot", [(0, 0), (r * .66, 0), (r * .70, .01), (r * .777, h * .27), (r * .853, h * .535), (r * .93, h * .80), (r * 1.06, h * .81), (r * 1.08, h), (r * .95, h), (r * .92, h * .88), (0, h * .88)], (x, y, z), None, 28), col); tint(cyl("soil", r * .90, .01, (x, y + h * .87, z), None, n=20, bevel=0), (.10, .07, .05)); return y + h * .88
 def agave(x, y, z, n, L, col, seed, up=.5):
     g = np.random.default_rng(seed); bm = bmesh.new()
     for k in range(n):
@@ -354,7 +359,7 @@ rose = lathe("rose", [(.009, 0), (.026, .024), (.027, .028), (0, .031)], (0, 0, 
 # coiled hose on its hanger, a tap
 hc = (6.72, .82, -1.62); tint(tube("hose", [(hc[0] + .03 + .055 * (k % 7) / 7, hc[1] + (.20 + .013 * math.sin(k * 1.9)) * math.sin(k * math.pi / 4) - .03 * math.cos(k * .7) ** 2, hc[2] + (.19 + .013 * math.cos(k * 1.3)) * math.cos(k * math.pi / 4)) for k in range(58)] + [(6.80, .45, -1.86), (6.86, .0, -1.98), (6.98, -.066, -2.12), (7.12, -.068, -2.45), (7.02, -.068, -2.78)], .0095, None, 6, res=2), (.055, .16, .075)); box("hanger", .13, .05, .10, (6.73, .98, -1.62), steel, bevel=.01); tube("tap", [(6.67, .42, -2.02), (6.74, .42, -2.02), (6.765, .40, -2.02), (6.768, .355, -2.02)], .012, brass, 8); cyl("valve", .028, .008, (6.735, .445, -2.02), brass, n=12)
 # lamp by the door, wind chime under the porch roof
-tint(box("lampb", .05, .16, .10, (6.69, 1.72, .72), None, bevel=.01), (.06, .055, .05)); lamp = mat("porch_glass", (.85, .74, .55), .35, emit=(1., .72, .38, .02)); ix("porch_lamp", lathe("lamp", [(0, 0), (.045, .004), (.062, .06), (.060, .13), (.040, .165), (0, .17)], (6.765, 1.715, .72), lamp, 20))
+tint(box("lampb", .05, .16, .10, (6.696, 1.72, .72), None, bevel=.01), (.06, .055, .05)); lamp = mat("porch_glass", (.85, .74, .55), .35, emit=(1., .72, .38, .02)); ix("porch_lamp", lathe("lamp", [(0, 0), (.045, .004), (.062, .06), (.060, .13), (.040, .165), (0, .17)], (6.765, 1.715, .72), lamp, 20))
 CH = (7.50, 2.44, 2.86); ch = [tint(cyl("cd", .065, .014, (CH[0], CH[1] - .20, CH[2]), None, n=24, bevel=.004), (.20, .11, .055)), tint(tube("cs", [CH, (CH[0], CH[1] - .19, CH[2])], .0016, None, 4), (.3, .27, .22)), tint(cyl("cp", .022, .012, (CH[0], CH[1] - .47, CH[2]), None, n=16, bevel=.003), (.20, .11, .055)), tint(tube("cs2", [(CH[0], CH[1] - .20, CH[2]), (CH[0], CH[1] - .78, CH[2])], .0012, None, 4), (.3, .27, .22)), tint(box("sail", .002, .10, .05, (CH[0], CH[1] - .86, CH[2]), None, bevel=.0008, seg=1), (.05, .25, .27))]
 ix("chime", *ch); pivot(bpy.data.objects["chime"], *CH)
 for k in range(6): a = k * math.pi / 3; l = .34 + .035 * k; px, pz = CH[0] + .050 * math.cos(a), CH[2] + .050 * math.sin(a); t = cyl("t", .0085, l, (px, CH[1] - .26 - l, pz), steel, n=10, bevel=.001); s = tube("ts", [(px, CH[1] - .20, pz), (px, CH[1] - .262, pz)], .001, steel, 4); ix(f"chime_{k}", t, s); pivot(bpy.data.objects[f"chime_{k}"], px, CH[1] - .20, pz)

@@ -4,6 +4,18 @@ const PITCH = .043, STACK = .0042, RAIL = .018, { min, max, abs, sin, cos, exp, 
 const GLOW = { livS: .12, livE: .08, livN: .08, other: .07 };   // light coming through the slats
 const pick = (() => { const last = new Map(); return L => { let i; do i = floor(Math.random() * L.length); while (L.length > 1 && i === last.get(L)); last.set(L, i); return L[i]; }; })();
 
+// White paint has to read as white. The eye discounts the colour of the light on a white wall and lifts its darker parts; a camera does not. So the bounced light on the paint
+// (never the sun itself) loses half its tint and is evened out a little: x the light from which on nothing is lifted, y how much, z how much of the tint goes, w the most it may lift
+const PAINT = /^(wall|ceiling|popcorn|popcorn_soft|trim|board|block|wall_low|closet_wall)$/, WHITE = { high: [2.8, .54, .66, 3.4], up: [2.3, .46, .62, 2.8], wall: [1.6, .46, .55, 2.4] };   // high: the ceiling between the dark beams
+export function whiten(THREE, root, H) {   // the same paint outside, on the eaves and the front door, stays as the desert lights it
+  root?.traverse(o => { if (!o.isMesh) return; for (const m of [o.material].flat()) { if (!PAINT.test(m.name) || m.userData.white) continue; m.userData.white = true; const v = { value: new THREE.Vector4(...WHITE[m.name === 'ceiling' ? 'high' : /^popc/.test(m.name) ? 'up' : 'wall']) }, at = { value: new THREE.Vector2(H.HOME.x, H.HOME.z) };
+  m.onBeforeCompile = s => { s.uniforms.uWhite = v; s.uniforms.uHomeAt = at; s.vertexShader = 'uniform vec2 uHomeAt;varying vec2 vHome;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvHome=(modelMatrix*vec4(transformed,1.)).xz-uHomeAt;'); s.fragmentShader = 'uniform vec4 uWhite;varying vec2 vHome;\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+{ const vec3 L3=vec3(.2126,.7152,.0722);float y=max(1e-4,dot(irradiance,L3)),q=y;
+#ifdef USE_LIGHTMAP
+q/=max(.04,dot(uHouse,L3));
+#endif
+if(vHome.x<6.62&&(vHome.x>0.?vHome.y<3.42&&vHome.y>-4.62:vHome.x>-5.?vHome.y<5.62&&vHome.y>-5.02:vHome.y<5.02&&vHome.y>-7.02))irradiance=mix(irradiance,vec3(y),uWhite.z)*clamp(pow(uWhite.x/q,uWhite.y),1.,uWhite.w); }`); }; m.customProgramCacheKey = () => 'white paint'; m.needsUpdate = true; } }); }
+
 // One blind: every slat keeps its own shape, only its height and tilt change. Vertices are sorted into slats once, by height, in the lowered state they were built in.
 function makeBlind(part, id, axis, sign, tilt0) {
   const root = part.node('blind_' + id), cords = part.node('cords_' + id), mesh = root?.isMesh ? root : root?.children.find(c => c.isMesh); if (!mesh) return null;
@@ -34,6 +46,8 @@ export default {
 
     part.root.traverse(o => { if (o.isMesh && /^(stucco|trim|carpet|plank|wall|wall_low|board|block)$/.test(o.material.name)) o.material.shadowSide = THREE.DoubleSide; });   // the outer skin casts too, or the sun creeps in along the corners
 
+    whiten(THREE, part.root, G.house); { const more = () => { const q = G.house?.parts?.office?.root; q && whiten(THREE, q, G.house); }; more(); G.on?.('part', more); }   // the closet in the office wears the same paint
+
     // ---- first there, then the hand, then the thing. goal: house point; spots: places to stand, the best free one near by is taken
     const q0 = new THREE.Vector3(), clear = (x, z) => { q0.set(HX + x, 0, HZ + z); G.house.resolve(q0, .26); return hypot(q0.x - HX - x, q0.z - HZ - z) < .02; };
     // in first person the body turns after the camera, so the view has to come along on the way, or they are pulled off course
@@ -42,10 +56,7 @@ export default {
     const touch = async (g, spots, secs = 1.3, arm = .60) => { try {
       const mx = G.me.pos.x - HX, mz = G.me.pos.z - HZ; let best = null, bc = 1e9; for (const [x, z] of spots) { const c = 2 * hypot(x - g[0], z - g[2]) + hypot(x - mx, z - mz) + (clear(x, z) ? 0 : 9); if (c < bc) { bc = c; best = [x, z]; } }
       if (best && bc < 9) { if (out() && (mz - 2.08) * (best[1] - 2.08) < 0 && mx < 7.8) { ahead = G.c.yaw; await walk(8.0, 2.05, undefined, 2.5); } const y = ahead = atan2(g[0] - best[0], g[2] - best[1]);   // round the open door, not through it
-        if (g[0] === 6.48 && mz > -1.0) {   // to the east window: down the clear lane beside the footstools
-          if (mx > 4.55) await walk(4.4, mz, undefined, 3);
-          await walk(4.4, -1.25, undefined, 4); }
-        await walk(best[0], best[1], y); }
+        await walk(best[0], best[1], y, g[0] === 6.48 ? 7 : 3.5); }
       const T = V(...g), dx = T.x - G.me.pos.x, dz = T.z - G.me.pos.z, d = hypot(dx, dz) || 1, k = min(1, arm / d); T.x = G.me.pos.x + dx * k; T.z = G.me.pos.z + dz * k; ahead = atan2(dx, dz); act('reach', { target: T, secs }); await G.wait(.55); } finally { ahead = null; } };
     const span = (a, b, f) => Array.from({ length: round((b - a) / .1) + 1 }, (_, i) => f(a + i * .1));
 
@@ -59,7 +70,7 @@ export default {
     const shine = (o, k, b) => { o?.traverse?.(m => { if (!m.isMesh || m.material.name !== 'blind') return; m.material = m.material.clone(); m.material.emissive = new THREE.Color(1, .955, .87); glow.push([m.material, k * lit0, b]); }); };
     shine(part.node('shell_blind'), GLOW.other); for (const id in blinds) { shine(part.node('blind_' + id), GLOW[id], blinds[id]); shine(part.node('cords_' + id), GLOW[id] * .7, blinds[id]); }
     const spot = { livN: V(2.2, 1.5, -4.5), livE: V(6.5, 1.52, -1.0), livS: V(3.3, 1.55, 3.32) };
-    const stand = { livN: [span(1.35, 2.1, x => [x, -4.02]), x => [x, 1.5, -4.48]], livS: [[...span(2.3, 4.3, x => [x, 2.86]), ...span(2.3, 4.3, x => [x, 2.66])], x => [x, 1.45, 3.29]], livE: [[...span(-2.1, .1, z => [5.38, z]), ...span(-2.1, .1, z => [5.0, z])], (x, z) => [6.48, 1.5, z]] };
+    const stand = { livN: [span(1.35, 2.1, x => [x, -4.02]), x => [x, 1.5, -4.48]], livS: [[...span(2.3, 4.3, x => [x, 2.86]), ...span(2.3, 4.3, x => [x, 2.66])], x => [x, 1.45, 3.29]], livE: [[...span(-2.0, -1.25, z => [5.38, z]), ...span(-2.0, -1.25, z => [5.0, z])], (x, z) => [6.48, 1.5, z]] };
     const reach = async id => { const [L, f] = stand[id], mx = G.me.pos.x - HX, mz = G.me.pos.z - HZ, c = id === 'livE' ? 0 : 1, cost = p => hypot(p[0] - mx, p[1] - mz) + 6 * Math.abs(p[c] - L[0][c]), free = L.filter(p => clear(...p)).sort((a, b) => cost(a) - cost(b)), p = free[0]; await touch(p ? f(...p) : [spot[id].x - HX, 1.5, spot[id].z - HZ], p ? [p] : [], 2.6, id === 'livE' ? .96 : .60); };   // the sofa stands under the east window: right up to it, and lean across
     const move = async (b, down, tilt) => { b.want = down; b.wantTilt = tilt; play('cloth', spot[b.id], .5); for (let t = 0; t < 3.5 && !b.settled(); t += .1) await G.wait(.1); play('click', spot[b.id], .4); };
     const up = { livN: ['Good morning, mountains.', 'There. Now the tree can see out too.'], livS: ['Oh, that light. Straight onto the carpet.', 'Sun’s up. So are we. Mostly.'] }, dn = { livN: ['Cosy again.', 'And… just us and the tree.'], livS: ['Soft light. Better for napping.', 'The sun can wait outside for a bit.'] };

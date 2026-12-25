@@ -1,6 +1,7 @@
 // The open place where a fight happens: a slow ring of floating stones, sand that turns with it, marks in the sand that show where
 // an attack will land, and the attacks themselves (shards, columns, waves, beams, all from a few pooled draw calls). Colours are linear [r, g, b].
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const { sin, cos, PI, abs, min, max, hypot, floor, random, exp, sqrt } = Math, TAU = PI * 2, sat = x => min(1, max(0, x)), mix = (a, b, t) => a + (b - a) * t, ease = t => (t = sat(t)) * t * (3 - 2 * t), damp = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt));
 export const RADIUS = 6.6;
 
@@ -13,7 +14,7 @@ const glowMat = (uniforms, vertexShader, fragmentShader, more = {}) => new THREE
 export function createArena(G) {
   const root = new THREE.Group(); root.name = 'arena'; root.visible = false; G.scene.add(root);
   const C = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), E = new THREE.Euler();
-  const uT = { value: 0 }, uC = { value: new THREE.Vector3(1, .3, .1) }, uK = { value: 0 }, uHeal = { value: 0 }, col = uC.value;
+  const uT = { value: 0 }, uC = { value: new THREE.Vector3(1, .3, .1) }, uK = { value: 0 }, uHeal = { value: 0 }, uWet = { value: 0 }, uFrost = { value: 0 }, col = uC.value;
 
   // ---- stones, pulled out of the desert floor
   const SN = 58, rock = (() => { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + .30 * sin(v.x * 2.1 + 1) * sin(v.y * 2.7 + 2) + .15 * sin(v.z * 4.6 + v.x * 3) + .06 * sin(v.y * 11 + v.x * 6); const c = 1 - .13 * Math.round(2.2 * max(0, sin(v.x * 1.7 + v.y * 2.3 + v.z * 1.1))) / 2.2; v.multiplyScalar(f * c); p.setXYZ(i, v.x, v.y * .74, v.z * .86); } g.computeVertexNormals(); return g; })();
@@ -27,18 +28,29 @@ export function createArena(G) {
 
   // ---- sand that turns with them: soft streaks, on the GPU
   const GN = 700, gg = new THREE.InstancedBufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); gg.setIndex([0, 1, 2, 0, 2, 3]); gg.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(GN * 4).map(random), 4)); gg.instanceCount = GN;
-  const sandM = glowMat({ uT, uC, uK, uHeal }, `attribute vec4 seed;uniform float uT,uK,uHeal;varying vec2 vU;varying float vA;
+  const sandM = glowMat({ uT, uC, uK, uHeal, uWet }, `attribute vec4 seed;uniform float uT,uK,uHeal,uWet;varying vec2 vU;varying float vA;
     void main(){vU=position.xy;float r=6.9+7.*pow(seed.x,1.4),sp=(.10+.12*seed.y)*9./r,a=seed.z*6.283+uT*sp,h=pow(seed.w,3.)*(3.2+4.*uHeal)+.06+.10*sin(uT*.8+seed.x*40.);h=mix(h,h+mod(uT*.25+seed.y*5.,5.),uHeal);
      vec3 c=vec3(cos(a)*r,h,-sin(a)*r),t=vec3(-sin(a),0.,-cos(a));vec4 m=modelViewMatrix*vec4(c,1.),u=modelViewMatrix*vec4(t,0.);vec2 d=normalize(u.xy+1e-4);float z=-m.z,w=max(.007+.018*seed.y*seed.y,z*.0011),l=mix((.10+.35*seed.x)*(.25+.75*length(u.xy)),w*1.5,uHeal);
-     m.xy+=d*position.x*l+vec2(-d.y,d.x)*position.y*w;gl_Position=projectionMatrix*m;vA=uK*(.25+.6*seed.y)*smoothstep(.8,2.4,z)*(.7+.3*sin(uT*2.+seed.z*50.));}`,
+     m.xy+=d*position.x*l+vec2(-d.y,d.x)*position.y*w;gl_Position=projectionMatrix*m;vA=uK*(1.-.75*uWet)*(.25+.6*seed.y)*smoothstep(.8,2.4,z)*(.7+.3*sin(uT*2.+seed.z*50.));}`,
     'uniform vec3 uC;uniform float uHeal;varying vec2 vU;varying float vA;void main(){float k=(1.-vU.x*vU.x)*(1.-vU.y*vU.y);vec3 c=mix(mix(vec3(.50,.34,.24),uC*1.1,.55),vec3(1.5,1.0,.45),uHeal);put(c*k*vA*1.3,k*vA*.30);}');
   const sand = new THREE.Mesh(gg, sandM); sand.frustumCulled = false; sand.renderOrder = 4; root.add(sand);
+
+  // ---- rain: thin streaks that fall in the fight's own time, so they hang in the air when it slows
+  const RN = 1100, rg = new THREE.InstancedBufferGeometry(); rg.setAttribute('position', gg.attributes.position); rg.index = gg.index; rg.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(RN * 4).map(random), 4)); rg.instanceCount = RN;
+  const rainM = glowMat({ uT, uWet }, `attribute vec4 seed;uniform float uT,uWet;varying vec2 vU;varying float vA;
+    void main(){vU=position.xy;float s=seed.y*.4+.8,h=mod(seed.z*9.-uT*7.5*s,9.);vec3 c=vec3((seed.x-.5)*22.-h*.10,h-.2,(seed.w-.5)*22.);vec4 m=modelViewMatrix*vec4(c,1.);vec2 d=normalize((modelViewMatrix*vec4(-.10,1.,0.,0.)).xy+1e-4);float z=-m.z,w=max(.0032,z*.00075);
+     m.xy+=d*position.x*(.16+.16*seed.y)+vec2(-d.y,d.x)*position.y*w;gl_Position=projectionMatrix*m;vA=uWet*(.45+.4*seed.y)*smoothstep(.6,1.8,z)*smoothstep(0.,.5,h);}`,
+    'varying vec2 vU;varying float vA;void main(){float k=(1.-vU.x*vU.x)*(1.-vU.y*vU.y)*vA;put(vec3(.52,.78,.82)*k*.62,k*.18);}');
+  const rain = new THREE.Mesh(rg, rainM); rain.frustumCulled = false; rain.renderOrder = 4; rain.visible = false; root.add(rain);
 
   // ---- marks in the sand. One sheet that lies on the ground; up to eight shapes: 1 disc, 2 lane, 3 wave front, 4 cone
   const MN = 8, A = Array.from({ length: MN }, () => new THREE.Vector4()), B = Array.from({ length: MN }, () => new THREE.Vector4()), rings = 26, segs = 72, mp = new Float32Array((rings * segs + 1) * 3), mi = []; for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) { const k = 1 + j * segs + i, n = 1 + j * segs + (i + 1) % segs; if (!j) mi.push(0, k, n); else mi.push(k - segs, k, n - segs, n - segs, k, n); }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setIndex(mi); const SR = RADIUS + 2.4;
-  const markM = glowMat({ uT, uC, uK, uA: { value: A }, uB: { value: B }, uN: { value: 0 }, uMe: { value: new THREE.Vector4() }, uHeal }, 'varying vec2 vP;void main(){vP=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', `varying vec2 vP;uniform float uT,uK,uHeal;uniform vec3 uC;uniform vec4 uA[${MN}],uB[${MN}],uMe;uniform int uN;
+  const markM = glowMat({ uT, uC, uK, uA: { value: A }, uB: { value: B }, uN: { value: 0 }, uMe: { value: new THREE.Vector4() }, uHeal, uWet, uFrost }, 'varying vec2 vP;void main(){vP=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', `varying vec2 vP;uniform float uT,uK,uHeal,uWet,uFrost;uniform vec3 uC;uniform vec4 uA[${MN}],uB[${MN}],uMe;uniform int uN;
     void main(){float rr=length(vP),w=(fb(vP*2.3)-.5),grain=.65+.6*vn(vP*38.);vec3 c=vec3(0.);float al=0.;vec3 hot=mix(uC,vec3(1.,.95,.85),.35);
+     // rain darkens the sand and leaves small rings; frost lies on it in ferns
+     float far=smoothstep(8.8,5.2,rr);if(uWet>.01){al+=.46*uWet*far*(.7+.3*w);for(int j=0;j<2;j++){vec2 g=vP*(j==0?2.1:3.3)+float(j)*3.7,e=floor(g);float h=hs(e+float(j)*9.),t=fract(uT*1.1*(.7+.6*h)+h*7.),o=length(g-e-.5-.25*(vec2(hs(e+3.),hs(e+5.))-.5));c+=vec3(.40,.62,.66)*exp(-pow((o-t*.42)*26.,2.))*(1.-t)*step(.62,h)*uWet*far*.5;}}
+     if(uFrost>.01){vec2 g=vP*2.6;g+=vec2(fb(vP*1.7+4.),fb(vP*1.7+9.))*2.6;float fern=1.-abs(fb(g*2.4)*2.-1.),lay=smoothstep(.50-.36*uFrost,.86-.30*uFrost,fb(vP*.85+2.)*.65+.35*fern),v=lay*(.30+.95*smoothstep(.72,.98,fern))*far*uFrost;v*=.8+.4*step(.985,hs(floor(vP*90.)))*2.;c+=vec3(.50,.64,.78)*v*.62;al+=v*.62;}
      // the edge of the place shows itself only near your feet
      {float e=abs(rr-${RADIUS.toFixed(2)}+w*.25),n=max(smoothstep(2.2,.3,length(vP-uMe.xy)),smoothstep(2.2,.3,length(vP-uMe.zw)));c+=uC*exp(-e*22.)*(.10+.9*n)*uK;}
      for(int i=0;i<${MN};i++){if(i>=uN)break;vec4 a=uA[i],b=uB[i];float t=a.x,k=a.w,al2=b.w;if(t<.5||al2<=0.)continue;vec2 q=vP-a.yz;float d,f,late=smoothstep(.70,.97,k);
@@ -60,7 +72,9 @@ export function createArena(G) {
   const flux = new THREE.InstancedMesh(cg, fluxM, FN); flux.frustumCulled = false; flux.renderOrder = 6; flux.count = 0; root.add(flux); const fl = Array.from({ length: FN }, () => ({ on: false, kind: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), r: 1, h: 1, t: 0, T: 1, a: 1, seed: 0, held: false, r1: 0 }));
 
   // ---- what the head throws: solid little cores with a halo each
-  const cores = { shard: () => { const g = new THREE.OctahedronGeometry(1, 0); g.scale(.34, .34, 1.5); return g; }, orb: () => new THREE.IcosahedronGeometry(.62, 3), drop: () => { const g = new THREE.SphereGeometry(.55, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0) { const k = 1 + z / .55 * .9; p.setX(i, p.getX(i) * k); p.setY(i, p.getY(i) * k); p.setZ(i, z * 2.4); } } return g; },
+  const cores = { shard: () => {   // a splinter of crystal: one long six-sided point with smaller ones grown onto it
+      const one = (r, h, x, y, z, ax, ay, turn) => { const g = new THREE.CylinderGeometry(r * .82, r, h, 6, 1), tip = new THREE.CylinderGeometry(0, r * .82, r * 2.1, 6, 1), end = new THREE.CylinderGeometry(r, r * .15, r * 1.1, 6, 1); tip.translate(r * .1, h / 2 + r * 1.05, 0); end.translate(0, -h / 2 - r * .55, 0); const q = mergeGeometries([g, tip, end]); q.scale(1, 1, .74); q.rotateY(turn); q.rotateX(PI / 2 + ax); q.rotateY(ay); q.translate(x, y, z); return q; };
+      return mergeGeometries([one(.25, 1.5, 0, 0, .15, 0, 0, .3), one(.15, .75, .22, .10, -.25, .20, .34, 1.1), one(.12, .55, -.20, .12, -.05, .30, -.36, .6), one(.13, .6, .02, -.22, -.35, -.34, .10, 1.8)]).toNonIndexed(); }, orb: () => new THREE.IcosahedronGeometry(.62, 3), drop: () => { const g = new THREE.SphereGeometry(.55, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0) { const k = 1 + z / .55 * .9; p.setX(i, p.getX(i) * k); p.setY(i, p.getY(i) * k); p.setZ(i, z * 2.4); } } return g; },
     ember: () => { const g = new THREE.IcosahedronGeometry(.7, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const f = .8 + .4 * abs(sin(p.getX(i) * 9 + p.getY(i) * 7 + p.getZ(i) * 5)); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); } return g; }, pin: () => { const g = new THREE.CylinderGeometry(.09, .02, 3.4, 8); g.rotateX(-PI / 2); return g; }, flake: () => { const g = new THREE.CylinderGeometry(1, 1, .12, 6); g.rotateX(PI / 2); g.rotateZ(.3); return g.toNonIndexed(); } }, built = {};
   const core = k => { if (!built[k]) { const g = built[k] = cores[k](); g.computeVertexNormals(); } return built[k]; };
   const TN = 26, uEye = { value: 0 }, coreM = glowMat({ uT, uC, uEye }, 'varying vec3 vN,vL,vV;void main(){vL=normal;vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);vN=normalize(mat3(modelViewMatrix)*mat3(instanceMatrix)*normal);vV=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
@@ -80,15 +94,36 @@ export function createArena(G) {
       #include <colorspace_fragment>
     }` })); veil.frustumCulled = false; veil.renderOrder = 999; veil.visible = false; G.scene.add(veil);
 
-  let spin = 1, rise = 0, riseTo = 0, settle = 0, settleTo = 0, pulse = 0, solid = false;
+  // ---- what the healed one gives: a small lit thing. x of the attribute 'lum': 0 plain metal, 1 light
+  const tokenM = glowMat({ uC: { value: new THREE.Vector3(1, .8, .5) }, uOn: { value: 1 } }, 'attribute float lum;varying vec3 vN,vV;varying float vL;void main(){vL=lum;vec4 m=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
+    'varying vec3 vN,vV;varying float vL;uniform vec3 uC;uniform float uOn;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float d=abs(dot(n,normalize(vV))),f=pow(1.-d,2.5),l=.5+.5*n.y,s=pow(max(0.,dot(reflect(-normalize(vV),n),normalize(vec3(-.3,.8,.5)))),28.);vec3 m=mix(vec3(.10,.085,.08),uC,.12)*(.35+.9*l)+uC*f*.55+vec3(1.,.9,.75)*s*.7,g=uC*(.42+.75*d)+vec3(1.,.95,.85)*pow(d,5.)*.42;put(mix(m,g,vL)*uOn,1.);}', { depthWrite: true });
+  const part = (g, lum, f) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); f?.(g); const n = g.attributes.position.count; g.setAttribute('lum', new THREE.BufferAttribute(new Float32Array(n).fill(lum), 1)); return g; };
+  const tube = (pts, r, lum, n = 90, closed = false) => part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), closed), n, r, 7, closed), lum), T3 = THREE, TOKENS = {
+    hand: () => [part(new T3.SphereGeometry(.34, 20, 14), 1), ...[-64, -30, 0, 28, 62].map((a, i) => part(new T3.CapsuleGeometry(.085, i === 4 ? .34 : .5 - .05 * abs(i - 2), 5, 10), .72, g => { g.translate(0, .62, 0); g.rotateZ(-a * PI / 180); }))],
+    lantern: () => [part(new T3.SphereGeometry(.24, 16, 12), 1, g => g.scale(1, 1.5, 1)), part(new T3.CylinderGeometry(.42, .46, .09, 6), 0, g => g.translate(0, -.56, 0)), part(new T3.ConeGeometry(.54, .34, 6), 0, g => g.translate(0, .70, 0)), ...[0, 1, 2, 3, 4, 5].map(i => part(new T3.CylinderGeometry(.028, .028, 1.1, 5), 0, g => { g.translate(.40, 0, 0); g.rotateY((i + .5) * PI / 3); })), part(new T3.TorusGeometry(.17, .032, 6, 18), 0, g => g.translate(0, 1.0, 0))],
+    seam: () => [tube([[-.85, .15, 0], [-.52, -.14, .02], [-.34, .20, 0], [-.05, -.08, .03], [.16, .24, 0], [.42, -.16, .02], [.85, .10, 0]], .06, 1), tube([[-.05, -.08, .03], [-.12, -.42, 0], [.06, -.70, 0]], .038, 1, 30), tube([[.16, .24, 0], [.10, .52, 0], [.30, .74, 0]], .034, 1, 30), part(new T3.SphereGeometry(.86, 26, 16, 0, TAU, .30, .95), 0, g => { g.rotateX(PI / 2 + .1); g.scale(1, .86, .30); g.translate(0, 0, -.17); })],
+    ember: () => [part(new T3.IcosahedronGeometry(.62, 1), .9, g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const f = .84 + .30 * abs(sin(p.getX(i) * 9 + p.getY(i) * 7 + p.getZ(i) * 5)); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * .86, p.getZ(i) * f); } g.computeVertexNormals(); }), part(new T3.TorusGeometry(.72, .09, 7, 26), 0, g => { g.rotateX(PI / 2); g.translate(0, -.36, 0); })],
+    thread: () => [tube(Array.from({ length: 46 }, (_, i) => { const t = i / 45, a = t * TAU * 5; return [cos(a) * (.34 + .16 * sin(t * PI)), (t - .5) * 1.0, sin(a) * (.34 + .16 * sin(t * PI))]; }), .042, 1, 300), tube([[.34, .5, 0], [.62, .60, .1], [.80, .30, 0], [1.04, .44, -.1]], .034, 1, 40)],
+    rope: () => [0, 1, 2].map(i => part(new T3.TorusKnotGeometry(.52, .072, 120, 7, 1, 22), i === 1 ? .85 : .45, g => { g.rotateX(PI / 2); g.scale(1 - i * .05, 1, 1 - i * .05); g.translate(.03 * i, (i - 1) * .22, 0); })).concat(tube([[.52, -.2, 0], [.74, -.34, .2], [.62, -.52, .4]], .075, .45, 30)),
+    porch: () => [part(new T3.SphereGeometry(.28, 18, 12), 1, g => g.translate(0, -.12, 0)), part(new T3.SphereGeometry(.56, 24, 10, 0, TAU, 0, PI * .5), 0, g => { g.scale(1, .72, 1); g.translate(0, .06, 0); }), part(new T3.TorusGeometry(.56, .035, 6, 28), .3, g => { g.rotateX(PI / 2); g.translate(0, .06, 0); }), tube([[0, .44, 0], [0, .78, 0], [-.22, .92, 0], [-.50, .84, 0], [-.56, .60, 0]], .042, 0, 36)],
+    stone: () => [part((g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x * (1.10 + .06 * sin(z * 3)), y * .52 + .05 * sin(x * 2.4 + 1), z * .82); } g.computeVertexNormals(); return g; })(new T3.SphereGeometry(.72, 36, 22)), .34), part(new T3.TorusGeometry(.62, .022, 6, 60), 1, g => { g.rotateX(PI / 2 - .35); g.scale(1.14, .62, .86); })],
+    drop: () => [part(new T3.LatheGeometry([[0, -.56], [.26, -.50], [.43, -.30], [.47, -.08], [.40, .14], [.26, .38], [.12, .66], [0, .92]].map(p => new T3.Vector2(...p)), 30), .8)]
+  }, tokens = {}, token = new THREE.Mesh(new THREE.BufferGeometry(), tokenM); token.visible = false; token.frustumCulled = false; token.renderOrder = 5; root.add(token);
+  const giftGeo = k => tokens[k] ??= mergeGeometries(TOKENS[k]().map(g => { if (!g.attributes.normal) g.computeVertexNormals(); return g; }));
+
+  let wet = 0, wetTo = 0, frost = 0, frostTo = 0, spin = 1, rise = 0, riseTo = 0, settle = 0, settleTo = 0, pulse = 0, solid = false;
   const api = {
     RADIUS, centre: C, root, colour: col, uHeal, get open() { return root.visible; },
     // lays the place out around (x, z); 'kind' is what the head throws
-    place(x, z, colour, kind = 'orb') { C.set(x, G.height(x, z), z); root.position.copy(C); col.fromArray(colour); uEye.value = kind === 'eye' ? 1 : 0; shots.geometry = core(kind === 'eye' ? 'orb' : kind); shots.count = 0; for (const s of [...ball, ...fl]) s.on = false; for (const s of sparks) s.k = 0; shapes.length = 0; settle = settleTo = 0; uHeal.value = 0; rise = riseTo = 0; api.ground(); root.visible = true; },
+    place(x, z, colour, kind = 'orb') { C.set(x, G.height(x, z), z); root.position.copy(C); col.fromArray(colour); uEye.value = kind === 'eye' ? 1 : 0; shots.geometry = core(kind === 'eye' ? 'orb' : kind); shots.count = 0; for (const s of [...ball, ...fl]) s.on = false; for (const s of sparks) s.k = 0; shapes.length = 0; settle = settleTo = 0; uHeal.value = 0; rise = riseTo = 0; wet = wetTo = frost = frostTo = 0; token.visible = false; api.ground(); root.visible = true; },
     ground() { C.y = G.height(C.x, C.z); root.position.y = C.y; for (let j = 0, k = 3; j < rings; j++) for (let i = 0; i < segs; i++) { const r = SR * (j + 1) / rings, a = i / segs * TAU, X = cos(a) * r, Z = sin(a) * r; mp[k++] = X; mp[k++] = G.height(C.x + X, C.z + Z) - C.y + .015; mp[k++] = Z; } mp[1] = .015; mg.attributes.position.needsUpdate = true; for (const s of st) s.y0 = 0; },
-    close() { root.visible = false; shapes.length = 0; },
+    close() { root.visible = token.visible = false; shapes.length = 0; },
     up(k) { riseTo = k; }, settle(k) { settleTo = k; }, tint(c, k = 1) { col.set(mix(col.x, c[0], k), mix(col.y, c[1], k), mix(col.z, c[2], k)); }, pulse(k = 1) { pulse = max(pulse, k); }, set spin(v) { spin = v; },
     veil(k, c) { uV.value = k; veil.visible = k > .001; if (c) uVC.value.fromArray(c); },
+    // weather of one's own: rain 0..1, frost on the ground 0..1
+    rain(k) { wetTo = k; }, frost(k) { frostTo = k; },
+    // the thing it gives: shape and colour, then where it is (world), how big, turned how far. null puts it away
+    gift(kind, c) { token.visible = !!kind; if (!kind) return; token.geometry = giftGeo(TOKENS[kind] ? kind : 'hand'); const t = max(...c); tokenM.uniforms.uC.value.set(c[0] / t, c[1] / t, c[2] / t); token.scale.setScalar(1e-3); }, giftAt(p, s, yaw) { token.position.copy(p).sub(C); token.scale.setScalar(max(1e-3, s)); token.rotation.set(.12, yaw, 0); },
     // a mark in the sand: world x, z; k runs 0..1 toward the moment it lands. Give it back with drop()
     mark(type, x, z, r, w = .5, yaw = 0) { const m = { type, x, z, r, w, yaw, k: 0, a: 0, to: 1 }; if (shapes.length < MN) shapes.push(m); return m; }, drop(m) { m.to = 0; },
     column(x, z, r, h = 2.6, T = .8) { const f = fl.find(q => !q.on); if (!f) return; f.on = true; f.kind = 0; f.p.set(x, G.height(x, z), z); f.q.identity(); f.r = r; f.h = h; f.t = 0; f.T = T; f.a = 1; f.seed = random(); f.held = false; return f; },
@@ -99,7 +134,7 @@ export function createArena(G) {
     halo,
     // t: game time, dt: scaled time, a and b: where the two of them stand
     update(dt, real, a, b) {
-      if (veil.visible) { uT.value += root.visible ? 0 : real; veil.material.uniforms.uAsp.value = G.cam.aspect; } if (!root.visible) return; uT.value += dt; const T = uT.value, still = G.still; uK.value = rise = damp(rise, riseTo, 1.6, real); settle = damp(settle, settleTo, .9, real); uHeal.value = settle; uPulse.value = pulse; pulse = max(0, pulse - real * 1.8);
+      if (veil.visible) { uT.value += root.visible ? 0 : real; veil.material.uniforms.uAsp.value = G.cam.aspect; } if (!root.visible) return; uT.value += dt; const T = uT.value, still = G.still; uK.value = rise = damp(rise, riseTo, 1.6, real); settle = damp(settle, settleTo, .9, real); uHeal.value = settle; uPulse.value = pulse; uWet.value = wet = damp(wet, wetTo, .8, real); uFrost.value = frost = damp(frost, frostTo, .55, real); rain.visible = wet > .02; pulse = max(0, pulse - real * 1.8);
       for (let i = 0; i < SN; i++) { const s = st[i], k = ease((rise - s.late * .6) / (1 - s.late * .6)); s.a += s.sp * spin * dt * (still ? .4 : 1) * (1 - .8 * settle); s.d = damp(s.d, pulse, 7, real); const r = s.r + s.d * .55, x = cos(s.a) * r, z = -sin(s.a) * r, g = s.y0 || (s.y0 = 1e-6 + G.height(C.x + x, C.z + z) - C.y), low = g + s.s * .10; if ((i + floor(T * 20)) % 7 === 0) s.y0 = 1e-6 + G.height(C.x + x, C.z + z) - C.y;
         const float = g + s.h + (still ? 0 : .10 * sin(T * .7 + s.wob)), land = ease((settle - s.late * .5) / .5), y = mix(g - s.s * 1.3, mix(float, low, land), k); s.rot += dt * .16 * spin * (1 - land) / (.4 + s.s); M.compose(P.set(x, y, z), Q.setFromAxisAngle(s.ax, s.rot), S.setScalar(s.s)); stones.setMatrixAt(i, M); } stones.instanceMatrix.needsUpdate = true;
       // marks
@@ -112,7 +147,7 @@ export function createArena(G) {
     },
     // after everything has added its halos for this frame
     flush() { hg.instanceCount = hn; if (hn) { hb.needsUpdate = true; hb.clearUpdateRanges(); hb.addUpdateRange(0, hn * 12); } },
-    async warm() { root.visible = veil.visible = true; const c = [flux.count, shots.count]; flux.count = shots.count = 1; hg.instanceCount = 1; try { await G.renderer.compileAsync(G.scene, G.cam); } catch {} [flux.count, shots.count] = c; root.visible = veil.visible = false; },
+    async warm() { root.visible = veil.visible = rain.visible = token.visible = true; token.geometry = giftGeo('drop'); const c = [flux.count, shots.count]; flux.count = shots.count = 1; hg.instanceCount = 1; try { await G.renderer.compileAsync(G.scene, G.cam); } catch {} [flux.count, shots.count] = c; root.visible = veil.visible = rain.visible = token.visible = false; },
     get counts() { return { stones: SN * rock.index?.count / 3 || SN * rock.attributes.position.count / 3, flux: flux.count, shots: shots.count, halos: hn }; }
   };
   return api;
