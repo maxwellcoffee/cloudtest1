@@ -1,6 +1,7 @@
 // The kitchen: tea, supper, the water filter, the broom, honey, the pink sink, the barn lamp and the fridge.
 // Whatever is in use sits in somebody's hand: either the hand follows the thing (follow) or the thing follows the hand (cup, tool, sweepWith).
 const { sin, cos, PI, min, max, hypot, random, exp, abs } = Math, F = .16, ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k, sat = x => min(1, max(0, x));
+import { contact } from './contact.js';
 export default {
   colliders: [
     { x: -4.60, z: 2.65, w: .66, d: 3.32, h: 1.08 }, { x: -4.242, z: 2.960, w: .035, d: .45, ry: .384, h: .70 }, { x: -4.55, z: .50, w: .76, d: .74, h: 1.88 },   // long counter, the crooked door under the sink, fridge
@@ -8,6 +9,7 @@ export default {
     { x: -3.0825, z: 2.96, w: .785, d: 2.09, h: 1.10 }, { x: -2.865, z: 1.725, r: .16, h: .82 }, { x: -3.335, z: 1.795, r: .135, h: .72 }, { x: -2.61, z: 5.22, w: .40, d: .62, h: .58 }   // island (the water bottles stand under it), stool, one bottle, bin
   ],
   setup(G, part) {
+    contact(G, part);
     const { THREE, ui, interact } = G, N = n => part.node(n), root = part.root, base = root.parent.position, V = (x, y, z) => new THREE.Vector3(x, y, z), at = (x, y, z) => G.house.at(x, y, z), did = (k, c = null) => G.emit('did', 'kitchen:' + k, c), snd = (n, x, y, z, gain = 1) => G.audio?.play?.(n, { at: at(x, y, z), gain });
     const say = (w, t) => ui.say(t, w ? { who: w.name } : {}), other = () => G.me === G.him ? G.her : G.him, hide = (n, on = false) => { const o = N(n); if (o) o.visible = on; return o; }, hx = w => w.pos.x - base.x, hz = w => w.pos.z - base.z;
     hide('veg_cut'); root.traverse(o => { if (o.isMesh && o.material.metalness > .7) o.material.envMapIntensity = 1; });

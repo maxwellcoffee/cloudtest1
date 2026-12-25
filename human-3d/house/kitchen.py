@@ -15,11 +15,15 @@ def noise(h, w, sy, sx, seed=0, oct=4):
 S3 = lambda a: a[..., None]; mix = lambda a, b, k: a + (b - a) * k; hexs = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); step = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 def pane(h, w, seed, metres, wear=1., knob=None):
     """one painted board: brush marks, rubbed corners, grime round the pull"""
-    base = np.ones((h, w, 3)) * hexs("bcb4a4"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .012 * (br - .5) + .03 * (cloud - .5))
+    base = np.ones((h, w, 3)) * hexs("c0b6a0"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .012 * (br - .5) + .03 * (cloud - .5))
     y, x = np.mgrid[0:h, 0:w]; mw, mh = metres; dx = np.minimum(x + .5, w - x - .5) / w * mw; dy = np.minimum(y + .5, h - y - .5) / h * mh; d = np.minimum(dx, dy); n = noise(h, w, 22, 18, seed + 2); n2 = noise(h, w, 5, 4, seed + 3)
-    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .07 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * .5, 0, .36)))
-    low = step(.10, 0., y / h * mh) * noise(h, w, 8, 30, seed + 5); base = mix(base, hexs("7d705c"), S3(low * .08 * wear)); chips = step(.90, .96, noise(h, w, 5, 5, seed + 6, 2)) * step(.12, .0, d); base = mix(base, hexs("6b5a44"), S3(chips * .0 * wear))
-    if knob: kx, ky = knob; g = np.exp(-(((x / w - kx) * mw / .06) ** 2 + ((y / h - ky) * mh / .10) ** 2)); base = mix(base, base * hexs("a3907a") * 1.1, S3(g * .15 * (.5 + n * .6)))
+    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .17 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * .55, 0, .42)))
+    low = step(.10, 0., y / h * mh) * noise(h, w, 8, 30, seed + 5); base = mix(base, hexs("7d705c"), S3(low * .20 * wear)); chips = step(.90, .96, noise(h, w, 5, 5, seed + 6, 2)) * step(.12, .0, d); base = mix(base, hexs("6b5a44"), S3(chips * .16 * wear))
+    if knob: kx, ky = knob; g = np.exp(-(((x / w - kx) * mw / .06) ** 2 + ((y / h - ky) * mh / .10) ** 2)); base = mix(base, base * hexs("a3907a") * 1.1, S3(g * .30 * (.5 + n * .6)))
+    if knob and wear:
+        q = np.random.default_rng(seed + 8)      # fingers: small greasy ovals beside the pull and where a door is pushed shut; a few old runs under it
+        for _ in range(11): cx, cy, a = kx * mw + q.normal(0, .045), ky * mh + q.normal(0, .085), q.uniform(-.7, .7); X, Y = x / w * mw - cx, y / h * mh - cy; u, v = X * np.cos(a) + Y * np.sin(a), -X * np.sin(a) + Y * np.cos(a); f = np.exp(-((u / .008) ** 2 + (v / .013) ** 2) ** 2) * (.6 + .4 * np.sin(v * 5200)); base = mix(base, base * hexs("8f7d66") * 1.15, S3(np.clip(f * q.uniform(.10, .26), 0, 1)))
+        for _ in range(3): cx, y1, L = q.uniform(.08, .92) * mw, q.uniform(.35, .95) * mh, q.uniform(.08, .22); X, Y = x / w * mw - cx - .0015 * np.sin(y * .05), y / h * mh; base = mix(base, base * hexs("b09a78") * 1.1, S3(np.exp(-(X / .0022) ** 2) * step(y1 - L, y1, Y) * (Y < y1) * .30))
     return base
 A = np.zeros((1024, 1024, 3)); CAB = {}
 def put(name, r, c, h, w, a): A[r:r + h, c:c + w] = a; CAB[name] = (c / 1024, r / 1024, (c + w) / 1024, (r + h) / 1024)
@@ -126,6 +130,8 @@ def panel(x0, x1, y0, y1, z0, z1, face, name="plain", bevel=.004, flip=False, tu
             c = me.vertices[me.loops[li].vertex_index].co; s = {"+x": c.y, "-x": -c.y, "-z": -c.x, "+z": c.x}[face] / wide + .5; t = c.z / h; s = 1 - s if flip else s
             uv[li].uv = (u0 + (u1 - u0) * min(1, max(0, s)), v0 + (v1 - v0) * min(1, max(0, t))) if on else (u0 + (u1 - u0) * (.012 + .03 * (t % .3)), v0 + (v1 - v0) * min(1, max(0, t))) if name != "plain" and name != "side" else (P0 + (P1 - P0) * min(1, abs(c.x + c.y) / 2.2 + .05), Q0 + (Q1 - Q0) * min(1, c.z / 2.4))
     if turn: hang(o, turn)
+    elif name[:4] in ("door", "draw"):      # old hinges: no two gaps are the same
+        q = np.random.default_rng(int(abs(x0 * 7919 + y0 * 104729 + z0 * 1299709)) % 99991); a = math.radians(q.uniform(-.30, .30) * (.6 if name[:4] == "draw" else min(1, .55 / h))); c = P((x0 + x1) / 2, F + (y0 + y1) / 2, (z0 + z1) / 2); o.matrix_world = Matrix.Translation(P(0, q.uniform(-.0014, .0014), 0) + c) @ Matrix.Rotation(a, 4, "X" if face[1] == "x" else "Y") @ Matrix.Translation(-c) @ o.matrix_world
     return o
 def ring(at, face, tall=True, turn=None):
     """the old chrome bow pulls"""
@@ -175,11 +181,17 @@ bx(sx0, sx1, .06, .895, SZ - .02, sf + .035, gloss, WHITE, .006, 2)
 for x in (sx0 + .06, sx1 - .06): [tint(cyl("foot", .02, .06, (x, F, z), flat, n=10), DARK) for z in (sf + .10, SZ - .10)]
 bx(sx0 + .006, sx1 - .006, .075, .245, sf + .034, sf + .006, gloss, WHITE, .010, 3)                                                                                             # drawer
 bx(sx0 + .006, sx1 - .006, .258, .752, sf + .034, sf, gloss, WHITE, .012, 3)                                                                                                    # oven door
-bx(sx0 + .20, sx1 - .20, .44, .62, sf + .004, sf - .0025, gloss, C("6f7173"), .012, 3)                                                                                              # its window
-tint(tube("oh", [(sx0 + .05, F + .712, sf), (sx0 + .06, F + .716, sf - .036), (sx0 + .12, F + .717, sf - .042), (sx1 - .12, F + .717, sf - .042), (sx1 - .06, F + .716, sf - .036), (sx1 - .05, F + .712, sf)], .0125, gloss, 10), WHITE, gloss)
+def oval_plate(w, h, r, x, y, z, c, dz=.004):      # a flat plate with round corners on the oven door, facing the room
+    bm = bmesh.new(); pts = [(sx * (w / 2 - r) + r * math.cos(a), sy * (h / 2 - r) + r * math.sin(a)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for a in np.radians(np.linspace(a0, a0 + 90, 7))]; A_ = [bm.verts.new(P(x + a, F + y + b, z)) for a, b in pts]; B_ = [bm.verts.new(P(x + a, F + y + b, z + dz)) for a, b in pts]; f = bm.faces.new(A_); [bm.faces.new((A_[k], B_[k], B_[(k + 1) % len(A_)], A_[(k + 1) % len(A_)])) for k in range(len(A_))]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update()
+    if f.normal.y < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    uvbox(bm); return tint(from_bm("plate", bm, gloss, smooth=False), c, gloss)
+mx_ = (sx0 + sx1) / 2; oval_plate(.372, .196, .030, mx_, .530, sf - .0006, C("bdbab2")); oval_plate(.360, .184, .025, mx_, .530, sf - .0016, C("8a8983")); oval_plate(.300, .124, .012, mx_, .532, sf - .0022, C("6d6c69"))      # frosted border, grey glass, the darker clear field
+tint(box("oh", sx1 - sx0 - .050, .026, .021, ((sx0 + sx1) / 2, F + .704, sf - .042), gloss, bevel=.009, seg=3), WHITE, gloss); [tint(box("ohp", .030, .024, .044, (x, F + .705, sf - .020), gloss, bevel=.006, seg=2), WHITE, gloss) for x in (sx0 + .040, sx1 - .040)]
 o = bx(sx0 + .002, sx1 - .002, .765, .895, sf + .06, sf + .004, gloss, WHITE, .010, 3); rot(o, (1, 0, 0), 10, ((sx0 + sx1) / 2, .765, sf + .02)); bx(sx0 + .01, sx1 - .01, .752, .768, sf + .05, sf + .020, flat, DARK, 0)
 for x in (.09, .19, .38, .57, .67):
-    k = cyl("knob", .021, .022, (sx0 + x, F + .832, sf + .001), gloss, .018, 20, rx=100, bevel=.004); tint(k, WHITE, gloss); bx(sx0 + x - .003, sx0 + x + .003, .815, .849, sf - .012, sf - .025, gloss, C("d8d6d0"), .001)
+    M = Matrix.Translation(P(sx0 + x, F + .832, sf + .006)) @ Matrix.Rotation(math.radians(-80), 4, "X") @ Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Rotation(math.radians({.09: 0, .19: 4, .38: -38, .57: 0, .67: -3}[x]), 4, "Z"); q = [tint(lathe("knob", [(0, 0), (.0275, 0), (.0285, .002), (.0275, .006), (.0215, .009), (.0195, .024), (.018, .0265), (0, .0265)], (0, 0, 0), gloss, 28), WHITE, gloss), tint(box("grip", .0105, .036, .044, (0, .001, 0), gloss, bevel=.0045, seg=3), WHITE, gloss), tint(box("mark", .0022, .0012, .013, (0, .0368, -.012), gloss, bevel=0), C("5c5a58"), gloss)]      # skirt, stem and a bar to turn it by
+    for o in q: o.matrix_world = M @ o.matrix_world
+    [tint(box("tick", .0016 if k else .0045, .0045, .0006, (sx0 + x + .040 * math.sin(a), F + .832 + .040 * math.cos(a), sf + .0052 - .176 * .040 * math.cos(a) * -1), gloss, bevel=0, base=False), C("8b8985"), gloss) for k, a in enumerate(np.radians((0, 60, 120, 180, 240)))] if False else None
 bx(sx0, sx1, .895, .912, SZ - .05, sf + .015, gloss, WHITE, .007, 3)                                                                                                            # cooktop
 def guard(u, v): x = sx0 + u * (sx1 - sx0); h = .155 + .075 * (1 - abs(2 * u - 1) ** 3.2); return x, F + .905 + v * h, SZ - .075 + .035 * v
 sheet(lambda u, v: guard(1 - u, v), 24, 3, gloss); tint(bpy.context.scene.objects[-1], WHITE, gloss)
@@ -194,6 +206,11 @@ for k in (0, 2):                                                                
         for a in range(4): c, s = math.cos(a * math.pi / 2 + .0), math.sin(a * math.pi / 2); bx(*sorted((bxx + c * .035 - abs(s) * .0035, bxx + c * .125 + abs(s) * .0035)), y - .010, y + .003, *sorted((bz + s * .035 - abs(c) * .0035, bz + s * .118 + abs(c) * .0035)), iron, None, .0015)
         cyl("bc", .046, .010, (bxx, F + .911, bz), chrome, .040, 24); cyl("cap", .034, .008, (bxx, F + .922, bz), iron, .031, 24)
     for x in (cx - .126, cx + .126): [bx(x - .004, x + .004, .911, y, z - .004, z + .004, iron, None, 0) for z in (z0 + .004, z1 - .004)]
+for cx, cz in BUR: lt("drip", [(.044, .003), (.080, .0012), (.094, .003), (.100, .0075), (.105, .0078), (.108, .003), (.109, 0)][::-1], (cx, .912, cz), chrome, None, 36)
+qs = np.random.default_rng(31)
+for _ in range(46):      # what boiled over and what fell off a spoon
+    cx, cz = BUR[qs.integers(4)]; a, d = qs.uniform(0, 6.28), .115 + abs(qs.normal(0, .035)); x, z = cx + d * math.cos(a), cz + d * math.sin(a); r = qs.uniform(.0010, .0034)
+    if sx0 + .02 < x < sx1 - .02 and sf + .04 < z < SZ - .09: tint(ball("spill", r, (x, F + .9124, z), gloss, 1, (qs.uniform(.8, 1.6), .22, 1), qs.uniform(0, 180)), C(("7a5230", "a8713a", "3c2a1c", "8a3a20")[qs.integers(4)]), gloss)
 # saucepan, front left as you face it (east)
 px, pz = BUR[2]; py = .949
 lt("pan", [(0, .002), (.082, 0), (.090, .008), (.092, .098), (.097, .102), (.094, .105), (.089, .100), (.087, .011), (0, .009)], (px, py, pz), steel, None, 40); lt("soup", [(.0875, .055), (0, .055)], (px, py, pz), gloss, C("c08a4a"), 28)
@@ -537,8 +554,14 @@ for k in range(46):
     for j in range(9): n = rng.normal(0, 1, 3); n /= np.linalg.norm(n); s = np.cross(n, rng.normal(0, 1, 3)); s /= np.linalg.norm(s); q = tip + n * .004; i = len(V); r = rng.uniform(.010, .022); V += [P(*q), P(*(q + n * r * .6 + s * .0045)), P(*(q + n * r)), P(*(q + n * r * .6 - s * .0045))]; Fc.append((i, i + 1, i + 2, i + 3)); K += [col] * 4
 me = bpy.data.meshes.new("dry"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("dry", me); bpy.context.collection.objects.link(o); K = np.array(K); paint(o, lambda p: K, fl2); o = cell(box("tbx", .22, .11, .30, (WX + .36, F + fh, .70), decor, ry=4, bevel=.004), 15, True)
 
+qs = np.random.default_rng(32)
+for x0, x1, z0, z1, y, n, cs in ((bx0 + .03, bx1 - .03, bz, SZ - .12, cty, 26, ("6b4423", "d9b98a", "a87a45")), (ix0 + .06, ix1 - .06, iz0 + .10, iz1 - .10, ity, 60, ("caa77a", "8d6a44", "e0d3b8", "5f7a3a")), (WX + .10, cf - .02, 3.3, 4.2, cy, 34, ("7a5230", "c9a26a", "5a4a3a", "8a3a20"))):
+    c0 = [(qs.uniform(x0, x1), qs.uniform(z0, z1)) for _ in range(4)]
+    for _ in range(n): x, z = c0[qs.integers(4)] + qs.normal(0, .075, 2); r = qs.uniform(.0008, .0026); tint(ball("crumb", r, (x, F + y + r * .5, z), flat, 1, (1.2, .65, .9), qs.uniform(0, 180)), C(cs[qs.integers(len(cs))])) if x0 < x < x1 and z0 < z < z1 else None
 if __name__ == "__main__":
     for o in bpy.context.scene.objects:                                                    # the vertex-coloured things need no UVs
         if o.type == "MESH" and o.data.materials and all(m.name in ("flat", "gloss", "straw", "bottle", "clear_noshadow", "chrome", "iron", "galv", "bulb", "vinyl", "copper") for m in o.data.materials):
             while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
+    from contact import contact
+    contact([("island", F + ity, ix0, ix1, iz0, iz1), ("block", F + cty, bx0 - .015, bx1 + .006, bz - .032, SZ), ("counter", F + cy, WX + .024, cf + .035, cz0, cz1), ("board", F + bt, cbx - .16, cbx + .16, cbz - .21, cbz + .21)], window=(.15, 1))
     finish()

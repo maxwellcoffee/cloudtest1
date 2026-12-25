@@ -9,14 +9,14 @@ export default {
     belief: "If they saw all of you, they would leave the room.",
     arrives: "Don’t look. I said don’t look. Are you looking?",
     taunts: [
-      "Everybody noticed. They were just being polite.",
+      "Is anybody looking? Don’t check. I’ll check.",
       "Go on, explain yourself. I’ll wait.",
-      "You know what you did. You always know.",
+      "Don’t mind me. I’ll just be behind these hands.",
       "Keep the lights low and nobody gets hurt.",
     ],
     rounds: [
       {
-        prompt: "Twenty hands fly up over its face, then over yours. Your cheeks burn.",
+        prompt: "Twenty hands fly up over its face. Your own cheeks burn.",
         max: "I suddenly want to be in a different room.",
         kuanyin: "My face is so hot I could fry an egg.",
         choices: [
@@ -79,7 +79,7 @@ export default {
       "You locked the door. Did you, though?",
       "I’ve counted forty ways tonight goes wrong. Forty-one.",
       "What if it’s bad? What if it’s good, and then it’s bad?",
-      "Relax? That’s exactly when it gets you.",
+      "Relax? And who’s going to keep watch?",
     ],
     rounds: [
       {
@@ -143,14 +143,14 @@ export default {
     belief: "You can have good things once you’ve earned them.",
     arrives: "Oh. You started without me. That’s fine. I wouldn’t have waited for me either.",
     taunts: [
-      "Nearly good enough! You’ve been nearly for years.",
-      "Someone will check your work. It’ll be me.",
-      "They’re only being nice. It’s pity with a bow on.",
-      "Other people do this better, and before lunch.",
+      "I’ll be happy once it’s perfect. I’ve been saying that for years.",
+      "Someone will check my work. It’ll be me. It’s always me.",
+      "A compliment? For me? There must be a mistake in the paperwork.",
+      "Other people rest. I’ve read about it.",
     ],
     rounds: [
       {
-        prompt: "Its giant crown tips over and pins you both. It weighs about as much as Monday.",
+        prompt: "The weight of its crown lands on your shoulders. It weighs about as much as Monday.",
         max: "I should be stronger than this.",
         kuanyin: "I should have seen it coming.",
         choices: [
@@ -278,8 +278,8 @@ export default {
     arrives: "Who was that? Who made you smile like that? No reason.",
     taunts: [
       "I’m not jealous. I’m just keeping count.",
-      "They have more. They always have more. Look.",
-      "Funny. You don’t laugh like that at home.",
+      "They have more. I counted. Twice.",
+      "You laughed. Was it about me? It was about me.",
       "Compare! Use your worst day and their best one.",
     ],
     rounds: [
@@ -412,7 +412,7 @@ export default {
     arrives: "Are you going somewhere? You’ve got your shoes on.",
     taunts: [
       "That was a goodbye voice. I know goodbye voices.",
-      "They took a long time to answer. That means something.",
+      "They took a long time to answer. I counted. Then I counted again.",
       "I can be anything you like. What do you like?",
       "If you leave first, it doesn’t count as being left.",
     ],
@@ -480,8 +480,8 @@ export default {
     taunts: [
       "There was going to be more. So much more.",
       "That song is coming on. You know the one.",
-      "Everyone else has moved along. Look at them go.",
-      "You laughed today. Did you forget?",
+      "Everyone’s in such a hurry. I brought a chair.",
+      "You laughed today. I liked it. I kept your place, in case.",
     ],
     rounds: [
       {
@@ -490,7 +490,7 @@ export default {
         kuanyin: "Then let’s not. Let’s see what it brought.",
         choices: [
           { text: "Find a mop and get very busy", kind: "avoid", by: "kuanyin",
-            reply: "You mop. It rains. It lifts its feet politely so you can get underneath.",
+            reply: "You mop. It rains. It floats aside politely so you can reach the corner.",
             why: "Keeping busy can carry you through a day. The rain will still want a turn." },
           { text: "Say, “Come on, it’s been long enough.”", kind: "force", by: "max",
             reply: "It checks its wrist for a watch. There’s only moss.",

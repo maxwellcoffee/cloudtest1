@@ -20,10 +20,11 @@ def t_carpet(n=768):
     c = tone((156, 147, 144), .97 + .075 * tuft + .028 * clump + .012 * lay + .035 * fib); hue = nse(n, n, 2.5, 7, 5)[..., None]; c = c + hue * np.array([.016, .0, -.010]); return image("carpet_c", c), image("carpet_n", nrm(h, .5), True)
 def t_plank(n=1024, N=8):
     y, x = np.mgrid[0:n, 0:n] / n; k = (x * N).astype(int); u = x * N - k; r = np.random.default_rng(11); off = np.array([.00, .37, .71, .18, .55, .90, .28, .64])[k]; v = (y + off) % 1; cut = np.array([.52, .46, .55, .43, .5, .57, .45, .53])[k]; j = (v > cut).astype(int); pid = k * 2 + j
-    ton = (1 + .85 * (np.array([.93, 1.18, .84, 1.03, 1.12, .80, .97, .90, 1.22, .86, 1.05, .95, .82, 1.10, 1.0, 1.15]) - 1))[pid]; warm = r.uniform(-.012, .012, 16)[pid]
-    g1, g2, g3 = nse(n, n, 2.2, 14, 12, 1, 16), nse(n, n, 7, 60, 13, 1, 9), nse(n, n, 16, 120, 14, 1, 3); sh = lambda a: np.take_along_axis(a, ((np.arange(n)[:, None] + pid * 173) % n), 0); g1, g2, g3 = sh(g1), sh(g2), sh(g3)
+    ton = (1 + .42 * (np.array([.93, 1.18, .84, 1.03, 1.12, .80, .97, .90, 1.22, .86, 1.05, .95, .82, 1.10, 1.0, 1.15]) - 1))[pid]; warm = r.uniform(-.008, .008, 16)[pid]
+    g1, g2, g3, g4 = nse(n, n, 2.2, 14, 12, 1, 16), nse(n, n, 7, 60, 13, 1, 9), nse(n, n, 16, 120, 14, 1, 3), nse(n, n, 20, 90, 15, 1, 2.2); sh = lambda a: np.take_along_axis(a, ((np.arange(n)[:, None] + pid * 173) % n), 0); g1, g2, g3, g4 = sh(g1), sh(g2), sh(g3), sh(g4)
     ring = np.sin(u * 17 + g3 * 2.4 + pid * 1.7); ring = np.sign(ring) * abs(ring) ** .7
-    c = tone((85, 75, 67), ton * (.98 + .016 * g1 + .030 * g2 + .020 * ring)); c = c + warm[..., None] * np.array([.8, .2, -.6]); e = np.minimum(u, 1 - u) / N * n; d = np.minimum(np.minimum(abs(v - cut), v), 1 - v) * n; gap = np.minimum(S01(0, 1.9, e), S01(.2, 1.3, d)); c *= (.50 + .50 * gap)[..., None]
+    k_ = ton * (.98 + .016 * g1 + .028 * g2 + .040 * g4 + .014 * ring); c = tone((93, 87, 82), k_)   # a cool grey-brown print: broad brushed streaks that run light and dark along each board, the boards themselves nearly alike
+    c = c + (warm + .010 * g4)[..., None] * np.array([.8, .2, -.6]); e = np.minimum(u, 1 - u) / N * n; d = np.minimum(np.minimum(abs(v - cut), v), 1 - v) * n; gap = np.minimum(S01(0, 1.4, e), S01(.2, 1.1, d)); c *= (.74 + .26 * gap)[..., None]
     return image("plank_c", c), image("plank_n", nrm(gap * .55 + g1 * .022 + g2 * .034 + ring * .018, 1), True)
 def t_block(n=512):   # 0.8 m: slump block 40 x 10 cm under thick paint, the joints half filled
     y, x = np.mgrid[0:n, 0:n] / n; row = (y * 8).astype(int); fy = y * 8 - row; fx = (x * 2 + .5 * (row % 2)) % 1; wob = nse(n, n, 18, 80, 21) * .012; dy = np.minimum(fy, 1 - fy) * .1 + wob * .10; dx = np.minimum(fx, 1 - fx) * .4 + wob * .10
@@ -50,7 +51,7 @@ pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
 coK = nse(n5, n5, 2, 8, 58) * .5 + nse(n5, n5, 60, 240, 59); coC = image("concrete_c", tone((178, 168, 154), 1 + .035 * coK)); wdN = image("wood_n", wN, True)
-bmK, bmH = t_beam(); bmC = image("beam_c", tone((104, 50, 46), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
+bmK, bmH = t_beam(); bmC = image("beam_c", tone((104, 50, 46), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((192, 195, 197), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
 wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)

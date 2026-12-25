@@ -53,7 +53,7 @@ export function createPanel(G) {
     beat(main, sub, { name, small, at = 1.4 } = {}) { api.off(); box.innerHTML = `<p>${who(name)}${esc(main)}</p>` + (sub ? `<p class="sub${small ? ' small' : ''}">${esc(sub)}</p>` : ''); beat = { age: 0, at, left: Infinity, sub: box.querySelector('.sub') }; show(true); return beat; },
     more() { if (beat) beat.at = 0; }, get full() { return !beat?.sub || beat.age >= beat.at; },
     aside(n, t) { if (!q) return; let d = box.querySelector('.asides'); if (!d) { d = document.createElement('div'); d.className = 'asides'; q.el.before(d); } const p = document.createElement('p'); p.innerHTML = who(n) + esc(t); d.replaceChildren(p); void p.offsetWidth; p.classList.add('on'); q.asides = []; },
-    linger(s) { if (beat) beat.left = s; }, off() { beat = null; if (q) { const { done } = q; q = null; done(-1); } show(false); },
+    linger(s) { if (beat) beat.left = s; }, get left() { return beat && beat.left < 99 ? beat.left : 0; }, off() { beat = null; if (q) { const { done } = q; q = null; done(-1); } show(false); },
     // a question laid over another one: the one below waits, and comes back as it was
     push() { saved = { q, beat, nodes: [...box.childNodes], on: box.classList.contains('on') }; q = beat = null; }, pop() { if (!saved) return; const s = saved; saved = null; box.replaceChildren(...s.nodes); q = s.q; beat = s.beat; show(s.on); if (q) { G.input.lock = false; q.age = Math.min(q.age, q.wait); } },
     drop() { saved = null; },

@@ -5,12 +5,15 @@ const SCENT = [['Orange blossom', 0xf6cf86, 0xffd9a0, 'Her', 'Orange blossom. Fo
 
 const GLOW = .85;                                                            // how much of the light on the curtain comes through it
 
+import { contact } from './contact.js';
+import { enamel } from './enamel.js';
 export default {
   colliders: [
     { x: -10.445, z: -.5, w: .77, d: 2.06, h: .60 }, { x: -9.5, z: .16, w: .46, d: .74, h: .93 }, { x: -8.505, z: .255, w: 1.27, d: .58, h: .97 },   // tub, toilet, vanity
     { x: -7.775, z: .27, r: .10, h: .6 }, { x: -8.055, z: -1.402, w: .75, d: .05, ry: .157, h: 2 }                                                      // plant, the open door
   ],
   setup(G, part) {
+    contact(G, part); const whites = []; part.root.traverse(o => { if (o.isMesh && [o.material].flat().some(m => m.name === 'tub')) whites.push(o); }); const enamels = enamel(whites);
     const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), say = (t, w) => G.ui.say(t, w ? { who: w.name } : {}), snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'bathroom:' + k, c), jobs = new Set(), calm = G.still ? .35 : 1, H = G.house.HOME;
     const mesh = o => { let m = null; o?.traverse(q => { if (q.isMesh) m ??= q; }); return m; };
     const run = (secs, f) => new Promise(done => { let t = 0; const j = dt => { t += dt; f(min(1, t / secs), t, dt); if (t >= secs) { jobs.delete(j); done(); } }; jobs.add(j); });
@@ -154,6 +157,6 @@ export default {
     G.interact.add({ id: 'washlet', object: ld, at: V(-9.5, .66, .0), r: 1.6, first: .12, label: 'Greet the throne', use: () => together(async (me, o) => {
       if (!ld) return; await lookAt(me, -9.5, .75, .05, .4); snd('chime', V(-9.5, .8, .2), .5); try { await run(1.5, k => { const e = k < .85 ? 1.04 * ease(k / .85) : 1.04 - .04 * ease((k - .85) / .15); ld.rotation.x = 1.52 * e; }); await say([['It stands up when I walk in. Nobody else does that.', G.him], ['It has more buttons than our car.', G.her], ['Good evening to you too.', me]][met++ % 3][0], [G.him, G.her, me][(met - 1) % 3]); await run(1.9, k => { ld.rotation.x = 1.52 * (1 - ease(k)); }); snd('tap', V(-9.5, .6, .1), .3); } finally { ld.rotation.x = 0; } did('washlet'); }) });
 
-    return { off, get wet() { return wet; }, update(dt) { waves(dt); drift(dt); breathe(dt); cloth(dt); tap(dt); dry(dt); if (tintTo) { if (scented > 0 && (scented -= dt) <= 0) tintTo.copy(plain); wn.color.lerp(tintTo, 1 - exp(-(scented > 0 ? .55 : .12) * dt)); } } };
+    return { off, get wet() { return wet; }, update(dt) { enamels(dt); waves(dt); drift(dt); breathe(dt); cloth(dt); tap(dt); dry(dt); if (tintTo) { if (scented > 0 && (scented -= dt) <= 0) tintTo.copy(plain); wn.color.lerp(tintTo, 1 - exp(-(scented > 0 ? .55 : .12) * dt)); } } };
   }
 };

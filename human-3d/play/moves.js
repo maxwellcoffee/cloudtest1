@@ -204,7 +204,7 @@ class Rig {
   // lays A over C with strength e; hands by weight, trunk added
   over(C, A, e, trunk) { for (let i = 0; i < AIM; i++) C[i] += A[i] * e * trunk; C[AIM] = max(C[AIM], A[AIM] * e); for (const o of [R, L]) { const a = A[o] * e; if (a < 1e-5) continue; const t = a / (a + C[o] * (1 - a)); for (let i = 1; i < HAND; i++) C[o + i] = mix(C[o + i], A[o + i], t); C[o] = a + C[o] * (1 - a); } for (const o of [FL, FR]) { const a = max(A[o], A[o + KW]) * e; if (a > 1e-5) for (let i = 0; i < 12; i++) C[o + i] = mix(C[o + i], A[o + i], C[o] < .01 && i > 0 && i < 7 ? 1 : a); if (A[o + HEEL]) C[o + HEEL] = max(C[o + HEEL], A[o + HEEL] * e); } }
   endAct(a) { a.done?.(); a.done = null; }
-  rest(k = 1) { this.blockOn ? this.play(this.blockSrc(), .30 * k) : this.guardOn ? this.play(this.guardSrc(), .45 * k) : this.play(null, .55 * k); }
+  rest(k = 1) { this.blockOn ? this.play(this.blockSrc(), .30 * k) : this.guardOn ? this.play(this.guardSrc(), .45 * k) : this.lower(.55 * k); }
   ready() { const w = this.w, on = this.guardOn || this.blockOn; if (!on) w.face = null; w.stance = on ? GUARD[w.id].stance : null; }
 
   // ---- lays the channels on the skeleton
@@ -298,6 +298,9 @@ class Rig {
   flush() { this.idle = 0; for (const j of this.jobs.splice(0)) j.done(); for (const a of this.acts.splice(0)) this.endAct(a); const s = this.seat; if (s) { s.u = s.dir > 0 ? 1 : 0; s.done(); } else if (this.src?.at?.length || this.striking || this.knee) { this.abort(); this.play(null, .4); } }
   // out of a seat at once (a fight starts), and whatever was still on its way to one is off
   leave() { this.sitId = (this.sitId ?? 0) + 1; if (this.walk) { this.walk(); this.walk = null; this.w.go = null; } const s = this.seat; this.seat = null; this.turning = 0; if (s) s.done(); this.w.pin = null; this.let(); }
+
+  // ---- blade down: in a pause of the fight the sword hangs beside the leg, point ahead of the foot and clear of the partner. Once it has gone from the hand, the arm falls back by itself
+  lower(blend) { if (this.G.mode !== 'fight' || !this.armed()) return this.play(null, blend); let e = 1; const h = this.him; this.play({ key: 'lower', f: (C, t, _, dt) => { e = clamp(e + (this.armed() ? 4 : -2.2) * dt, 0, 1); if (e > 0) hand(C, 'R', ease(e), v3(h ? -.36 : -.38, -.93 + .006 * sin(t * 1.6), .20), v3(-.20, -.80, .57), v3(0, 0, 0), 1, 1, .12); } }, blend); }
 
   // ---- standing ready
   guardSrc() { const g = GUARD[this.w.id]; return { key: 'guard', f: (C, t) => { fill(C, g); const br = sin(t * 1.9), q = 1 - this.w.m; C[B + 1] += .006 * br * q; C[R + 2] += .018 * br; C[R + 1] += .012 * sin(t * .95) * q; C[R + F_] += .03 * sin(t * .8); C[B] += .010 * sin(t * .7) * q; C[S] += .012 * br; if (!this.him) { C[L + 2] += .03 * sin(t * 1.3); C[L + 1] += .02 * sin(t * .9 + 1); } } }; }
@@ -503,7 +506,7 @@ export default async function (G) {
     // resolves when the blade lands; the result's 'done' is the promise of the whole movement
     strike: (w, kind = 'slash', { target } = {}) => kind === 'twin' || !w ? M.twin({ target }) : rig(w).strike(kind, vec(target)),
     cast: (w, { target } = {}) => w ? rig(w).cast(vec(target)) : both(g => g.cast(vec(target))), block: (w, on = true) => { w ? rig(w).block(on) : [A, D].forEach(g => g.block(on)); }, flinch: (w, dir) => rig(w).flinch(dir), kneel: w => w ? rig(w).kneel() : both(g => g.kneel()),
-    rest: w => { for (const g of w ? [rig(w)] : [A, D]) { g.guardOn = g.blockOn = false; if (g.seat) { g.sitId = (g.sitId ?? 0) + 1; g.stand(); continue; } g.leave(); g.abort(); g.w.stance = null; g.play(null, .7); } },
+    rest: w => { for (const g of w ? [rig(w)] : [A, D]) { g.guardOn = g.blockOn = false; if (g.seat) { g.sitId = (g.sitId ?? 0) + 1; g.stand(); continue; } g.leave(); g.abort(); g.w.stance = null; g.lower(.7); } },
     hold: (on = true) => { holding = on; }, get holding() { return holding; }, seated: w => !!rig(w).seat, busy: w => { const g = rig(w); return !!(g.striking || g.acts.length || g.jobs.length); }, tables: CUTS,
     twin: ({ target } = {}) => { const t = vec(target); let n = 0, go; const both = new Promise(r => go = r), sync = () => { if (++n === 2) go(); return Promise.race([both, G.wait(1.2)]); }; return Promise.all([A.strike('twin', t, { sync }), D.strike('twin', t, { sync })]).then(([a, b]) => ({ done: Promise.all([a.done, b.done]) })); }
   };

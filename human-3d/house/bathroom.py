@@ -22,7 +22,7 @@ for k in range(1500):                                # terry: thousands of littl
     cx, cy, r, a = g.random() * T, g.random() * T, g.uniform(3.2, 5.5), g.uniform(0, pi); dx, dy = (xx - cx + T / 2) % T - T / 2, (yy - cy + T / 2) % T - T / 2; u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a); q = 1 - (u / r) ** 2 - (v / r * 1.9) ** 2; loops = np.maximum(loops, np.where(q > 0, np.sqrt(np.maximum(q, 0)) * g.uniform(.5, 1), 0))
 terry_n = image("terry_n", nmap(loops, 1.5), True); terry_c = image("terry_c", np.repeat((.62 + .38 * loops)[..., None], 3, 2))
 weave = .5 + .25 * np.sin(xx / T * 2 * pi * 40) * np.where(np.sin(yy / T * 2 * pi * 40) > 0, 1, -1) + .5 * noise(T, T, (6, 40), 5); weave_n = image("weave_n", nmap(weave, .55), True)
-porc = mat("porcelain", L(243, 242, 240), .16); acryl = mat("tub", L(241, 240, 236), .22); cream = mat("counter", L(241, 237, 228), .20)
+porc = acryl = mat("tub", L(242, 241, 238), .18); cream = mat("counter", L(241, 237, 228), .20)
 panel = mat("surround", L(246, 245, 242), .34); steel = mat("steel", L(172, 168, 162), .30, 1.); chrome = mat("chrome", L(220, 220, 222), .10, 1.)
 W = noise(512, 512, (3, 60), 11, 4); W2 = noise(512, 512, 5, 12); W3 = noise(512, 512, (8, 90), 13, 3); worn = np.clip((W3 - .60) * 6, 0, 1) * np.clip((W2 - .52) * 5, 0, 1)
 wood = np.array([.074, .048, .056]) * (.62 + .75 * W[..., None]) + worn[..., None] * np.array([.15, .075, .06])
@@ -34,7 +34,6 @@ def terrycol(name, c):                               # one material per towel co
 orchid, magenta, white_t = terrycol("t_orchid", L(206, 82, 204)), terrycol("t_magenta", L(190, 12, 126)), terrycol("t_white", L(243, 239, 232))
 cotton = mat("cotton", L(241, 238, 232), .92, normal=weave_n, two=True, scale=7)
 H = 256; v = np.linspace(0, 1, H)[:, None]; vk = .12 * v + .88 * v ** 3.2; ombre = np.array([232, 134, 162]) * (1 - vk) + np.array([246, 112, 106]) * vk; ombre = np.repeat(ombre[:, None], 64, 1) / 255 * (.96 + .08 * noise(H, 64, (3, 8), 21)[..., None]); hem = np.zeros(H); hem[int(H * .020)] = hem[int(H * .968)] = 1; ombre *= (1 - .20 * hem)[:, None, None]
-pink = mat("curtain", (.8, .3, .3), .62, image=image("ombre", ombre), two=True)
 amber = mat("amber", (.40, .135, .0), .08, alpha=.88); clear = mat("clear", L(214, 226, 218), .06, alpha=.34); water = mat("water", L(172, 214, 190), .05, alpha=.52)
 matte, gloss = vcol(), vcol("gloss", .22); leafm = vcol("leaf", .5, True); dark = mat("darkglass", L(26, 20, 34), .10)
 ledg, ledr = mat("led_g", (0, 0, 0), .5, emit=(.02, 1, .12, .20)), mat("led_r", (0, 0, 0), .5, emit=(1, .03, .01, .26)); rose = mat("roseglass", L(236, 150, 178), .10)
@@ -128,7 +127,7 @@ BY, BZ = 1.335, -1.462; pipe("tbar", [(-9.50, BY, BZ), (-8.62, BY, BZ)], .009, c
 for x in (-9.49, -8.63): box("post", .022, .030, BZ - Z0 + .012, (x, BY - .015, (BZ + Z0) / 2), chrome, bevel=.006, seg=3); box("rosette", .048, .048, .008, (x, BY - .024, Z0 + .005), chrome, bevel=.003)
 
 # ------------------------------------------------------------------ the curtain: real folds, gathered at the south end and hanging outside the tub
-CZ0, CZ1, CT, CB, NF, NR = Z1 - .035, -.250, RY - .030, .505, 7, 9
+CZ0, CZ1, CT, CB, NF, NR = Z1 - .035, -.250, RY - .030, .505, 7, 12
 wid = np.array([1.05, .66, 1.12, 1.42, .74, 1.20, .81]); wid /= wid.sum(); cumw = np.concatenate([[0], np.cumsum(wid)]); deep = np.array([.052, .078, .058, .094, .066, .084, .050]); lean = np.array([.3, -.5, .6, .1, -.7, .5, .2]); ph2 = rng.uniform(0, 6.28, 6)
 def drape(p, t):                                      # p: which fold (0..NF), t: 0 at the rod, 1 at the hem. Seven soft folds, no two alike; two pairs run together on the way down
     k = min(NF - 1, int(p)); f = p - k; c = np.arange(NF) + .5; d = np.interp(p, c, deep) * (1 + .30 * np.interp(p, c, lean) * math.sin(2.2 * t + .4)); h = (.5 - .5 * math.cos(2 * pi * f)) ** .82
@@ -142,8 +141,19 @@ pp = np.linspace(0, NF, 1401); q = np.array([drape(p, .55) for p in pp]); arc = 
 def fold(u, v):
     t = 1 - v; p = float(np.interp(u, arc, pp)); x, y, z = drape(p, t); g = 1 - smooth(0, .095, t); a = 2 * pi * (NR - 1) * u     # small gathers at the rings, gone a hand further down
     return x + .013 * math.cos(a) * g, y - .013 * math.sin(a / 2) ** 2 * (1 - smooth(0, .05, t)) + .007 * math.sin(9 * u + ph2[3]) * smooth(.8, 1, t) - .004 * math.sin(23 * u) * smooth(.9, 1, t), z + .004 * math.sin(2 * a) * g
-CU, CV = 180, 42; cur = surf("curtain", lambda u, v: fold(u, v), CU, CV, pink)
-for lp, l in zip(cur.data.loops, cur.data.uv_layers[0].data): j, i = divmod(lp.vertex_index, CU + 1); l.uv = (1.9 * i / CU, j / CV * .97 + .015)
+# the cloth itself really hangs (drape.Cloth): the rings hold it, everything between them falls as it likes, the hem leans against the outside of the tub
+def hang(ver=1, CU=180, CV=48, NVs=150, WS=1.85, HS=1.63):
+    KC = BUILD.parent / "w_house" / "bathroom"; zr = np.array([fold(k / (NR - 1), 1)[2] for k in range(NR)]); U, V_ = np.meshgrid(np.linspace(0, 1, CU + 1), np.linspace(0, 1, NVs + 1)); t = 1 - V_; r_ = np.random.default_rng(12); n1 = D.slow(NVs + 1, CU + 1, 26, 3); z = np.interp(U * (NR - 1), np.arange(NR), zr)
+    f = U * (NR - 1); amp = np.interp(f, np.arange(NR - 1) + .5, r_.uniform(.036, .070, NR - 1)); lead = np.interp(f, np.arange(NR - 1) + .5, r_.choice([-1, 1], NR - 1) * .010); x = RX + amp * np.abs(np.sin(np.pi * f)) ** .8 * (.55 + .45 * np.minimum(1, t * 4)) + .004 * n1 + .085 * t; P0 = np.stack([x, CT - t * HS * .985, z + lead * np.sin(2 * np.pi * f)], -1)
+    pin = [int(round(k * CU / (NR - 1))) for k in range(NR)]; top = np.arange((CU + 1) * NVs, (CU + 1) * (NVs + 1)); pins = sorted({int(top[min(CU, max(0, i + d))]) for i in pin for d in (0, 1 if i < CU else -1)}); P0[-1, :, 1] -= .012 * np.abs(np.sin(np.pi * f[-1])); q = D.Cloth(); q.add(P0, (WS, HS), bend=.010, shear=.12, squash=.5, pins=pins)
+    V = q.run([D.box_s((RX - .355, .27, .5), (.335, .295, 1.2), .03, mu=.4), D.plane_s((0, 0, -1), -(Z1 - .008), .3)], 2.4, KC, "curtain", thick=.009, dist=.004, mu=.4, damp=1.4, ver=ver)[0]
+    V = D.gsmooth(V, 1); px = (1024, 640); size = (WS, HS); G = D.resample(V, CU, CV, 0); y_ = (np.arange(px[0]) + .5) / px[0] * HS; fine = D.creases(*px, size, 90, (.05, .30), (.003, .008), .16, 6, turn=lambda x, y: pi / 2, jitter=.5, bend=2)
+    for y0, d_ in ((.42, 1), (.83, -1), (1.24, 1)): fine += (.0009 * d_ * np.exp(-((y_ - y0) / .004) ** 2))[:, None] * (.5 + .5 * D.slow(*px, 50, int(y0 * 90)))            # three lines from the packet it came in
+    fine -= .0016 * (np.exp(-((y_ - .038) / .0025) ** 2) + np.exp(-((y_ - HS + .034) / .0025) ** 2))[:, None]; v = np.linspace(0, 1, px[0]); om = np.stack([np.interp(v, (0, .22, .52, .80, 1), q) for q in ((222, 228, 234, 240, 243), (104, 106, 106, 78, 62), (130, 144, 162, 104, 70))], -1)[:, None].repeat(px[1], 1) / 255      # coral at the rod, pink half way, paler and warmer at the hem
+    op = D.seen(V, reach=.10, rays=36); op = (op + D.seen(V, reach=.10, rays=24, side=-1)) / 2; th = D.threads(*px, size, .0022, .014, .3, 7, .02) * D.up(D.lie(V, (.75, .1, -.65), .16), *px); hm = (y_ < .036) | (y_ > HS - .032); th = th * np.where(hm, .86, 1)[:, None]      # two layers at the hems let less light through
+    pic = D.dyed(om, op, th * (1 - .15 * D.cavity(fine, size, (.005, .014), (.0008, .002))), .60, (.05, 1., .85), px); m = mat("curtain", (.8, .3, .3), .70, image=image("curtain_c", pic), normal=image("curtain_n", D.folds_down(V, G, px, fine + D.weave(*px, size, .005, .00008, 4), size), True), two=True)
+    return D.sheet("curtain", D.B(G), m, under=False)
+cur = hang()
 ix("curtain", cur); pivot(cur, RX, RY, CZ0)
 rg = []
 for k in range(NR): z = fold(k / (NR - 1), 1)[2] + (.006 if k == NR - 1 else -.004 if k == 0 else 0); q = tube("rg", [(RX + .021 * math.cos(a), RY - .010 + .027 * math.sin(a), z + .004 * math.sin(a * 2)) for a in np.linspace(0, 2 * pi, 8, endpoint=False)], .0018, chrome, 6, closed=True, res=3); rg.append(q)
@@ -305,11 +315,12 @@ for z, t, l, w, m, s in ((-.345, 1.735, .62, .30, white_t, 4), (-.125, 1.70, .50
     hung("hung", z, t, l, w, m, s); flange(X1, t + .010, z, (-1, 0, 0), .020, chrome); pipe("hook", [(X1 - .004, t + .010, z), (X1 - .040, t + .002, z), (X1 - .058, t + .012, z), (X1 - .060, t + .032, z)], .0045, chrome, 8)
 
 # ------------------------------------------------------------------ the white mat: a big soft bath cloth, pushed together where feet leave it
-def mat_cloth(at=(-9.60, -.56), ry=16, W_=.60, D_=.82, nx=62, nz=84):
-    """an old bath towel used as a mat, let fall and pushed together by feet: long low folds, soft corners, a real hem all round"""
-    U, V_ = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); n1, n2, n3_ = [D.slow(nz + 1, nx + 1, q, k) for q, k in ((9, 3), (9, 4), (5, 5))]; a, b = U * W_ * .80 + .020 * n1, V_ * D_ * .84 + .020 * n2; c_, s_ = math.cos(math.radians(ry)), math.sin(math.radians(ry))
-    t = .8 * U + .6 * V_ * D_ / W_; h = .024 * (1 + np.sin(2 * math.pi * (2.3 * t + .45 * n1))) * np.clip(.6 + .8 * n2, 0, 1.4) + .014 * (1 + np.sin(2 * math.pi * (2.0 * V_ - .6 * U + .4 * n2))) + .003 * n3_
-    V = D.drop(np.stack([at[0] + a * c_ + b * s_, F + .010 + h, at[1] - a * s_ + b * c_], -1), (W_, D_), [D.sd_floor(F)], BUILD.parent / "w_house" / "bathroom", "bathmat", steps=110, bend=.16, thick=.011, dist=.004, mu=.9, damp=.95); return D.sheet("mat", D.B(D.gsmooth(V, 1)), cotton, (0, 0, W_, D_), thick=.009, lip=2, back=.02)
+def mat_cloth(at=(-9.60, -.56), ry=16, W_=.62, D_=.86, nx=62, nz=84):
+    """an old bath towel used as a mat: thin terry that lies flat on the boards, with a few low creases where feet pushed it and one corner turned a little"""
+    U, V_ = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); n1, n2, n3_ = [D.slow(nz + 1, nx + 1, q, k) for q, k in ((9, 3), (9, 4), (5, 5))]; a, b = U * W_ * .88 + .034 * n1, V_ * D_ * .85 + .036 * n2; c_, s_ = math.cos(math.radians(ry)), math.sin(math.radians(ry))
+    h = .030 * np.exp(-((V_ + .16 + .5 * U + .06 * n1) / .045) ** 2) + .024 * np.exp(-((V_ - .22 - .35 * U + .05 * n2) / .04) ** 2) * np.clip(1.2 - U * 2, 0, 1) + .003 * (n3_ + 1.5)
+    q = D.Cloth(); q.add(np.stack([at[0] + a * c_ + b * s_, F + .008 + h, at[1] - a * s_ + b * c_], -1), (W_, D_), bend=.03, shear=.6, squash=1.); V = q.run([D.plane_s((0, 1, 0), F + .0035)], .8, BUILD.parent / "w_house" / "bathroom", "bathmat", thick=.006, dist=.003, mu=.9, damp=3.5, ver=3)[0]
+    log("mat height", (V[..., 1].max() - F).round(3)); return D.sheet("mat", D.B(D.gsmooth(V, 1)), white_t, (0, 0, W_, D_), thick=.0055, lip=2, back=.02)
 mat_cloth()
 # ------------------------------------------------------------------ the sill: scents and treasures against the light. South to north as in the pictures
 SX, SYL = -10.845, 1.6045
@@ -371,6 +382,8 @@ def inside_out():                                       # every closed piece mus
         bm.free()
     return bad
 bad = inside_out(); log("inside out:", len(bad), bad[:20]); assert not bad
+from contact import contact
+contact([("counter", CT_, VX0 - .014, VX1 + .014, VZ0 - .032, Z1 - .024), ("tank", TT, TX - .226, TX + .226, .335, .526)], window=(-1, -.35), size=512)
 if "raw" not in sys.argv: finish(quality=80, short=False)
 # the curtain and the towels' light comes through them: only the .blend for the light bake knows this, the glb keeps its plain material
 for nm, k in (("curtain", .5), ("cotton", .12)):

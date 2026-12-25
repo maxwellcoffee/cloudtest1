@@ -222,7 +222,7 @@ export default async function (G) {
   let idleT = 0, moved = 0, still = 0, room = null, roomT = 0, out = false, outT = 0, dist = 0, farOut = false, tick = 0, nextTalk = 80, thinking = false; const porch = H.at(8.4, 0, 1.65);
   const NUDGE = [26, 60, 110, 190, 320], stand = s => still > s && !G.moves?.seated?.(G.me), close = () => hypot(G.me.pos.x - G.other.pos.x, G.me.pos.z - G.other.pos.z) < 2.3;
   const at = w => !w || (w === 'in' ? !out : w === 'out' ? out && outT > 4 : w === 'porch' ? out && hypot(G.me.pos.x - porch.x, G.me.pos.z - porch.z) < 6 : room === w && roomT > 1.5);
-  const quiet = () => { const d = D(); if (d) d.quiet = scene || winding || talking || !begun || hanging || !dids && !T.heads && T.clock - (T.up ?? 0) < 70; };
+  const quiet = () => { const d = D(); if (d) d.quiet = scene || winding || talking || !begun || hanging || !dids && !T.heads && T.clock - (T.up ?? 0) < 40; };
   const recall = e => { let t = -1; for (const k of e.did) { if (T.t[k] === undefined) return false; t = max(t, T.t[k]); } return T.clock - t >= (e.after ?? 25) && at(e.at) && (!e.far || farOut) && (!e.back || (T.homeAt ?? -1) > t && T.clock - T.homeAt < 25) && (!e.need || healed(e.need)) && (!e.healed || (Array.isArray(e.healed) ? e.healed.every(healed) : S.healed.length >= e.healed)); };
 
   // one thing at a time, the most pressing first. Returns a promise while something is being said, or nothing

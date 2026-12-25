@@ -17,7 +17,7 @@ def ramp(t, stops):
     ks = [k for k, _ in stops]; cs = np.array([rgb(c) for _, c in stops]); return np.stack([np.interp(t, ks, cs[:, i]) for i in range(3)], -1)
 def birch():   # grain runs along u; one repeat is 1 m x 1 m
     n = 1024; g = noise(n, n, 26, 2, 1, 3); fine = noise(n, n, 200, 5, 2, 2); fl = noise(n, n, 5, 9, 3, 3); v = np.arange(n)[:, None] / n; ring = .5 + .5 * np.sin((v * 34 + 5 * noise(n, n, 3, 1.5, 4, 3)) * 2 * np.pi); t = .40 * g + .16 * fine + .20 * ring + .24 * fl
-    a = ramp(t, [(.15, "c89d69"), (.45, "ddb886"), (.65, "e6c597"), (.95, "efd6ae")]); return a * (1 - .05 * (fine[..., None] > .8))
+    a = ramp(t, [(.15, "c89d69"), (.45, "ddb886"), (.65, "e6c597"), (.95, "efd6ae")]); return a * (1 - .05 * (fine[..., None] > .8)) * (1., .945, .885)      # as warm as in the pictures
 def marble():  # charcoal mat with poured white swirls running down its length
     h, w = 420, 1024; Y, X = np.meshgrid(np.linspace(0, .67, h), np.linspace(0, 1.83, w), indexing="ij"); a = noise(h, w, 2.2, 3.2, 11, 3); b = noise(h, w, 3, 5, 12, 4); zone = noise(h, w, 2.2, 2.4, 13, 2); wide = noise(h, w, 5, 9, 16, 3); base = np.ones((h, w, 3)) * rgb("22282b") * (.88 + .20 * noise(h, w, 90, 240, 14, 2))[..., None]
     q = Y * 9 + 5.2 * (a - .5) + 1.5 * (b - .5) + .55 * np.sin(X * 3.1 + 2 * a); gy, gx = np.gradient(q); gr = np.hypot(gy, gx) * 420 / .67 / 9 + .05
@@ -51,24 +51,40 @@ def basket():
 # spines: 64 columns by 4 rows of invented, wordless book backs; row 0 also holds paper
 CC, CR, AT = 48, 4, 1024
 def spines(cols):
-    im = Image.new("RGB", (AT, AT), "#e9e1cf"); d = ImageDraw.Draw(im); r = np.random.default_rng(9); cw, ch = AT / CC, AT / CR
+    """each back is painted on its own, large, then set into its cell: cloth with gilt lines, paperbacks with a picture strip and white creases, thin matte ones, sets that belong together. Titles are invented"""
+    from PIL import ImageFont; FD = "/usr/share/fonts/truetype/"; fonts = [FD + f for f in ("dejavu/DejaVuSans-Bold.ttf", "dejavu/DejaVuSerif-Bold.ttf", "crosextra/Carlito-Bold.ttf", "crosextra/Caladea-Bold.ttf", "liberation/LiberationSansNarrow-Bold.ttf", "crosextra/Caladea-Italic.ttf")]
+    def font(k, z):
+        try: return ImageFont.truetype(fonts[k], z)
+        except OSError: return ImageFont.truetype(fonts[0], z)
+    words = "WATER,GARDEN,STONES,HERBAL,ATLAS,WEAVING,DANCE,COLOR,BIRDS,TREES,LIGHT,BREATH,STRETCH,POEMS,DREAMS,SEWING,SKY MAPS,DESERT PLANTS,NIGHT WALKS,FOLDING PAPER,CLAY AND FIRE,MOON CALENDAR,Small Rooms,The Quiet Hour,Letters Home,Salt Road,Soup and Bread,Wild Honey,Rain Book,Old Songs,How to Rest,String Figures,Wool,Natural Dyes,The Open Hand,Seeds,Masks,Rivers,Tea,Bones and Joints,Paper Moon,Kites".split(",")
+    im = Image.new("RGB", (AT, AT), "#e9e1cf"); d = ImageDraw.Draw(im); r = np.random.default_rng(9); cw, ch = AT / CC, AT / CR; W_, H_ = 128, 1536; T_ = lambda q: tuple(int(v) for v in np.clip(q, 0, 255)); last = None; order = list(r.permutation(len(words)))
     for i, c in enumerate(cols):
-        x0, y0 = (i % CC) * cw, (i // CC) * ch; c = np.array(c) * 255; T_ = lambda q: tuple(int(v) for v in np.clip(q, 0, 255)); d.rectangle([x0, y0, x0 + cw, y0 + ch], fill=T_(c)); L = c.mean(); ink = c * .35 if L > 130 else c * .4 + 150; alt = c * (.7 if L > 120 else 1.5) + r.normal(0, 14, 3); style = r.integers(5)
-        if style in (0, 3): [d.rectangle([x0, y0 + ch * q, x0 + cw, y0 + ch * (q + .012)], fill=T_(ink)) for q in (.07, .10, .86, .89)]
-        if style in (1, 4): d.rectangle([x0, y0 + ch * .70, x0 + cw, y0 + ch * (.80 + .1 * r.random())], fill=T_(alt))
-        if style == 2: d.rectangle([x0, y0, x0 + cw, y0 + ch * .18], fill=T_(alt)); d.ellipse([x0 + cw * .3, y0 + ch * .90, x0 + cw * .7, y0 + ch * .90 + cw * .4], fill=T_(ink))
-        if r.random() < .7:                                            # a faint rubbed streak where a title would be, never letters
-            q = r.uniform(.25, .65); a = r.uniform(.2, .4); b = a + r.uniform(.12, .32); x = x0 + cw * r.uniform(.40, .52); d.line([(x, y0 + ch * a), (x, y0 + ch * b)], fill=T_(ink * q + c * (1 - q)), width=int(r.integers(2, 6)))
-            if r.random() < .4: d.line([(x0 + cw * .3, y0 + ch * (b + .06)), (x0 + cw * .3, y0 + ch * (b + .14))], fill=T_(ink * .4 + c * .6), width=2)
-        d.rectangle([x0, y0, x0 + 1.5, y0 + ch], fill=T_(c * .72)); d.rectangle([x0 + cw - 2, y0, x0 + cw, y0 + ch], fill=T_(c * .8))
-    y0 = (CR - 1) * ch; d.rectangle([0, y0, AT, AT], fill="#e7dfcd"); [d.line([(0, y), (AT * .24, y)], fill="#d4cab4", width=1) for y in range(int(y0), AT, 4)]    # page edges, left quarter
+        c = np.array(c) * 255; L = float(c @ (.21, .72, .07)); pale = L > 128; ink = c * .22 if pale else np.clip(c * .35 + 160, 0, 236); alt = np.clip(c * (.62 if pale else 1.7) + r.normal(0, 26, 3), 14, 245); gilt = np.array((196, 164, 92)); kind = r.choice(5, p=[.24, .30, .18, .14, .14])
+        if last and r.random() < .16: kind, seed, title, fk = *last[:2], words[order[i % len(words)]], last[3]      # the next volume of the same series
+        else: seed, title, fk = int(r.integers(1 << 30)), words[order[i % len(words)]], int(r.integers(len(fonts)))
+        last = (kind, seed, title, fk); q = np.random.default_rng(seed); b = Image.new("RGB", (W_, H_), T_(c)); e = ImageDraw.Draw(b)
+        if kind == 0:                                                                # cloth with foil lines
+            f = gilt if not pale or q.random() < .5 else ink; [e.rectangle([0, H_ * y, W_, H_ * (y + z)], fill=T_(f)) for y, z in ((.055, .004), (.068, .010), (.90, .010), (.918, .004))]; ink = f; e.rectangle([0, H_ * .10, W_, H_ * (.14 + .1 * q.random())], outline=T_(f), width=4) if q.random() < .4 else None
+        elif kind == 1:                                                              # paperback: a strip of its cover picture runs round the back
+            y0, y1 = (0, q.uniform(.16, .34)) if q.random() < .6 else (q.uniform(.62, .72), 1); n = 9; g = q.random((n + 1, 3)) * 90 - 45; ys = np.linspace(H_ * y0, H_ * y1, n + 1); [e.rectangle([0, ys[k], W_, ys[k + 1]], fill=T_(alt + g[k])) for k in range(n)]; [e.ellipse([x - z, y - z * 1.6, x + z, y + z * 1.6], fill=T_(alt * .5 + c * .3 + q.random(3) * 90)) for x, y, z in [(q.random() * W_, q.uniform(H_ * y0, H_ * y1), q.uniform(14, 48)) for _ in range(5)] if H_ * y0 + 60 < y < H_ * y1 - 60]
+        elif kind == 2: e.rectangle([0, 0, W_, H_ * q.uniform(.10, .22)], fill=T_(alt)); e.rectangle([0, H_ * .93, W_, H_], fill=T_(alt))
+        elif kind == 3: y = q.uniform(.30, .42); e.rectangle([0, H_ * y, W_, H_ * (y + .26)], fill=T_(np.clip(alt * .3 + (170 if not pale else 24), 0, 240))); ink = (np.array((30, 28, 28)) if not pale else np.array((225, 220, 208)))
+        z = int(q.uniform(56, 88)) if len(title) < 13 else int(q.uniform(46, 64)); F_ = font(fk, z); tw, th = [int(v) for v in ImageDraw.Draw(b).textbbox((0, 0), title, font=F_)[2:]]; t = Image.new("L", (tw + 8, th + 14), 0); ImageDraw.Draw(t).text((4, 2), title, font=F_, fill=255); t = t.rotate(-90, expand=True); y = int(H_ * (.32 if kind == 3 else q.uniform(.24, .34))); b.paste(T_(ink), ((W_ - t.width) // 2, y), t)
+        if q.random() < .75: z = 40; F_ = font(fk, z); w = "".join(chr(97 + int(k)) for k in q.integers(0, 26, int(q.integers(4, 8)))).capitalize(); tw = int(e.textlength(w, font=F_)); t = Image.new("L", (tw + 6, z + 14), 0); ImageDraw.Draw(t).text((3, 2), w, font=F_, fill=205); t = t.rotate(-90, expand=True); b.paste(T_(ink), ((W_ - t.width) // 2, min(int(H_ * .86) - t.height, H_ - t.height)), t)      # who wrote it: too small to read
+        if q.random() < .6: e.ellipse([W_ * .32, H_ * .945, W_ * .68, H_ * .945 + W_ * .36], fill=T_(ink)) if q.random() < .5 else e.rectangle([W_ * .34, H_ * .945, W_ * .66, H_ * .968], outline=T_(ink), width=6)
+        if r.random() < .07: e.rectangle([0, H_ * .80, W_, H_ * .87], fill=T_((226, 222, 206))); [e.line([(18, H_ * (.815 + .017 * k)), (W_ * r.uniform(.5, .85), H_ * (.815 + .017 * k))], fill=(90, 86, 80), width=7) for k in range(3)]   # a shelf mark
+        a = np.asarray(b).astype(float); hh = np.arange(H_)[:, None] / H_; ww = np.arange(W_)[None] / W_; nz = gaussian_filter(r.normal(0, 1, (H_, W_)), (26, 3)); nz /= abs(nz).max(); worn = np.clip(1 - np.minimum(hh, 1 - hh) / (.012 + .02 * r.random()) + nz * .9, 0, 1) * (.55 if not pale else .25)
+        if kind in (1, 2) and r.random() < .7: worn = np.maximum(worn, sum(np.exp(-((ww - x - .02 * np.sin(hh * 9 + x * 40)) / .012) ** 2) * v for x, v in [(r.uniform(.15, .85), r.uniform(.12, .42)) for _ in range(3)]))     # creases from reading
+        rub = np.clip(c * .5 + 118, 0, 238) if not pale else np.array((168, 158, 140)); a = a * (1 - worn[..., None]) + rub * worn[..., None]; a *= (1 + .05 * nz[..., None]) * (1 - .10 * r.random() * hh[..., None]) * (1 - .34 * np.clip(abs(ww * 2 - 1) - .72, 0, 1)[..., None] / .28)      # light falls off towards both joints
+        x0, y0 = (i % CC) * cw, (i // CC) * ch; X0_, X1_ = round(x0), round(x0 + cw); im.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((X1_ - X0_, int(ch)), Image.LANCZOS), (X0_, int(y0)))
+    y0 = (CR - 1) * ch; d.rectangle([0, y0, AT, AT], fill="#e7dfcd"); [d.line([(0, y), (AT * .24, y)], fill=("#cdc2aa", "#d9cfba", "#c4b89f", "#ddd4c0")[int(r.integers(4))], width=1) for y in range(int(y0), AT, 3)]    # page edges, left quarter
     for px in (.27, .62):                                                                                                                                           # two printed-looking pages: only grey dashes
         x0, x1 = AT * px, AT * (px + .33); d.rectangle([x0, y0, x1, AT], fill="#f3ecdc"); y = y0 + 26
         while y < AT - 24:
             x = x0 + 28
             while x < x1 - 28: s = r.integers(8, 34); d.line([(x, y), (min(x + s, x1 - 28), y)], fill="#b9b1a2", width=2); x += s + 7
             y += 12 if r.random() < .85 else 24
-    return np.asarray(im.filter(ImageFilter.GaussianBlur(.5))).astype(float)[::-1] / 255
+    return np.asarray(im).astype(float)[::-1] / 255
 
 wood = mat("birch", image=image("birch", birch()), rough=.42); matte = vcol(); gloss = vcol("gloss", .20); mats = mat("yogamat", image=image("yogamat", marble()), rough=.82); silkm = mat("silk", (.0135, .013, .0155), .50, two=True); nylon = mat("nylon", (.014, .014, .016), .8); steel = mat("steel", (.40, .43, .46), .34, .75); chrome = mat("chrome", (.75, .75, .74), .16, 1.); red = mat("locker", (.64, .028, .021), .36)
 dancem = mat("dancer", (.36, .0012, .018), .36, .20); yan = mat("yantra", image=image("yantra", yantra()), rough=.6); oil = mat("rooster", image=image("rooster", rooster()), rough=.5); fur = mat("fur", (.80, .77, .72), 1., two=True); shade = mat("shade", (.80, .72, .58), .9, two=True, emit=(1, .62, .30, 0.)); brass = mat("brass", (.62, .40, .13), .26, 1.); weave = mat("basket", image=image("basket", basket()), rough=.85, scale=7)
@@ -108,19 +124,39 @@ for x in (X0 + .0125, X1 - .0125): across(box("leg", .025, TOP - .028 - F, .56, 
 box("rail", BW - .05, .13, .02, (XM, TOP - .16, ZB + .05), wood, bevel=.002)
 for k in (0, 1): y = LEV[4] + .02 - .06 * k; sweep("hook", [(X1, y, ZB + .20), (X1 + .035, y - .004, ZB + .205), (X1 + .06, y + .02, ZB + .215), (X1 + .085, y + .05, ZB + .22)], .005, chrome, n=6)
 # books: (count, colours, height range, thickness range)
-def jig(c, a): q = rgb(c); q = q * .84 + q.mean() * .16; return np.clip(q * rng.uniform(.88, 1.08) + rng.normal(0, a, 3), .02, .97)
+def jig(c, a): q = rgb(c); q = q * .84 + q.mean() * .16; return np.clip(q * rng.uniform(.86, 1.10) + rng.normal(0, a, 3), .115, .95)
+# every group: how many, their colours, heights, thicknesses, and how far the first and last of them lean (degrees; - tops to the left). Books that lean left rest on the one before them, so the lean only grows;
+# books that lean right rest on the one after them, so it only shrinks, down to one that stands.
 ROWS = [
- (LEV[3], 0, .05, 1.10, [(5, ["b01a20", "8c1420", "c22a2a"], (.19, .23)), (3, ["a03a3c", "b5383a", "7e2028"], (.20, .235)), (3, ["d9604a", "e2703f", "d88a72"], (.17, .22)), (4, ["efe2b0", "e8d9a0", "d9c98a"], (.19, .24)), (4, ["e6cf2e", "efdb3a", "d8bd3a"], (.18, .24)), (4, ["dcc0a0", "e3cdb2", "d9b79a"], (.23, .27)), (3, ["6f9a6a", "4a8a5e"], (.19, .23)), (3, ["3fae8c", "2f9a86"], (.23, .29)), (6, ["2f7f86", "2a6f7d", "3a8791"], (.21, .26)), (5, ["2b6fa0", "33649a", "2e4f86"], (.22, .27)), (4, ["5a4a92", "4a3b80", "6b57a0"], (.22, .26))]),
- (LEV[2], 1, .07, 1.17, [(4, ["1c2540", "16203a", "232c50"], (.23, .27)), (4, ["27508a", "2f64a4", "24457a"], (.22, .26)), (3, ["6fa3cf", "8fb8d8"], (.22, .25)), (5, ["3a3a56", "4c4766", "5b4f74"], (.20, .245)), (3, ["b84a72", "cc6488", "a83e62"], (.21, .25)), (2, ["c9a6bd", "b893b4"], (.21, .24)), (6, ["e8e4dc", "dedad2", "f0ece4"], (.21, .26)), (6, ["bdbab4", "a7a49e", "8f8d88"], (.21, .27)), (5, ["5b5f5c", "717570", "d6d3cc"], (.21, .26))]),
- (LEV[1], 2, .11, 1.17, [(10, ["17171a", "1f1f23", "111114", "2a262a"], (.19, .25)), (8, ["1c1c20", "262a2c", "33222a", "101013"], (.20, .245)), (16, ["ece9e2", "f3f0ea", "dcd8d0", "cfccc6"], (.19, .27)), (4, ["2a2a2e", "b9b6b0"], (.18, .23))]),
- (TOP, 3, .06, .40, [(3, ["d8c9b0", "a33a3a", "e6e2d8"], (.21, .24)), (6, ["1a1a1f", "242433", "2b2b2f"], (.21, .26))]),
- (TOP, 4, .47, .95, [(3, ["1c2a4a", "18181c"], (.22, .25)), (2, ["a02c38", "dfe3ea"], (.22, .25)), (3, ["d9cf5a", "2f5f4a", "3d7a5e"], (.22, .255)), (4, ["24483e", "1f3a34", "e9e6de"], (.22, .25))])]
-LEAN = {0: lambda q: 0, 1: lambda q: -.26 * max(0, (q - .52) / .48) ** .7 if q > .52 else 0, 2: lambda q: -.16 if .47 < q < .86 else 0, 3: lambda q: -.10 if q < .3 else -.52, 4: lambda q: .10 if q < .25 else .42}
+ (LEV[3], 0, .05, 1.14, [(1, ["b01a20"], (.235, .24), .030, 0, 0), (4, ["b01a20", "8c1420", "c22a2a"], (.185, .225), .020, 0, 0), (3, ["a03a3c", "b5383a", "7e2028"], (.20, .24), .024, -.6, -1.4), (3, ["d9604a", "e2703f", "d88a72"], (.16, .215), .018, 0, 0), (4, ["efe2b0", "e8d9a0", "d9c98a"], (.18, .24), .017, 0, 0), (4, ["e6cf2e", "efdb3a", "d8bd3a"], (.18, .245), .020, -.5, -1.2), (4, ["dcc0a0", "e3cdb2", "d9b79a"], (.225, .27), .022, 0, 0), (3, ["6f9a6a", "4a8a5e"], (.185, .23), .024, 0, 0), (2, ["3fae8c"], (.275, .29), .013, 0, 0), (1, ["2f9a86"], (.215, .22), .034, 0, 0), (6, ["2f7f86", "2a6f7d", "3a8791"], (.20, .26), .023, -.4, -1.0), (5, ["2b6fa0", "33649a", "2e4f86"], (.21, .275), .024, 0, 0), (4, ["5a4a92", "4a3b80", "6b57a0"], (.21, .262), .020, -1.2, -3.0)]),
+ (LEV[2], 1, .065, 1.19, [(4, ["1c2540", "16203a", "232c50"], (.225, .27), .024, 0, 0), (4, ["27508a", "2f64a4", "24457a"], (.215, .262), .026, 0, 0), (3, ["6fa3cf", "8fb8d8"], (.21, .25), .019, -.6, -1.0), (5, ["3a3a56", "4c4766", "5b4f74"], (.19, .245), .021, 0, 0), (3, ["b84a72", "cc6488", "a83e62"], (.20, .25), .023, -1.5, -2.2), (2, ["c9a6bd", "b893b4"], (.205, .24), .016, -2.6, -3.0), (6, ["e8e4dc", "dedad2", "f0ece4"], (.20, .262), .019, -4.0, -7.5), (6, ["bdbab4", "a7a49e", "8f8d88"], (.21, .27), .021, -10., -15.), (5, ["5b5f5c", "717570", "d6d3cc"], (.205, .26), .017, -17., -21.)]),
+ (LEV[1], 2, .11, 1.19, [(10, ["2a292e", "2f2f36", "26262b", "3a3338"], (.185, .25), .023, 0, 0), (8, ["2b2b32", "353b3e", "43303a", "28282c"], (.195, .245), .021, -.8, -2.0), (12, ["ece9e2", "f3f0ea", "dcd8d0", "cfccc6"], (.185, .27), .018, -3.6, -6.5), (3, ["ece9e2", "cfc9b8"], (.23, .27), .014, 0, 0), (2, ["2f2f34", "b9b6b0"], (.18, .235), .024, 0, 0), (4, ["dcd8d0", "33333a", "c9c2ae"], (.20, .25), .018, -2., -5.)]),
+ (TOP, 3, .035, .40, [(3, ["d8c9b0", "a33a3a", "e6e2d8"], (.215, .245), .022, 0, 0), (1, ["e6e2d8"], (.27, .272), .012, -15., -15.), (5, ["2b2b31", "33334a", "3d3a3f"], (.215, .262), .025, -22., -27.)]),
+ (TOP, 4, .455, .93, [(3, ["2a3a62", "2c2a30", "4a4f74"], (.225, .255), .026, 24., 23.), (3, ["dfe3ea", "a02c38", "d9cf5a"], (.225, .25), .017, 22., 20.), (4, ["2f5f4a", "3d7a5e", "e9e6de", "2c5a4e"], (.215, .255), .020, 17., 12.), (1, ["6e2632"], (.262, .264), .030, 0, 0), (1, ["35353d"], (.245, .247), .044, 0, 0)])]
+def corners(x, h, t, q):      # a back seen from the front, standing on its lowest corner
+    c, s = math.cos(q), math.sin(q); return [(x + u * c + v * s, v * c - u * s + max(0, t * s)) for u, v in ((0, 0), (t, 0), (t, h), (0, h))]
+def side(poly, y, right):     # how far a back reaches to that side at height y
+    X = []
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if min(y0, y1) - 1e-9 <= y <= max(y0, y1) + 1e-9: X += [x0, x1] if abs(y1 - y0) < 1e-9 else [x0 + (x1 - x0) * (y - y0) / (y1 - y0)]
+    return (max(X) if right else min(X)) if X else None
+def shelve(L, a, k):          # one after the other, each pushed left until it touches one that stands there already
+    done, xs = [[(a - .1, 0), (a, 0), (a, .5), (a - .1, .5)]], []
+    for h, t, q in L:
+        own = corners(0, h, t * k, q); x = -9
+        for p_ in done[-4:]:
+            for y in {v for _, v in own + p_}: l, r_ = side(own, y, False), side(p_, y, True); x = max(x, r_ - l) if l is not None and r_ is not None else x
+        xs.append(x); done.append(corners(x, h, t * k, q))
+    return xs, max(c for p_ in done[1:] for c, _ in p_)
 cols, BK = [], []; special = {(0, 1): "book_red", (1, 6): "book_blue", (2, 26): "book_white"}
 for y, rid, a, b, groups in ROWS:
-    L = [(jig(cs[rng.integers(len(cs))], .022), rng.uniform(*hr), rng.uniform(.014, .036)) for n, cs, hr in groups for _ in range(n)]; tot = sum(t / math.cos(LEAN[rid]((i + .5) / len(L))) for i, (_, _, t) in enumerate(L)); k = (b - a) / tot; x = X0 + a
-    for i, (c, h, t) in enumerate(L):
-        q = LEAN[rid]((i + .5) / len(L)); t *= k; cols.append(c); BK.append((special.get((rid, i)), x, y, q, h, t * .97, rng.uniform(.145, .185), ZB + DEEP - .035 - rng.uniform(0, .022), len(cols) - 1)); x += t / math.cos(q)
+    L, C_ = [], []
+    for n, cs, hr, th, l0, l1 in groups:
+        hs = [rng.uniform(*hr) for _ in range(n)]; [(L.append((h, th * rng.uniform(.62, 1.55), math.radians(l0 + (l1 - l0) * j / max(1, n - 1)))), C_.append(jig(cs[rng.integers(len(cs))], .022))) for j, h in enumerate(hs)]
+    lo, hi = .5, 2.2
+    for _ in range(22): k = (lo + hi) / 2; lo, hi = (k, hi) if shelve(L, a, k)[1] < b else (lo, k)
+    for i, ((h, t, q), x) in enumerate(zip(L, shelve(L, a, lo)[0])): cols.append(C_[i]); BK.append((special.get((rid, i)), X0 + x, y, q, h, t * lo - .0004, rng.uniform(.135, .19), ZB + DEEP - .030 - rng.uniform(0, .034) * (rng.random() < .75), len(cols) - 1))
+    log("shelf", rid, len(L), "books, thickness x", round(lo, 2))
 cols.append(np.array([.55, .74, .80]))
 assert len(cols) <= CC * (CR - 1), len(cols)
 bookm = mat("books", image=image("books", spines(cols)), rough=.6)
@@ -129,9 +165,9 @@ def book(h, t, d, i):      # stands on y=0, back towards +z at z=0, x 0..t; retu
     def slab(x0, x1, y0, y1, z0, z1, kind):
         b = len(V); V.extend([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
         for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3), (0, 2, 6, 4)):
-            Fc.append([b + j for j in q]); U.append([cu((V[b + j][0] - x0) / (x1 - x0), (V[b + j][1] - y0) / (y1 - y0)) if kind == "s" else cu(.12, (V[b + j][1]) / h) if kind == "c" else (.02 + .2 * (V[b + j][2] - z0) / (z1 - z0), .02 + .2 * (V[b + j][0] - x0) / (x1 - x0)) for j in q])
+            Fc.append([b + j for j in q]); U.append([cu((V[b + j][0] - x0) / (x1 - x0), (V[b + j][1] - y0) / (y1 - y0)) if kind == "s" else cu(.12, .46 + .08 * V[b + j][1] / h) if kind == "c" else (.02 + .2 * (V[b + j][2] - z0) / (z1 - z0), .02 + .2 * (V[b + j][0] - x0) / (x1 - x0)) for j in q])
     e = .0022; slab(0, e, 0, h, -d, -.002, "c"); slab(t - e, t, 0, h, -d, -.002, "c"); slab(e, t - e, .003, h - .004, -d + .005, -.003, "p")
-    b = len(V); n = 5
+    b = len(V); n = 4
     for yy in (0, h):
         for j in range(n): a = j / (n - 1); V.append((a * t, yy, -.002 + .22 * min(t, .03) * math.sin(math.pi * a)))
     for j in range(n - 1): Fc.append([b + j, b + j + 1, b + n + j + 1, b + n + j]); U.append([cu(j / (n - 1), 0), cu((j + 1) / (n - 1), 0), cu((j + 1) / (n - 1), 1), cu(j / (n - 1), 1)])
@@ -196,13 +232,28 @@ def fallen(name, w, d, at, c, seed, ry=0, gather=.78, amp=.03, on=(), thick=.004
     ca, sa = math.cos(math.radians(ry)), math.sin(math.radians(ry)); a, b = a + .012 * q(3), b + .012 * q(4); X = np.stack([at[0] + a * ca + b * sa, at[1] + .012 + max([0] + [o[1] for o in on]) + h, at[2] - a * sa + b * ca], -1)
     desk = D.sd_box((at[0], at[1] - .05, ZB + .32), (1, .05, .32), .004); rr = X[..., 1]; X[..., 1] = rr - .010; V = D.drop(X, (w, d), [desk] + [D.sd_height(o[0], base=at[1] - .01, lift=thick + .006) for o in on] + list(under), BUILD.parent / "w_house" / "movement", name.replace(" ", "_"), steps=36, bend=bend * .15, thick=.008, dist=thick * .9, mu=1., damp=.86)
     a_, b_ = np.meshgrid(np.linspace(-1, 1, n + 1), np.linspace(-1, 1, m + 1)); L = D.gsmooth(D.sample(V, .5 + a_ / 2 * (1 - .03 * np.abs(b_) ** 7), .5 + b_ / 2 * (1 - .03 * np.abs(a_) ** 7)), 1); L = D.above(L, [o_[0] for o_ in on], thick + .004) if on else L; o = D.sheet(name, D.B(L), matte, thick=thick, lip=1, back=.010); o.data.materials.clear(); tint(o, c); D.hollows(o, L, .7, .009, 8); return L, float(V[..., 1].max() - at[1])
-bagv = fallen("canvas bag", .34, .23, (X0 + .20, TOP, ZB + .45), (.74, .70, .60), 3, 14, .60, .030, thick=.006, n=26); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
-silk1 = fallen("silk scrap", .40, .26, (X0 + .53, TOP, ZB + .45), (.62, .46, .10), 8, -16, .70, .020, thick=.005, n=28); silk2 = fallen("scrap2", .23, .16, (X0 + .54, TOP, ZB + .47), (.72, .60, .20), 9, -8, .70, .016, on=[silk1], thick=.005, n=26)
-fallen("leaf", .27, .17, (X0 + .48, TOP, ZB + .345), (.20, .11, .04), 12, 25, .62, .036, on=[silk1, silk2], thick=.007, n=28, bend=.35); fallen("clear", .20, .13, (X0 + .78, TOP, ZB + .40), (.40, .34, .33), 14, 12, .74, .014, thick=.004, n=16)
+bagv = fallen("canvas bag", .34, .23, (X0 + .20, TOP, ZB + .45), (.74, .70, .60), 3, 14, .60, .030, thick=.006, n=21); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
+silk1 = fallen("silk scrap", .40, .26, (X0 + .53, TOP, ZB + .45), (.62, .46, .10), 8, -16, .70, .020, thick=.005, n=22); silk2 = fallen("scrap2", .23, .16, (X0 + .54, TOP, ZB + .47), (.72, .60, .20), 9, -8, .70, .016, on=[silk1], thick=.005, n=20)
+fallen("leaf", .27, .17, (X0 + .48, TOP, ZB + .345), (.20, .11, .04), 12, 25, .62, .036, on=[silk1, silk2], thick=.007, n=21, bend=.35); fallen("clear", .20, .13, (X0 + .78, TOP, ZB + .40), (.40, .34, .33), 14, 12, .74, .014, thick=.004, n=16)
 tint(lathe("glue", [(.001, 0), (.021, .001), (.022, .010), (.022, .085), (.017, .102), (.009, .110), (.008, .122), (.0035, .142), (.001, .143)], (X0 + .74, TOP, ZB + .50), gloss, n=20), (.78, .74, .62), gloss); tint(cyl("gluecap", .0225, .016, (X0 + .74, TOP + .004, ZB + .50), gloss, n=20), (.10, .06, .22), gloss)
 q = tape((X0 + .845, TOP, ZB + .475), .055, .038, (.46, .28, .66)); tint(cyl("tapehole", .034, .030, (X0 + .845, TOP + .001, ZB + .475), gloss, n=20), (.62, .50, .72), gloss); tape((X0 + .255, TOP, ZB + .325), .036, .045, (.72, .55, .05))
-wb = lambda w, h, d, at, ry: tint(box("wb", w, h, d, at, gloss, ry=ry, bevel=.004), (.72, .71, .69), gloss); wb(.165, .075, .10, (X0 + .955, TOP, ZB + .345), 3); tint(box("wbin", .10, .002, .055, (X0 + .955, TOP + .0745, ZB + .34), matte, ry=3, bevel=0), (.16, .15, .15))
-for dx, dz, k in ((1.055, .245, 1.), (1.135, .30, 1.1), (1.09, .20, .8)): tint(lathe("bottle", [(.001, 0), (.034 * k, .002), (.036 * k, .012), (.036 * k, .11 * k), (.028 * k, .135 * k), (.013, .155 * k), (.012, .185 * k), (.014, .187 * k), (.014, .205 * k), (.001, .206 * k)], (X0 + dx, TOP, ZB + dz), gloss, n=22), (.012, .016, .05), gloss)
+def carton(x, z, w, h, d, ry, c=(.70, .69, .66)):      # an open white card box, its lid folded back, something with a cable in it
+    M = Matrix.Translation(P(x, TOP, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); L = []
+    for sx, sz, a, b in ((0, 1, w, .0025), (0, -1, w, .0025), (1, 0, .0025, d), (-1, 0, .0025, d)): L.append(tint(box("wall", a, h, b, (sx * w / 2, 0, sz * d / 2), matte, bevel=0), c))
+    L.append(tint(box("bottom", w, .003, d, (0, 0, 0), matte, bevel=0), tuple(q * .6 for q in c))); L.append(tint(box("lid", w, .0025, d * .96, (0, h + d * .30, -d / 2 - d * .33), matte, rx=52, bevel=0, base=False), c)); L.append(tint(box("tuck", w * .94, .0025, .022, (0, h + d * .675, -d / 2 - d * .60), matte, rx=20, bevel=0, base=False), c)); [L.append(tint(box("ear", .030, .0022, d * .8, (s_ * (w / 2 + .011), h - .006, 0), matte, rz=s_ * 34, bevel=0, base=False), c)) for s_ in (-1, 1)]
+    L.append(tint(box("thing", w * .62, h * .55, d * .60, (-.012, .003, .004), gloss, ry=6, bevel=.006), (.030, .030, .034), gloss)); L.append(tint(sweep("lead", [(-.03, h * .5, .01), (.02, h * .86, .02), (.055, h * .72, -.02), (.02, h * .9, -.03), (-.03, h * .78, -.01), (.03, h * .7, .03)], .0024, matte, n=5, step=.008), (.05, .05, .055)))
+    for o in L: o.matrix_world = M @ o.matrix_world
+carton(X0 + .952, ZB + .385, .155, .062, .095, 5)
+rs = np.random.default_rng(77)
+def tangle(x, y, z, n, R, c, r=.0020):      # a lead dropped in a heap
+    a = np.cumsum(rs.uniform(.5, 1.5, n)); tint(sweep("lead", [(x + R * rs.uniform(.5, 1.5) * math.cos(t), y + r + .004 * rs.random() * (i % 3), z + R * .55 * rs.uniform(.4, 1.1) * math.sin(t)) for i, t in enumerate(a)], r, matte, n=4, step=.014), c)
+tangle(X0 + .74, LEV[1], ZB + .238, 8, .038, (.022, .022, .025)); tangle(X0 + .92, LEV[1], ZB + .240, 6, .030, (.030, .028, .030)); tangle(X0 + .60, TOP, ZB + .255, 7, .035, (.55, .54, .50), .0016)
+def crumple(x, y, z, w, c, seed):      # a used paper napkin, a receipt
+    q = np.random.default_rng(seed); ph = q.random((5, 2)) * 6.3; fr = q.uniform(30, 90, (5, 2)) * q.choice((-1, 1), (5, 2)); f = lambda a, b: sum(math.sin(fr[k][0] * a + ph[k][0]) * math.sin(fr[k][1] * b + ph[k][1]) for k in range(5)) / 5
+    o = grid("napkin", w, w * .8, 10, 8, matte, (x, y + .0012, z), q.random() * 90, lambda a, b: (-.2 * a, .020 * abs(f(a, b)) + .010 * max(0, f(b, a)), -.2 * b), .0008); return tint(o, c)
+crumple(X0 + .605, LEV[1], ZB + .245, .062, (.72, .70, .65), 4); crumple(X0 + .905, TOP, ZB + .555, .075, (.66, .62, .52), 9)
+for i, (x, y, z, w, d_, ry, c) in enumerate(((X0 + .245, LEV[3], ZB + .232, .13, .070, 4, (.74, .72, .66)), (X0 + .30, LEV[3], ZB + .236, .09, .055, -7, (.70, .66, .52)), (X0 + .055, TOP, ZB + .30, .09, .13, 71, (.70, .68, .62)), (X0 + .665, TOP, ZB + .600, .125, .052, -13, (.74, .73, .70)))): tint(grid("slip", w, d_, 6, 3, matte, (x, y + .0014 + .0009 * (i % 2), z), ry, lambda a, b, w=w: (0, .010 * abs(a / w) ** 3 * 4 * (a > 0), 0), .0004), c)
+for dx, dz, k in ((1.055, .245, 1.), (1.135, .30, 1.1), (1.09, .20, .8)): tint(lathe("bottle", [(.001, 0), (.034 * k, .002), (.036 * k, .012), (.036 * k, .11 * k), (.028 * k, .135 * k), (.013, .155 * k), (.012, .185 * k), (.014, .187 * k), (.014, .205 * k), (.001, .206 * k)], (X0 + dx, TOP, ZB + dz), gloss, n=16), (.012, .016, .05), gloss)
 for c, dx, dz in (((.30, .55, .62), -.05, 0), ((.62, .45, .60), .04, .05), ((.70, .66, .40), .05, -.07), ((.66, .30, .30), -.03, .09)): tint(box("patchw", .055, .0006, .05, (X1 - .13 + dx, TOP + .0101, ZB + .50 + dz), matte, ry=8, bevel=0), c)
 tint(sweep("keys", [(X0 + 1.02, TOP + .003, ZB + .47), (X0 + 1.035, TOP + .004, ZB + .49), (X0 + 1.02, TOP + .003, ZB + .505), (X0 + 1.005, TOP + .004, ZB + .49), (X0 + 1.02, TOP + .003, ZB + .47)], .0016, matte, n=4, step=.006), (.3, .4, .5))
 def mug(at, c, ry=0, r=.038, h=.088): x, y, z = at; o = tint(lathe("mug", [(.001, .004), (r * .82, .001), (r * .95, .006), (r, .03), (r, h), (r - .004, h), (r - .005, .012), (.001, .010)], at, gloss, n=30), c, gloss); a = math.radians(ry); H_ = [(x + math.cos(a) * d, y + v, z - math.sin(a) * d) for d, v in ((r - .003, h * .82), (r + .022, h * .80), (r + .028, h * .5), (r + .014, h * .24), (r - .003, h * .2))]; tint(sweep("mh", H_, .005, gloss, n=6, step=.012), c, gloss); return tint(cyl("tea", r - .005, .002, (x, y + h * .72, z), gloss, n=24, bevel=0), (.09, .035, .012), gloss)
@@ -261,7 +312,7 @@ Fc += [(0, 1 + (i + 1) % 48, 1 + i) for i in range(48)] + [(1 + j * 48 + i, 1 + 
 if bed.data.polygons[0].normal.z < 0: bed.data.flip_normals()
 pivot(ix("tramp_bed", bed), tx, H + .004, tz)
 tint(cyl("under", .47, .004, (tx, F + .10, tz), matte, n=40, bevel=0), (.01, .01, .011)) if 0 else None
-sweep("ring", [(tx + .472 * math.cos(a), H - .034, tz + .472 * math.sin(a)) for a in np.linspace(0, 6.2832, 25)], .013, steel, n=8, step=.05)
+sweep("ring", [(tx + .472 * math.cos(a), H - .034, tz + .472 * math.sin(a)) for a in np.linspace(0, 6.2832, 25)], .013, steel, n=8, step=.09)
 for k in range(6): a = k * math.pi / 3 + .32; c, s = math.cos(a), math.sin(a); sweep("tleg", [(tx + .468 * c, H - .034, tz + .468 * s), (tx + .478 * c, F + .10, tz + .478 * s), (tx + .485 * c, F + .02, tz + .485 * s)], .0125, steel, n=10, step=.06); tint(cyl("tfoot", .018, .03, (tx + .485 * c, F, tz + .485 * s), matte, n=14), (.012, .012, .013))
 for k in range(4): a = k * math.pi / 2 + .95; q = box("tag", .045, .002, .026, (tx + .465 * math.cos(a), H + .0245, tz + .465 * math.sin(a)), matte, ry=-math.degrees(a) + 80, rx=0, bevel=0); tint(q, (.55, .56, .57))
 hb = F + 1.10; hz = tz - .36
@@ -375,13 +426,19 @@ def pack(path):   # normals as bytes, colours as shorts: a third of the size, re
             for k, i in p["attributes"].items():
                 if k == "NORMAL": redo[i] = "h" if p["material"] in sharpn or redo.get(i) == "h" else "b"
                 if k == "COLOR_0": redo[i] = "c"
+                if k == "TEXCOORD_0": redo[i] = "u"
     out = bytearray(); views = []
     def put(raw, src=None, stride=0): v = {q: w for q, w in (src or {}).items() if q == "target"}; v.update(buffer=0, byteOffset=len(out), byteLength=len(raw)); stride and v.update(byteStride=stride); out.extend(raw + bytes(-len(raw) % 4)); views.append(v); return len(views) - 1
     seen = {}
     for i, a in enumerate(acc):
         v = bv[a["bufferView"]]; raw = D[v["byteOffset"]:v["byteOffset"] + v["byteLength"]]; kind = redo.get(i)
         if kind and a["componentType"] == 5126:
-            x = np.frombuffer(raw, np.float32).reshape(a["count"], -1); z = np.zeros((len(x), 4)); z[:, 3] = kind == "c"; z[:, :x.shape[1]] = x
+            x = np.frombuffer(raw, np.float32).reshape(a["count"], -1)
+            if kind == "u":      # picture coordinates between 0 and 1 fit in shorts as well
+                if x.min() < 0 or x.max() > 1: a["bufferView"] = put(raw, v)
+                else: a["bufferView"] = put(np.round(x * 65535).astype(np.uint16).tobytes(), v, 4); a.update(componentType=5123, normalized=True); a.pop("min", 0), a.pop("max", 0)
+                continue
+            z = np.zeros((len(x), 4)); z[:, 3] = kind == "c"; z[:, :x.shape[1]] = x
             if kind == "c": raw = np.round(np.clip(z, 0, 1) * 65535).astype(np.uint16).tobytes(); a.update(componentType=5123, type="VEC4", normalized=True); st = 8
             elif kind == "h": raw = np.round(np.clip(z, -1, 1) * 32767).astype(np.int16).tobytes(); a.update(componentType=5122, normalized=True); st = 8
             else: raw = np.round(np.clip(z, -1, 1) * 127).astype(np.int8).tobytes(); a.update(componentType=5120, normalized=True); st = 4
@@ -398,6 +455,8 @@ def pack(path):   # normals as bytes, colours as shorts: a third of the size, re
 if "draft" not in sys.argv:
     for o in bpy.data.objects:      # texture coordinates only where there is a texture
         if o.type == "MESH" and not any(n.type == "TEX_IMAGE" for m in o.data.materials for n in m.node_tree.nodes): [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]
+    from contact import contact      # the dark lines under everything on the desk and the shelves; the window is to the east of them
+    contact([("desk", TOP, X0 - .035, X1 + .045, ZB, ZB + .642)] + [(f"shelf{k}", LEV[k], X0 + .021, X1 - .021, ZB + .01, ZB + .275) for k in (1, 2, 3)], window=(1, .25), skip=("open_book",), static=("book_red", "book_blue", "book_white"))
     finish(small=False); pack(PLAY / "movement.glb")
 else:
     for a in list(bpy.data.objects):

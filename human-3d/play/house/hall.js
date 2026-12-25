@@ -2,7 +2,7 @@
 const { sin, cos, PI, min, max, abs, exp, hypot } = Math, ease = t => (t = min(1, max(0, t))) * t * (3 - 2 * t);
 const pick = (() => { const last = new Map(); return L => { let i; do i = Math.floor(Math.random() * L.length); while (L.length > 1 && i === last.get(L)); last.set(L, i); return L[i]; }; })();
 export default {
-  colliders: [ { x: -7.265, z: -.375, w: .53, d: .54, h: .7 }, { x: -5.60, z: -1.30, r: .19, h: .5 }, { x: -5.33, z: .385, w: .36, d: .18, h: .3 } ],
+  colliders: [ { x: -7.40, z: -.375, r: .38, h: .7 }, { x: -5.60, z: -1.30, r: .19, h: .5 }, { x: -5.33, z: .385, w: .36, d: .18, h: .3 } ],
   setup(G, part) {
     const { THREE } = G, V = (x, y, z) => new THREE.Vector3(x, y, z), at = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), jobs = new Set(), calm = G.still ? .35 : 1;
     const snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'hall:' + k, c), say = (t, w, o) => G.ui.say(t, { ...(w ? { who: w.name ?? w } : {}), ...o });

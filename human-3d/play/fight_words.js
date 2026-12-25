@@ -1,7 +1,7 @@
 // More words for the fights, laid over lessons.js. When an answer didn't help, the same question comes back another way.
 //   again    the question, shorter and closer          avoid, force   what that answer cost last time (shown under it)
 //   first    [who, line]: after two tries one of them says it first, and the third answer lights up
-//   prompt, reply   replace a line of lessons.js that needs a room around it: in a fight there is only sand and sky
+//   prompt, reply, max, kuanyin   replace a line of lessons.js that needs a room around it: in a fight there is only sand and sky
 export const AGAIN = {
   shame: [
     { again: 'Same hands. Same hot cheeks. Now what?', avoid: 'Last time it grew two hands.', force: 'Last time it took notes.', first: ['Max', 'My ears are burning. I’m staying anyway.'] },
@@ -24,13 +24,13 @@ export const AGAIN = {
     { again: 'The windows are still shining. What’s in there for you?', avoid: 'The funny one had a pool, too.', force: 'Now every shard is smiling.', first: ['Max', 'It isn’t the pool. It’s the afternoon off.'] },
     { again: 'It whispers again. You both miss somebody. Guess who.', avoid: 'Still waiting. Still tapping.', force: 'It wanted page two.', first: ['Max', 'I miss you. And you’re right here.'] }],
   control: [
-    { prompt: 'Wires drop out of the empty sky and loop your wrists. Everything must go its way.', again: 'The wires are still on. Whose hands are shaking?', avoid: 'You got a bow tie.', force: 'Dinner went flying.', first: ['Max', 'If I let go I’m scared it all falls down.'] },
+    { prompt: 'Wires drop out of the empty sky and loop your wrists. Everything must go its way.', again: 'The wires are still on. Whose hands are shaking?', avoid: 'You got a bow tie.', force: 'Dinner went flying.', first: ['Max', 'If I let go I’m scared it all falls down.'], reply: { force: 'Now three of you are pulling. Somewhere far off, a lamp, two chairs and dinner go flying.' } },
     { again: 'More plates. You have, between you, four hands.', avoid: 'It started three more.', force: 'Your arms gave out at ninety.', first: ['Kuan Yin', 'I can hold two. I’m letting the towels go.'] },
-    { again: 'One wire left. You can both feel it hum.', avoid: 'It hummed all the louder.', force: 'You both sat down hard.', first: ['Kuan Yin', 'I pull because I’m afraid to ask.'] }],
+    { again: 'One wire left. You can both feel it hum.', avoid: 'It hummed all the louder.', force: 'You both sat down hard.', first: ['Kuan Yin', 'I pull because I’m afraid to ask.'], reply: { force: 'It snaps. You both sit down very suddenly, a long way apart.' } }],
   abandon: [
-    { prompt: 'The flame gutters. The sand stretches until you’re specks at opposite ends of it.', again: 'Still small. Still far. The ache hasn’t moved.', avoid: 'Its flame went small and blue.', force: 'It tied your ankles together.', first: ['Kuan Yin', 'It hurts right here. I’m not going anywhere.'] },
+    { prompt: 'The flame gutters. The sand stretches until you’re specks at opposite ends of it.', again: 'Still small. Still far. The ache hasn’t moved.', avoid: 'Its flame went small and blue.', force: 'It tied your ankles together.', first: ['Kuan Yin', 'It hurts right here. I’m not going anywhere.'], kuanyin: 'You’re two steps away. Why does it feel like a mile?' },
     { again: 'It’s still holding out a mask. Do you mind, or don’t you?', avoid: 'Nobody asked how you were.', force: 'There was another test.', first: ['Kuan Yin', 'I do mind. I minded on Tuesday as well.'] },
-    { prompt: 'One of you turns to go. The ribbon snaps tight.', again: 'The ribbon is still tight. It only wants to know one thing.', avoid: 'Nobody heard the real word.', force: 'Now nobody can fetch firewood.', first: ['Max', 'Ten minutes. Then I’m back. I’ll whistle.'] }],
+    { prompt: 'One of you turns to go. The ribbon snaps tight.', again: 'The ribbon is still tight. It only wants to know one thing.', avoid: 'Nobody heard the real word.', force: 'Now nobody can fetch firewood.', first: ['Max', 'Ten minutes. Then I’m back. I’ll whistle.'], reply: { feel: 'It counts to a hundred. Footsteps in the sand! It counts them twice, delighted.' } }],
   grief: [
     { prompt: 'It starts to rain. Your swords rust in your hands and your arms turn heavy.', again: 'It’s still raining. It isn’t raining at you.', avoid: 'You mopped. It rained.', force: 'It looked for its watch.', first: ['Max', 'My legs are tired of standing up to it.'] },
     { prompt: 'It sets down a box so heavy the sand groans. The label says “Everything.”', again: 'The box is still here. The lid isn’t locked.', avoid: 'The shelf is bending.', force: 'The rain came down harder.', first: ['Max', 'I miss a coffee mug. It’s a stupid thing to miss.'] },
@@ -38,7 +38,7 @@ export const AGAIN = {
   numb: [
     { again: 'Still frost. Still nothing. Start smaller.', avoid: 'It tucked the snow around you.', force: 'The frost got thicker.', first: ['Max', 'My toes are cold. That’s all I’ve got.'] },
     { again: 'There it is again. Tap, tap. Very polite.', avoid: 'It stopped knocking for a while.', force: 'The ice came back double.', first: ['Kuan Yin', 'I hear you. Take as long as you like.'] },
-    { again: 'Fog again. That makes twelve “fine”s.', avoid: 'Dinner was also fine.', force: 'The fog ordered for the table.', first: ['Max', 'I’m not fine. I’m a bit lost today.'] }]
+    { again: 'Fog again. That makes twelve “fine”s.', avoid: 'Dinner was also fine.', force: 'The fog ordered for the table.', first: ['Max', 'I’m not fine. I’m a bit lost today.'], reply: { avoid: 'Dinner is also fine. It writes “twelve” in the air, in frost.' } }]
 };
 // what it says when they leave it for another day
 export const LATER = {

@@ -21,6 +21,8 @@ const STIRS = { shame: ['bedroom:mirror=hair', 'bathroom:towel', 'dining:drawing
   jealousy: ['living:couch', 'movement:dancer=ask', 'kitchen:honey=taste', 'kitchen:eat', 'movement:silk=push', 'bedroom:mirror=kiss'], control: ['kitchen:sweep=me', 'hall:laundry=fold', 'dining:fan', 'bedroom:clock', 'living:pillow=fluff', 'dining:flowers'],
   abandon: ['living:recliner', 'office:letter', 'movement:silk=rest', 'porch:bench', 'office:letter_end=bird', 'living:cards=keep'], grief: ['bedroom:closet', 'dining:candle=release', 'office:letter_end=kept', 'bedroom:drawing', 'living:feel=heavy', 'dining:candle=out'],
   numb: ['bedroom:bed', 'office:nap', 'living:feel=unsure', 'office:futons', 'bathroom:bath', 'hall:laundry=ignore', 'kitchen:fridge'] };
+// the colour at the edge of the three whose own is nearly none
+const EDGE = { fear: [.16, .72, 1], grief: [.12, .74, .66], numb: [.42, .80, 1] };
 const OUTSIDE = { grief: 2, abandon: 2, fear: 2, numb: 1.5 };
 
 export default async function (G) {
@@ -36,17 +38,18 @@ export default async function (G) {
     m.onBeforeCompile = function (s, r) { before.call(this, s, r); s.fragmentShader = s.fragmentShader.replace('#include <alphahash_fragment>', 'if(opacity<1.&&opacity<getAlphaHashThreshold(vPosition))discard;diffuseColor.a=1.;'); };
   }
   // what glows by itself keeps its look when the eye opens indoors: uEye is 1 outside and falls as the exposure rises
-  function glows(m, eye) {
-    const before = m.onBeforeCompile, key = m.customProgramCacheKey() + '|eye'; m.customProgramCacheKey = () => key;
-    m.onBeforeCompile = function (s, r) { before.call(this, s, r); s.uniforms.uEye = eye; s.fragmentShader = 'uniform float uEye;\n' + s.fragmentShader.replace('totalDiffuse + totalSpecular + totalEmissiveRadiance', 'totalDiffuse + totalSpecular + totalEmissiveRadiance * uEye'); };
+  // and in a white room it keeps its own air: a little less of the room's light on it, a stronger glow, and an edge in its colour (uIn 0..1)
+  function glows(m, eye, inn_, hue) {
+    const before = m.onBeforeCompile, key = m.customProgramCacheKey() + '|eye2' + !!m.map; m.customProgramCacheKey = () => key;
+    m.onBeforeCompile = function (s, r) { before.call(this, s, r); Object.assign(s.uniforms, { uEye: eye, uIn: inn_, uHue: hue }); s.fragmentShader = 'uniform float uEye,uIn;uniform vec3 uHue;\n' + s.fragmentShader.replace('totalDiffuse + totalSpecular + totalEmissiveRadiance', `(totalDiffuse + totalSpecular) * (1. - .34 * uIn) + totalEmissiveRadiance * uEye * (1. + .9 * uIn) + uHue * (uEye * uIn * ${m.map ? '1.3' : '0.'} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.6))`); };
   }
   async function load(d, job) {
     const url = import.meta.url.replace(/demons\.js.*$/, 'demons/'), again = d.fails ? '?r=' + d.fails : '', alive = () => { job.t = performance.now(); };   // a failed module may be remembered by the browser under its old address
     const [mod, gltf] = await Promise.all([import(`./demons/${d.id}.js${again}`).then(m => m.default), G.fetchBytes(`${url}${d.id}.glb`, alive).then(b => new GLTFLoader().parseAsync(b, ''))]); alive();
     const scrap = root => root.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture && m[k] !== G.scene.environment) m[k].dispose(); m.dispose(); } }); if (job.dead) { scrap(gltf.scene); return; }
-    const head = mod.create(THREE, gltf), holder = new THREE.Group(), fade = { value: 0 }, eye = { value: 1 }, mats = new Map(), lit = [], shadows = [], catches = []; holder.name = 'demon ' + d.id; holder.add(head.object); holder.rotation.order = 'YXZ'; holder.visible = false;
+    const head = mod.create(THREE, gltf), holder = new THREE.Group(), fade = { value: 0 }, eye = { value: 1 }, inside_ = { value: 0 }, hue = { value: new THREE.Vector3(...(EDGE[d.id] ?? mod.colour ?? d.colour)) }, mats = new Map(), lit = [], shadows = [], catches = []; holder.name = 'demon ' + d.id; holder.add(head.object); holder.rotation.order = 'YXZ'; holder.visible = false;
     head.object.traverse(o => { if (!o.material) return; if (o.castShadow) shadows.push(o); if (o.isMesh && [o.material].flat().some(m => m.isMeshStandardMaterial)) catches.push([o, o.receiveShadow]); for (const m of [o.material].flat()) { if (mats.has(m)) continue; mats.set(m, { opacity: m.opacity });
-      if (m.isShaderMaterial) { m.uniforms = { ...m.uniforms, uFade: fade, uEye: eye }; m.fragmentShader = 'uniform float uFade,uEye;' + m.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=uEye;\n#include <tonemapping_fragment>').replace(/\}\s*$/, 'gl_FragColor.a*=uFade;}'); } else { if (!m.transparent) gather(m); if (m.isMeshStandardMaterial) { glows(m, eye); lit.push(m); } } } });
+      if (m.isShaderMaterial) { m.uniforms = { ...m.uniforms, uFade: fade, uEye: eye }; m.fragmentShader = 'uniform float uFade,uEye;' + m.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=uEye;\n#include <tonemapping_fragment>').replace(/\}\s*$/, 'gl_FragColor.a*=uFade;}'); } else { if (!m.transparent) gather(m); if (m.isMeshStandardMaterial) { glows(m, eye, inside_, hue); lit.push(m); } } } });
     const hit = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 8), new THREE.MeshBasicMaterial()); hit.visible = false; holder.add(hit); G.scene.add(holder);
     let frame = -9, faded = -1, map, strong = 1, goal = 1, indoors = null, beat = 0; const s = { time: 0, mood: d.healed ? 'healed' : 'lurk', near: 0, hit: 0, open: 0, heal: d.healed ? 1 : 0 };
     Object.assign(d, { module: mod, colour: mod.colour ?? d.colour, object: holder, head, s, hitMesh: hit,
@@ -57,7 +60,7 @@ export default async function (G) {
         if (dt === undefined || beat++ % 6 === 0) { const p = d.state === 'fight' ? holder.position : d.pos, L = H.light, id = G.world.away > .5 ? null : H.roomAt(p.x, p.z), baked = id && L?.ready; let to = G.scene.environment; goal = 1;
           if (baked) { const e = L.env(id), q = H.plan.rooms[id], lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], mid = heart[id] ??= lum(L.air(id, (q.x0 + q.x1) / 2, q.y + 1.35, (q.z0 + q.z1) / 2, 0, 0, 0, [])); goal = min(1.5, max(.5, lum(L.air(id, p.x - H.HOME.x, p.y - H.FLOOR, p.z - H.HOME.z, 0, 0, 0, tone)) / max(mid, 1e-3))) * ROOM; if (e) to = e; else goal *= .25; } else if (id) goal = .6;
           if (to !== map) { map = to; for (const m of lit) m.envMap = to; } if (!!id !== indoors) { indoors = !!id; for (const [o, was] of catches) o.receiveShadow = was || indoors; } }
-        strong = dt === undefined ? goal : damp(strong, goal, 3, dt); for (const m of lit) m.envMapIntensity = strong; eye.value = G.world.away > .5 ? 1 : min(1, EXPO / G.renderer.toneMappingExposure); },
+        strong = dt === undefined ? goal : damp(strong, goal, 3, dt); for (const m of lit) m.envMapIntensity = strong; { const to = indoors && !(G.world.away > .5) ? d.healed ? .35 : 1 : 0; inside_.value = dt === undefined ? to : damp(inside_.value, to, 2, dt); } eye.value = G.world.away > .5 ? 1 : min(1, EXPO / G.renderer.toneMappingExposure); },
       free() { holder.removeFromParent(); hit.geometry.dispose(); hit.material.dispose(); for (const m of lit) m.envMap = null; try { head.dispose(); } catch (e) { console.warn(d.id, e.message); }
         for (const root of [head.object, gltf.scene]) scrap(root); for (const k of ['module', 'object', 'head', 's', 'hitMesh', 'update', 'beat', 'fade', 'light', 'free', 'item', 'faded']) delete d[k]; } });
     head.update(1 / 60, s); d.fade(0); d.pos.copy(G.me.pos); d.light();
@@ -73,9 +76,9 @@ export default async function (G) {
   // ================ what is around them: clear distance in 24 directions, refreshed one ray at a time
   const N = 24, STEP = 2 * PI / N, clear = new Float32Array(N).fill(4), room = new Float32Array(N), anchor = V(), ray = V(), a = V(), b = V(), c = V(), f = V(), up = V(0, 1, 0), tall = []; let sweep = 0, inn = true;
   const measure = () => { tall.length = 0; for (const p of Object.values(H.parts)) for (const q of p.mod?.colliders ?? []) if ((q.h ?? 1) > 1.25) { if (q.r) tall.push([H.HOME.x + q.x, H.HOME.z + q.z, q.r]); else if (q.ry) tall.push([H.HOME.x + q.x, H.HOME.z + q.z, max(.2, (q.w + q.d) / 4)]); } }; measure(); G.on('part', measure);
-  const cast = (from, dir, far) => { let d = min(far, H.inside(from) ? H.cast(from, dir, far) : G.cast(from, dir, far)); for (const t of tall) { const x = t[0] - from.x, z = t[1] - from.z, l = x * dir.x + z * dir.z; if (l < 0 || l > d) continue; const q = abs(x * dir.z - z * dir.x); if (q < t[2]) d = l - t[2]; } return max(0, d); };   // furniture lower than the head does not matter
+  const cast = (from, dir, far, pad = 0) => { let d = min(far, H.inside(from) ? H.cast(from, dir, far) : G.cast(from, dir, far)); for (const t of tall) { const x = t[0] - from.x, z = t[1] - from.z, l = x * dir.x + z * dir.z; if (l < 0 || l > d) continue; const q = abs(x * dir.z - z * dir.x); if (q < t[2] + pad) d = l - t[2]; } return max(0, d); };   // furniture lower than the head does not matter
   const probe = i => { ray.set(sin(i * STEP), 0, cos(i * STEP)); clear[i] = cast(anchor, ray, 4.4); };
-  const sees = (from, to) => { ray.subVectors(to, from); const L = ray.length() || 1; return cast(from, ray.divideScalar(L), L) >= L - .12; };
+  const sees = (from, to) => { ray.subVectors(to, from); const L = ray.length() || 1; return cast(from, ray.divideScalar(L), L, .24) >= L - .12; };   // not half behind the tree either
   function where() { const h = G.him.pos, k = G.her.pos, me = G.me, far = hypot(h.x - k.x, h.z - k.z) > 2.6; anchor.set(far ? me.pos.x : (h.x + k.x) / 2, 0, far ? me.pos.z : (h.z + k.z) / 2); inn = H.inside(me.pos); if (H.inside(anchor) !== inn) anchor.set(me.pos.x, 0, me.pos.z); anchor.y = me.pos.y + 1.6; }
   // where something is in the picture, from left to right: 0 the middle, -1 and 1 the edges (an upright phone shows only about 19 degrees to each side)
   // in front of a mirror (the day starts at one) what shows in the glass counts too, with the sign turned round, so that moving 'home' always means towards the middle
@@ -125,6 +128,9 @@ export default async function (G) {
     let on = false; if (d && (d.state === 'arrive' || d.state === 'drift') && d.faded > .3 && G.mode === 'walk' && !G.ui.choosing) { a.copy(d.pos).applyMatrix4(G.cam.matrixWorldInverse); const w = -a.z * Math.tan(half); if (a.z > 0 || abs(a.x) > w * 1.03) { rimT += dt; on = rimT > .3; if (on && rim) { const y = .5 - .5 * max(-.6, min(.5, atan2(a.y, hypot(a.x, a.z)) / (G.cam.fov * PI / 360))); rim.style.transform = `translate(${a.x < 0 ? 0 : G.canvas.clientWidth}px,${(y * G.canvas.clientHeight).toFixed(0)}px)`; } } else rimT = 0; }
     D.rim = on; if (on === rimOn) return; rimOn = on; if (!rim) return; if (on) { mu.uC.value.getHSL(hsl); rim.style.color = `hsl(${(hsl.h * 360).toFixed(0)} ${max(45, hsl.s * 100).toFixed(0)}% 42%)`; } rim.style.opacity = on ? .5 : 0;
   }
+  // while a feeling is in the room the picture darkens a little toward its edges, in its colour (which also carries the words). Nothing of that for a healed one
+  const shade = layer && document.createElement('div'); if (shade) { shade.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity 1.6s'; layer.prepend(shade); } let shadeOn = false;
+  function dusk(d) { const on = !!d && !d.friend && G.mode === 'walk' && (d.state === 'arrive' || d.state === 'drift'); if (on === shadeOn) return; shadeOn = on; if (!shade) return; if (on) { const q = EDGE[d.id] ?? d.colour, m = Math.max(...q), k = q.map(v => Math.round(18 + 46 * v / m)).join(','); shade.style.background = `radial-gradient(ellipse 78% 86% at 50% 42%,rgba(${k},0) 20%,rgba(${k},.05) 38%,rgba(${k},.16) 56%,rgba(${k},.34) 74%,rgba(${k},.54) 90%,rgba(${k},.66) 100%)`; } shade.style.transitionDuration = G.mode === 'fight' ? '.5s' : '1.6s'; shade.style.opacity = on ? 1 : 0; }
   const showing = () => G.ui.showing ?? !!box?.classList.contains('on');
 
   // ================ one visit
@@ -223,7 +229,7 @@ export default async function (G) {
 
   const D = G.demons = { list, by, get current() { return current; }, get next() { return timer; }, set next(v) { timer = v; }, quiet: false, spawn, dismiss: () => leave() };
   return G.addUpdate((dt, i) => {
-    tick++; if (current) { run(dt, i); return; } if (rimOn) edge(dt, null); if (coming) { quietFor = 0; return; }
+    tick++; dusk(current); if (current) { run(dt, i); return; } if (rimOn) edge(dt, null); if (coming) { quietFor = 0; return; }
     if (G.mode === 'walk') { since += dt; timer -= dt; if (stir && !stir.called) { stir.called = true; timer = min(timer, max(rand(8, 25), soonest - since)); } }   // the clock runs while they talk and touch things; only the arrival waits for a quiet moment
     quietFor = free() ? quietFor + dt : 0; if (timer > 0 || quietFor < 3) return; timer = rand(90, 240); where(); const id = choose(); if (id) spawn(id, { auto: true }).then(d => { if (!d && !current && !coming) timer = rand(10, 20); });
   });

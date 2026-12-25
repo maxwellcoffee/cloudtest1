@@ -47,7 +47,7 @@ export function createArena(G) {
   const MN = 8, A = Array.from({ length: MN }, () => new THREE.Vector4()), B = Array.from({ length: MN }, () => new THREE.Vector4()), rings = 26, segs = 72, mp = new Float32Array((rings * segs + 1) * 3), mi = []; for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) { const k = 1 + j * segs + i, n = 1 + j * segs + (i + 1) % segs; if (!j) mi.push(0, k, n); else mi.push(k - segs, k, n - segs, n - segs, k, n); }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setIndex(mi); const SR = RADIUS + 2.4;
   const markM = glowMat({ uT, uC, uK, uA: { value: A }, uB: { value: B }, uN: { value: 0 }, uMe: { value: new THREE.Vector4() }, uHeal, uWet, uFrost }, 'varying vec2 vP;void main(){vP=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', `varying vec2 vP;uniform float uT,uK,uHeal,uWet,uFrost;uniform vec3 uC;uniform vec4 uA[${MN}],uB[${MN}],uMe;uniform int uN;
-    void main(){float rr=length(vP),w=(fb(vP*2.3)-.5),grain=.65+.6*vn(vP*38.);vec3 c=vec3(0.);float al=0.;vec3 hot=mix(uC,vec3(1.,.95,.85),.35);
+    void main(){float rr=length(vP),w=(fb(vP*2.3)-.5),grain=.65+.6*vn(vP*38.);vec3 c=vec3(0.);float al=0.;vec3 hot=mix(uC,vec3(1.,.95,.85),.35);float pl=min(1.,1.6/(uC.x+uC.y+uC.z));   // a pale colour would burn out to white on pale sand
      // rain darkens the sand and leaves small rings; frost lies on it in ferns
      float far=smoothstep(8.8,5.2,rr);if(uWet>.01){al+=.46*uWet*far*(.7+.3*w);for(int j=0;j<2;j++){vec2 g=vP*(j==0?2.1:3.3)+float(j)*3.7,e=floor(g);float h=hs(e+float(j)*9.),t=fract(uT*1.1*(.7+.6*h)+h*7.),o=length(g-e-.5-.25*(vec2(hs(e+3.),hs(e+5.))-.5));c+=vec3(.40,.62,.66)*exp(-pow((o-t*.42)*26.,2.))*(1.-t)*step(.62,h)*uWet*far*.5;}}
      if(uFrost>.01){vec2 g=vP*2.6;g+=vec2(fb(vP*1.7+4.),fb(vP*1.7+9.))*2.6;float fern=1.-abs(fb(g*2.4)*2.-1.),lay=smoothstep(.50-.36*uFrost,.86-.30*uFrost,fb(vP*.85+2.)*.65+.35*fern),v=lay*(.30+.95*smoothstep(.72,.98,fern))*far*uFrost;v*=.8+.4*step(.985,hs(floor(vP*90.)))*2.;c+=vec3(.50,.64,.78)*v*.62;al+=v*.62;}
@@ -55,10 +55,10 @@ export function createArena(G) {
      {float e=abs(rr-${RADIUS.toFixed(2)}+w*.25),n=max(smoothstep(2.2,.3,length(vP-uMe.xy)),smoothstep(2.2,.3,length(vP-uMe.zw)));c+=uC*exp(-e*22.)*(.10+.9*n)*uK;}
      for(int i=0;i<${MN};i++){if(i>=uN)break;vec4 a=uA[i],b=uB[i];float t=a.x,k=a.w,al2=b.w;if(t<.5||al2<=0.)continue;vec2 q=vP-a.yz;float d,f,late=smoothstep(.70,.97,k);
       if(t<1.5){float r=length(q)+w*.16;d=r-b.x;f=smoothstep(k*b.x+.05,k*b.x-.35,r);}
-      else if(t<2.5){float s=sin(b.z),o=cos(b.z);vec2 l=vec2(q.x*o-q.y*s,q.x*s+q.y*o);d=max(abs(l.x)+w*.12-b.y,max(-l.y,l.y-b.x));f=smoothstep(k*b.x+.1,k*b.x-.6,l.y)*(.6+.4*sin(l.y*9.-uT*14.));}
-      else if(t<3.5){float r=length(q)+w*.22;float x=(r-b.x)/b.y;float g=exp(-x*x*3.)+.55*exp(-max(0.,-x)*1.3)*step(x,0.);c+=hot*g*1.7*al2*grain;al+=g*.5*al2;continue;}
+      else if(t<2.5){float s=sin(b.z),o=cos(b.z);vec2 l=vec2(q.x*o-q.y*s,q.x*s+q.y*o);d=max(abs(l.x)+w*.12-b.y,max(-l.y,l.y-b.x));f=smoothstep(k*b.x+.1,k*b.x-.6,l.y)*(.6+.4*sin(l.y*9.-uT*14.));al2*=smoothstep(.2,1.9,l.y);}
+      else if(t<3.5){float r=length(q)+w*.22;float x=(r-b.x)/b.y;float g=exp(-x*x*3.)+.55*exp(-max(0.,-x)*1.3)*step(x,0.);c+=hot*g*1.7*al2*grain*pl;al+=g*.5*al2;continue;}
       else{float an=abs(atan(q.x,q.y)-b.z);an=min(an,6.28318-an);float r=length(q);d=max((an-b.y)*r,r-b.x);f=smoothstep(k*b.x+.1,k*b.x-.6,r);}
-      float in_=smoothstep(.02,-.06,d),edge=exp(-abs(d)*mix(20.,12.,late));vec3 ec=mix(uC*1.3,vec3(1.7,1.35,.8),late);c+=(ec*edge*(1.1+.25*late)+uC*in_*(.14+.62*f+.4*late))*al2*grain;al+=(in_*(.34+.25*f)+edge*.4)*al2;}
+      float in_=smoothstep(.02,-.06,d),edge=exp(-abs(d)*mix(20.,12.,late));vec3 ec=mix(uC*1.3,vec3(1.7,1.35,.8),late);c+=(ec*edge*(1.1+.25*late)+uC*in_*(.14+.62*f+.4*late))*al2*grain*pl;al+=(in_*(.34+.25*f)+edge*.4)*al2;}
      if(max(c.r,max(c.g,c.b))+al<.004)discard;put(c,al*.75);}`, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
   const marks = new THREE.Mesh(mg, markM); marks.frustumCulled = false; marks.renderOrder = 2; root.add(marks); const shapes = [];
 

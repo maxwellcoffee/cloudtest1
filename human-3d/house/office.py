@@ -137,13 +137,21 @@ def duvet():
     nx, nz = 88, 80; U, W_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); a, b = 2 * U - 1, 2 * W_ - 1; U, W_ = .5 + a / 2 * (1 - .13 * np.abs(b) ** 5), .5 + b / 2 * (1 - .13 * np.abs(a) ** 5)      # the stuffing keeps the corners round
     S = D.gsmooth(D.sample(D.gsmooth(v, 2), U, W_), 1); h = D.blur(duvet_folds(int(1024 * .73), 1024), 4); N = D.gnormal(D.gsmooth(S, 4)); edge = np.minimum(np.minimum(U, 1 - U) * DW, np.minimum(W_, 1 - W_) * DD)
     puff = .020 + .022 * np.clip(edge / .16, 0, 1) ** .6 + .011 * D.slow(nz + 1, nx + 1, 5, 5); S = S + N * (puff + 1.0 * D.sample(h, U, W_))[..., None]; return D.sheet("duvet", S, bedding, DV, thick=.034, lip=2, back=.07)
+def duvet2(ver=1):                                                     # the duvet as it really lies: two sheets of soft cotton with a thin down filling, thrown down and pushed up in folds (drape.Cloth)
+    W_, L_ = 2.20, 2.00; nu, nv = 135, 124; U, V_ = np.meshgrid(np.linspace(-.5, .5, nu + 1), np.linspace(.5, -.5, nv + 1)); n1, n2, n3_, n4 = (D.slow(nv + 1, nu + 1, q, 60 + k) for k, q in enumerate((22, 26, 10, 13))); X0, Z0 = -6.355, 2.775; FL = 3.2 * D.blur(D.creases(nv + 1, nu + 1, (W_, L_), 46, (.45, 1.2), (.040, .070), .55, 77, lambda x, y: .75 + .9 * np.sin(2.2 * x) * np.cos(1.8 * y), .35, 1.0), 1)   # u to the east, v to the north
+    P0 = np.stack([X0 + U * W_ * .785 + .07 * n1, BY + .29 + .030 * n3_ + .040 * n4 + FL + .05 * np.exp(-((U + .15 + .3 * V_) / .08) ** 2), Z0 + V_ * L_ * .73 + .07 * n2], -1)
+    k = D.Cloth(); D.pouch(k, P0, (W_, L_), None, .06, .03, press=1.15, gap=.012, bend=.022, shear=.40, squash=1.)
+    solids = [D.box_s(((bx0 + bx1) / 2, BY + .02, (bz0 + bz1) / 2), ((bx1 - bx0) / 2 + .012, .168, (bz1 - bz0) / 2 + .012), .05), D.box_s((-5.8, F + 1, cz1 - .05), (.8, 1, .055), .01, mu=.3), D.plane_s((0, 1, 0), F + .03), D.plane_s((0, 0, -1), -3.60, .3)]
+    Vt, Vb = k.run(solids, 1.1, A.CACHE, "duvet2", thick=.0135, dist=.004, mu=.9, damp=3.0, dt=1 / 800, ver=ver); log("duvet", Vt.reshape(-1, 3).min(0).round(3), Vt.reshape(-1, 3).max(0).round(3)); size = (W_, L_); px = (1024, 640)
+    f = D.creases(*px, size, 170, (.08, .40), (.006, .014), .24, 43, pull, .5, bend=1.5) + D.hem(*px, size, "lrbt", .016, .0022, .0020, 5)
+    return D.filled("duvet", Vt, Vb, lambda c, n: mat("duvet", rough=.93, image=image("duvet_c", c), normal=image("duvet_n", n, True)), (76, 70), (1024, 1024), size, (247, 241, 231), f, share=.625, thread=lambda h, w, s_: D.threads(h, w, s_, .002, .008, .3, 3, .012), deep=.95, warm=(.80, .92, 1.0), to=(-.35, .5, .75), lean=.26, reach=.14)
 def pillow(w, d, h, box, seed, dent, at, ry, rz):                      # long side along v of the bed: u of its picture runs along z
     t, l = D.cushion(w, d, h, (22, 30), seed=seed, dent=dent); out = []
     for q, up in ((t, 1), (l, 0)):
         q = q[::-1]; B = np.stack([q[..., 0], -q[..., 2], q[..., 1]], -1); B = B if up else B[:, ::-1]; o = D.sheet("pillow", B, bedding, (0, 0, 1, 1), under=False); uv = o.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get("uv", a); a = a.reshape(-1, 2); a = a if up else np.stack([1 - a[:, 0], a[:, 1]], 1)
         a = np.stack([box[0] + (box[2] - box[0]) * np.clip(a[:, 1], .004, .996), box[1] + (box[3] - box[1]) * np.clip(1 - a[:, 0], .004, .996)], 1); uv.foreach_set("uv", a.astype(np.float32).ravel()); out.append(o)
     return place(out, *at, ry, 0, rz)
-bl = A.keep("linen", 6, linen); bedding = mat("bedding", rough=.93, image=image("linen_c", bl[..., :3]), normal=image("linen_n", bl[..., 3:], True)); duvet()
+bl = A.keep("linen", 6, linen); bedding = mat("bedding", rough=.93, image=image("linen_c", bl[..., :3]), normal=image("linen_n", bl[..., 3:], True)); duvet2()
 pillow(.46, .66, .15, PW[0], 8, (.02, .04, .028, .13), (-5.42, BY + .245, 2.47), 6, -7); pillow(.42, .60, .14, PW[1], 12, (.0, -.03, .024, .12), (-5.40, BY + .24, 3.08), -9, -5)
 ob = grid("open_l", .15, .21, 6, 4, art, (0, 0, 0), 0, lambda x, z: (0, .012 * sin((x / .15 + .5) * pi) + .004, 0)), grid("open_r", .15, .21, 6, 4, art, (.15, 0, 0), 0, lambda x, z: (0, .014 * sin((x / .15 + .5) * pi) + .004, 0)); cell(ob[0], "book_l"); cell(ob[1], "book_r")
 cv = V(box, "cover", .315, .004, .22, (.075, -.004, 0), bevel=.0015, col=lin(120, 60, 52)); BOOK = [*ob, cv]                                   # someone's place, kept open on the pillow side
@@ -178,13 +186,22 @@ place(fan, -5.44, F + .168, 4.868, 0, 80)
 V(box, "outlet", .072, .115, .008, (-7.33, F + .27, 4.926), bevel=.003, col=WHITE); V(box, "plug", .03, .035, .04, (-7.33, F + .30, 4.905), bevel=.006, col=BLACK)
 tint(tube("cord", [(-7.33, F + .31, 4.885), (-7.35, F + .20, 4.86), (-7.42, F + .012, 4.87), (-7.70, F + .010, 4.83), (-8.1, F + .010, 4.88), (-8.42, F + .05, 4.84)], .0045, None, 6), BLACK)
 
-# the oil heater, with two foam blocks on it
-hx, hz = -8.46, 4.72
-for k in range(7): V(box, "fin", .012, .42, .15, (hx - .13 + k * .043, F + .10, hz), bevel=.006, col=lin(34, 34, 36), m=gloss); V(box, "fin", .040, .05, .15, (hx - .13 + k * .043, F + .10, hz), bevel=.012, col=BLACK, m=gloss); V(box, "fin", .040, .05, .15, (hx - .13 + k * .043, F + .47, hz), bevel=.012, col=BLACK, m=gloss)
-V(box, "heater", .085, .47, .17, (hx + .205, F + .08, hz), bevel=.02, seg=3, col=BLACK, m=gloss); V(box, "heater", .40, .025, .19, (hx, F + .525, hz), bevel=.01, col=BLACK, m=gloss)
-for x in (-.12, .17): V(box, "heater", .05, .06, .26, (hx + x, F + .03, hz), bevel=.012, col=BLACK, m=gloss); [V(cyl, "wheel", .028, .018, (hx + x - .009, F + .03, hz + s * .11), rz=90, bevel=.004, n=16, col=BLACK, base=False) for s in (-1, 1)]
-V(cyl, "dial", .022, .012, (hx + .25, F + .42, hz), rz=-90, n=20, col=lin(200, 200, 196)); V(cyl, "dial", .016, .012, (hx + .25, F + .33, hz), rz=-90, n=20, col=lin(200, 200, 196))
-V(box, "foam", .13, .035, .17, (hx + .09, F + .551, hz), 4, bevel=.012, seg=3, col=lin(238, 236, 232)); V(box, "foam", .16, .045, .15, (hx - .09, F + .551, hz + .005), -5, bevel=.012, seg=3, col=lin(226, 222, 168))
+# the oil heater, with two foam blocks on it: seven pressed ribs, each a plate with rolled front and back edges, on two oil pipes; a rounded housing with a grey face and two rockers at the window end
+hx, hz = -8.46, 4.72; KO, KE = lin(24, 24, 27), lin(33, 33, 37)
+for k in range(7):
+    x = hx - .150 + k * .046; q = tint(poly("fin", rrect(.150, .440, .034, 5), .006, gloss, (0, 0, 0), bevel=.0015), KO); q.matrix_world = Matrix.Translation(P(x, F + .315, hz)) @ Matrix.Rotation(pi / 2, 4, "Z")
+    for s in (-1, 1): q = tint(poly("rib", rrect(.030, .372, .013, 4), .009, gloss, (0, 0, 0), bevel=.0035), KE); q.matrix_world = Matrix.Translation(P(x + .001 * ((k * 5) % 3 - 1), F + .315, hz + s * .0745))
+for y in (.150, .478): V(cyl, "pipe", .021, .300, (hx - .160, F + y, hz), rz=-90, n=16, bevel=0, col=KO, m=gloss)
+q = tint(poly("housing", rrect(.196, .520, .052, 7), .074, gloss, (0, 0, 0), bevel=.010), KO); q.matrix_world = Matrix.Translation(P(hx + .206, F + .330, hz)) @ Matrix.Rotation(pi / 2, 4, "Z")
+q = tint(poly("face", rrect(.150, .470, .040, 6), .006, matte, (0, 0, 0), bevel=.002), lin(58, 58, 62)); q.matrix_world = Matrix.Translation(P(hx + .2455, F + .330, hz)) @ Matrix.Rotation(pi / 2, 4, "Z")
+for y, t in ((.402, 7), (.350, -7)): V(box, "rocker", .011, .040, .030, (hx + .253, F + y, hz + .030), 0, 0, t, bevel=.004, seg=2, col=lin(206, 206, 202), m=gloss)
+V(cyl, "dial", .025, .014, (hx + .247, F + .270, hz - .012), rz=-90, n=24, bevel=.004, col=lin(30, 30, 33), m=gloss); V(box, "mark", .002, .012, .003, (hx + .262, F + .276, hz - .012), bevel=0, col=lin(214, 214, 210))
+V(box, "lid", .330, .016, .158, (hx - .010, F + .537, hz), bevel=.007, seg=2, col=KO, m=gloss)
+for x in (-.12, .17): tint(tube("foot", [(hx + x, F + .034, hz - .135), (hx + x, F + .062, hz - .085), (hx + x, F + .088, hz), (hx + x, F + .062, hz + .085), (hx + x, F + .034, hz + .135)], .013, gloss, 8), KO, gloss); [V(cyl, "wheel", .024, .018, (hx + x - .009, F + .024, hz + s * .135), rz=90, bevel=.005, n=16, col=BLACK, base=False) for s in (-1, 1)]
+TOPH = F + .553                                                      # cut foam: soft edges, hollow where it was pressed, never quite square
+for (w, h, d, x, z, ry, c, e, sd) in ((.128, .034, .168, .088, .002, 6, (226, 226, 224), (204, 203, 200), 3), (.170, .046, .152, -.082, .004, -4, (214, 206, 150), (196, 160, 132), 8)):
+    q = plump("foam", w, h, d, None, (12, 4, 12), r=.013, wr=.0016, seed=sd); v = verts(q); u, t, y = v[:, 0] / w * 2, v[:, 1] / d * 2, v[:, 2] / h; v[:, 0] += .004 * t * (sd % 2 * 2 - 1) + .003 * u * t; v[:, 2] = np.maximum(0, v[:, 2] - y * (.006 * np.exp(-((u - .2) ** 2 + (t + .1) ** 2) / .35) + .003 * np.abs(u) ** 6)); setv(q, v); tint(q, lin(*c)); place([q], hx + x, TOPH, hz + z, ry)
+    q = plump("foam", w * .996, h * .34, d * .996, None, (6, 2, 6), r=.004, wr=.0008, seed=sd); tint(q, lin(*e)); place([q], hx + x, TOPH - .0005, hz + z, ry)
 
 # three folded futons, still warm from the sun; each is its own thing so they can become a fort
 FX, FZ = -8.33, 2.42
@@ -322,7 +339,7 @@ CH = (-8.36, 3.78); c = one("chair", *chair()); pivot(c, 0, 0, 0); c.matrix_worl
 place(BOOK, -6.32, F + .117, 4.50, 24)
 for s, (x, z, ry) in enumerate(((-7.36, 4.16, 78), (-7.38, 4.29, 96))): so = plump("slipper", .095, .030, .25, None, (6, 3, 10), r=.014, wr=0); tint(so, lin(196, 164, 140)); up = plump("slipper", .098, .055, .13, None, (8, 4, 7), r=.027, wr=.001, seed=s); tint(up, lin(176, 120, 118)); place([up], 0, .018, .055); place([so, up], x, F, z, ry)
 
-TEXTURED = {m.name for m in (bedding, forest, art, oak, pine, pink, cotton, futon, fleece)}
+TEXTURED = {"duvet"} | {m.name for m in (bedding, forest, art, oak, pine, pink, cotton, futon, fleece)}
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data.uv_layers.active]:      # plain paint needs no picture coordinates; flat zero lets neighbouring faces share their points
     keep_ = [m.name in TEXTURED for m in o.data.materials]
     if all(keep_): continue
@@ -348,4 +365,7 @@ if __name__ == "__main__":
         for k, (e, t, f) in VIEWS.items():
             if args and k not in args: continue
             bpy.context.scene.cycles.transparent_max_bounces = 40; preview(out / f"{k}.png", e, t, f, (360, 640) if DRAFT else (540, 960), 16 if DRAFT else 40, 2.3)
-    else: ROOF.hide_render = True; finish()                         # hidden in the .blend too, so the light bake does not see the fort
+    else:
+        from contact import contact
+        contact([("desk", DT, DX - DW / 2, DX + DW / 2, DZ - DL / 2, DZ + DL / 2), ("heater", TOPH, hx - .175, hx + .155, hz - .079, hz + .079)], window=(.35, 1), skip=("fort_roof",))
+        ROOF.hide_render = True; finish()                         # hidden in the .blend too, so the light bake does not see the fort

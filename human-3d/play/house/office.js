@@ -1,4 +1,5 @@
 // The office: a globe lamp, a forest that breathes, a letter that is never sent, a futon fort, a chair that spins and a window for two.
+import { contact } from './contact.js';
 const { sin, cos, PI, min, max, hypot, atan2, exp } = Math, F = .16, DESK = F + .745, ease = t => (t = min(1, max(0, t))) * t * (3 - 2 * t), wrap = a => atan2(sin(a), cos(a));
 const PILE = { x0: -8.99, x1: -7.98, z0: 2.09, z1: 2.75, y0: 0, y1: .64 }, SPOT = { x: -8.33, z: 2.42 }, CHAIR = { x: -8.36, z: 3.78, r: .30, h: .95 }, REST = { x: -8.36, z: 3.78 }, OUT = { x: -7.99, z: 3.74 };   // the pile fills the slot up to the cabinets too; the chair at rest and pulled out
 export default {
@@ -10,6 +11,7 @@ export default {
     { x: -9.15, z: 3.96, w: .78, d: 1.94, h: DESK + .02 }                                                                    // desk
   ],
   setup(G, part) {
+    contact(G, part);
     const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), jobs = new Set(), calm = G.still ? .3 : 1, snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'office:' + k, c), root = part.root;
     // One press, or a push on the stick, ends a scene: the words close, what still moves runs out quickly, and everybody gets up. A stick still held from walking there does not count
     let busy = 0, hurry = false, left = false, loose = false, calmT = 0; const wait = [], rush = stick => { hurry = true; left = stick; G.ui.hush?.(); for (const f of wait.splice(0)) f(); };

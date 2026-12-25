@@ -2,12 +2,14 @@
 import { Reflector } from 'three/addons/objects/Reflector.js';
 const { sin, cos, PI, exp, min, max, abs, atan2, hypot, round } = Math, F = .16, soft = t => t * t * (3 - 2 * t), Q = PI / 4;
 const BED = { x0: -9.28, x1: -7.16, z0: -5.44, z1: -3.80, y0: 0, y1: .82 }, TOP = F + .64, SLOTS = [-4.25, -5.00], HIP = -8.34;   // where the two lie, heads on the pillows
+import { contact } from './contact.js';
 export default {
   colliders: [
     BED, { x: -9.10, z: -6.02, w: .42, d: .54, h: .8 }, { x: -8.78, z: -6.80, w: .44, d: .16, h: 1.1 }, { x: -5.50, z: -6.50, w: .60, d: .46, ry: -Q, h: 1.7 }, { x: -6.17, z: -6.75, w: .38, d: .34, h: .8 },
     { x: -5.41, z: -3.33, w: .36, d: .66, h: .5 }, { x: -5.26, z: -3.99, w: .30, d: .38, h: .55 }, { x: -5.33, z: -5.10, w: .32, d: .38, h: .4 }, { x: -5.71, z: -1.95, w: 1.29, d: .60, h: 2.2 }
   ],
   setup(G, part) {
+    contact(G, part);
     const N = n => part.node(n), T = G.THREE, H = G.house, at = H.at, live = new Set(), here = () => G.house.room === 'bedroom', V = (x, y, z) => new T.Vector3(x, y, z), pick = a => a[Math.floor(Math.random() * a.length)], calm = G.still ? .3 : 1;
     const say = (w, text) => G.ui.say(text, w ? { who: w.name } : {}), did = (id, c = null) => G.emit('did', 'bedroom:' + id, c), snd = (n, p, gain = 1) => G.audio?.play?.(n, { at: p, gain }), act = (w, n, o) => { try { G.moves?.act?.(w, n, o)?.catch?.(() => {}); } catch { /* the pose is only a bonus */ } };
     G.addUpdate(dt => { for (const u of [...live]) u(dt); });                                                       // always runs, so everything ends

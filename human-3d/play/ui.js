@@ -2,7 +2,7 @@
 const css = `
 #ui{position:fixed;inset:0;pointer-events:none;color:#fff6ea;font:500 clamp(16px,1.15vw + 10px,22px)/1.4 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;text-shadow:0 1px 2px #000a,0 0 18px #0008}
 #ui .low{position:absolute;left:50%;bottom:max(7vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(680px,calc(100vw - 32px));display:grid;gap:14px;justify-items:center;text-align:center}
-#ui .say{opacity:0;transition:opacity .35s;text-wrap:balance}
+#ui .say{opacity:0;transition:opacity .35s;text-wrap:balance;padding:12px 40px;margin:-12px 0;background:radial-gradient(closest-side,#120a0699 30%,#120a0600)}
 #ui .say.on{opacity:1}
 #ui .say b{font-weight:600;color:#ffd9a0}
 #ui .pick{display:grid;gap:8px;width:min(460px,100%)}
@@ -12,6 +12,7 @@ const css = `
 #ui button:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
 #ui .mark{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:6px;opacity:0;transition:opacity .25s;font-size:.85em;white-space:nowrap}
 #ui .mark.on{opacity:1}
+#ui .mark span:not(:empty){padding:1px 10px 2px;border-radius:4px;background:#1a100a80}
 #ui .mark i{width:10px;height:10px;border-radius:50%;background:#ffe9c8;box-shadow:0 0 12px 3px #ffb35c}
 #lids{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#ui *{transition:none}}`;

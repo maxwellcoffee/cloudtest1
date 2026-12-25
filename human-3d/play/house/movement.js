@@ -1,4 +1,5 @@
 // The movement room: swing in the silk, bounce, stretch, read by colour, light the pink lamp, dance with the red dancer.
+import { contact } from './contact.js';
 const { sin, cos, PI, min, max, abs, exp, hypot, atan2, sign } = Math, ease = t => (t = min(1, max(0, t))) * t * (3 - 2 * t), wrap = a => atan2(sin(a), cos(a));
 const SILK = { x: -2.6, z: -2.325, r: .20, h: 1.6 }, TRAMP = { x: -2.55, z: -4.02, r: .50, h: .4 };
 export default {
@@ -9,7 +10,7 @@ export default {
     { x: -4.70, z: -3.42, r: .15, h: .4 }, { x: -4.88, z: -2.45, w: .12, d: .62, h: 1.8 }, { x: -4.62, z: .22, r: .24, h: .3 }   // rope pail, mirror, cushion
   ],
   setup(G, part) {
-    const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), F = .16, V3 = () => new THREE.Vector3(), say = (t, w) => G.ui.say(t, w ? { who: w.name } : {}), snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'movement:' + k, c);
+    contact(G, part); const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), F = .16, V3 = () => new THREE.Vector3(), say = (t, w) => G.ui.say(t, w ? { who: w.name } : {}), snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'movement:' + k, c);
     const silk = n('silk'), bed = n('tramp_bed'), dancer = n('dancer'), shade = n('lamp_shade'), bulb = n('lamp_bulb'), open = n('open_book'), books = ['book_red', 'book_blue', 'book_white'].map(n), jobs = new Set(), calm = G.still ? .3 : 1;
     const other = () => G.me === G.him ? G.her : G.him, stick = () => hypot(G.raw?.x ?? 0, G.raw?.y ?? 0) > .35, sits = w => !!G.moves?.seated?.(w);
     // small helpers in game time; every one of them ends
