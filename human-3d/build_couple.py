@@ -327,9 +327,12 @@ if HER:
     def chains_for(o, p, i, more=()):
         # chains of bones carry the loose length: weights run along the strand and blend between neighbours
         m, k = p.shape[:2]; NC, NB, SG = 13, 6, .072; zb = ez - .035; below = p[..., 2] < zb; i0 = np.where(below.any(1), below.argmax(1), k - 1); seg = np.linalg.norm(np.diff(p, axis=1), axis=2); arc = np.c_[np.zeros(m), np.cumsum(seg, 1)]; u = arc - arc[np.arange(m), i0][:, None]
-        q0 = p[np.arange(m), np.minimum(i0 + 9, k - 1)]; a = np.arctan2(q0[:, 0], q0[:, 1] - headC[1]); lim = np.quantile(abs(a[below.any(1)]), .97); ok = below.sum(1) > 8; ca_ = np.quantile(a[ok], np.linspace(.02, .98, NC)); ca_ += np.arange(NC) * 1e-6; nodes = np.zeros((NC, NB + 1, 3)); jq = np.interp(a, ca_, np.arange(NC))
+        q0 = p[np.arange(m), np.minimum(i0 + (int(9 * k / 33) if HER else 9), k - 1)]; a = np.arctan2(q0[:, 0], q0[:, 1] - headC[1]); lim = np.quantile(abs(a[below.any(1)]), .97); ok = below.sum(1) > 8; ca_ = np.quantile(a[ok], np.linspace(.02, .98, NC)); ca_ += np.arange(NC) * 1e-6; nodes = np.zeros((NC, NB + 1, 3)); jq = np.interp(a, ca_, np.arange(NC))
+        if HER:      # what lies on the chest and what lies on the back hang on chains of their own: a mean of both would run through the shoulder
+            ft = p[:, int(.8 * k), 1] < headC[1] + .012; FR = 3; cl = np.where(ft, np.where(a < 0, 0, 2), 1); rg_ = ((0, FR), (FR, NC - FR), (NC - FR, NC)); print('## hair on the chest right, back, chest left', np.bincount(cl[ok], minlength=3))
+            for c_, (x0, x1) in enumerate(rg_): s_ = cl == c_; ca_[x0:x1] = np.quantile(a[s_ & ok & (u[:, -1] > 4.2 * SG)], np.linspace(.06, .94, x1 - x0)) + np.arange(x1 - x0) * 1e-6; jq[s_] = np.interp(a[s_], ca_[x0:x1], np.arange(x0, x1))
         for j in range(NC):
-            w = np.exp(-((jq - j) / .6) ** 2) * ok
+            w = np.exp(-((jq - j) / .6) ** 2) * ok * ((u[:, -1] > 4.2 * SG) if HER else 1) * (cl == [0, 1, 2][(j >= 3) + (j >= NC - 3)] if HER else 1); w = w / w.max() if HER else w
             for b in range(NB + 1): ps = np.array([p[s, min(np.searchsorted(u[s], b * SG), k - 1)] for s in np.nonzero(w > .2)[0]]); ww = w[w > .2]; nodes[j, b] = (ps * ww[:, None]).sum(0) / ww.sum()
         for x in bpy.context.selected_objects: x.select_set(False)
         rig.select_set(True); bpy.context.view_layer.objects.active = rig; bpy.ops.object.mode_set(mode="EDIT"); eb = rig.data.edit_bones
@@ -340,10 +343,10 @@ if HER:
                 if (e.tail - e.head).length < .02: e.tail = e.head + Vector((0, 0, -.05))
                 e.parent = par; par = e
         bpy.ops.object.mode_set(mode="OBJECT"); W = {}
-        for n_, (p, i) in enumerate(((p, i), *more)): hang(W, p, i, zb, SG, NC, NB, ca_, HER and n_ > 0)      # a braid hangs on one chain, the outermost, as a whole
+        for n_, (p, i) in enumerate(((p, i), *more)): hang(W, p, i, zb, SG, NC, NB, ca_, HER and n_ > 0, jq if HER and n_ == 0 else None)      # a braid hangs on one chain, the outermost, as a whole
         write(o, W)
-    def hang(W, p, i, zb, SG, NC, NB, ca_, whole=False):   # the shares of the chains for strands p with vertices i[s][q]
-        m, k = p.shape[:2]; below = p[..., 2] < zb; i0 = np.where(below.any(1), below.argmax(1), k - 1); arc = np.c_[np.zeros(m), np.cumsum(np.linalg.norm(np.diff(p, axis=1), axis=2), 1)]; u = arc - arc[np.arange(m), i0][:, None]; q0 = p[np.arange(m), np.minimum(i0 + int(9 * k / 24), k - 1)]; a = np.arctan2(q0[:, 0], q0[:, 1] - headC[1]); jf = np.interp(a, ca_, np.arange(NC)); jf = np.where(jf < NC / 2, 0., NC - 1.) if whole else jf; j0 = np.floor(jf).astype(int).clip(0, NC - 2); fj = jf - j0
+    def hang(W, p, i, zb, SG, NC, NB, ca_, whole=False, own=None):   # the shares of the chains for strands p with vertices i[s][q]
+        m, k = p.shape[:2]; below = p[..., 2] < zb; i0 = np.where(below.any(1), below.argmax(1), k - 1); arc = np.c_[np.zeros(m), np.cumsum(np.linalg.norm(np.diff(p, axis=1), axis=2), 1)]; u = arc - arc[np.arange(m), i0][:, None]; q0 = p[np.arange(m), np.minimum(i0 + int(9 * k / 24), k - 1)]; a = np.arctan2(q0[:, 0], q0[:, 1] - headC[1]); jf = np.interp(a, ca_, np.arange(NC)); jf = np.where(jf < NC / 2, 0., NC - 1.) if whole else jf if own is None else own; j0 = np.floor(jf).astype(int).clip(0, NC - 2); fj = jf - j0
         for s in range(m):
             for q in range(k):
                 v_ = [int(x) for x in i[s][q]]; uu = u[s, q] / SG
@@ -405,7 +408,7 @@ if HER:
     n = NT("rt_longhair"); im = n.img(TMP / "strands.png"); al = n.math("GREATER_THAN", im.outputs["Alpha"], .4); o.data.materials.append(n.out(n("ShaderNodeBsdfPrincipled", {"Base Color": n.mix(1.0, im, n("ShaderNodeVertexColor", layer_name="Col").outputs[0], "MULTIPLY"), "Alpha": al, "Roughness": .95})))
     o.parent = rig; md = o.modifiers.new("Armature", "ARMATURE"); md.object = rig; EX.append(o); log("cards", len(hf))
     for name, S, i_ in info:
-        if name in ("roots", "edge", "baby", "into", "bangs", "fringe", "lock"): (o.vertex_groups.get("head") or o.vertex_groups.new(name="head")).add(i_.ravel().tolist(), 1, "REPLACE")
+        if name in ("roots", "edge", "baby", "into", "bangs", "fringe", "lock", "tress"): (o.vertex_groups.get("head") or o.vertex_groups.new(name="head")).add(i_.ravel().tolist(), 1, "REPLACE")
     lg = [(S, i_) for name, S, i_ in info if name == "long"]; bw = []
     for b_, v0, s_ in pl: j_ = abs(s_[:, None] - (b_.a - 0.)[None]).argmin(1); bw.append((b_.S[None], [[(v0 + np.nonzero(j_ == q)[0]).tolist() for q in range(len(b_.a))]]))
     chains_for(o, *lg[0], bw); CH = (rig.data.bones, lg[0])
@@ -434,7 +437,7 @@ else:
     b2 = body.copy(); b2.data = body.data.copy(); sc.collection.objects.link(b2); freeze(b2, 1); fine_["smile"] = fine_["smile"] + ME_.smile_fine(coords(b2.data).astype(float), fine_["smile"].astype(float)); bpy.data.objects.remove(b2)
 freeze(body, 1); freeze(A["teeth"], 0)
 if HER:
-    c = coords(A["teeth"].data); c[:, 1] += .0055; c[:, 0] *= .86; A["teeth"].data.vertices.foreach_set("co", c.astype(np.float32).ravel()); q = islands(A["teeth"].data); hi = np.array([(q == k).sum() < 200 and c[q == k][:, 2].mean() > MK.p["stom"][2] + .008 for k in range(len(q))]); drop(A["teeth"], hi); tv, tf, tcol = HL.upper_teeth(MK); rigid("bite", [(tv, tf)], rt("bite", vcol=True, rough=.30), "head"); ca = EX[-1].data.color_attributes.new("Col", "BYTE_COLOR", "POINT"); ca.data.foreach_set("color", np.c_[tcol, np.ones(len(tcol))].astype(np.float32).ravel())
+    c = coords(A["teeth"].data); c[:, 1] += .0055; c[:, 0] *= .86; A["teeth"].data.vertices.foreach_set("co", c.astype(np.float32).ravel()); q = islands(A["teeth"].data); hi = np.array([(q == k).sum() < 200 and c[q == k][:, 2].mean() > MK.p["stom"][2] + .008 for k in range(len(q))]); drop(A["teeth"], hi); tv, tf, tcol = HL.upper_teeth(MK); rigid("bite", [(tv, tf)], rt("bite", vcol=True, rough=.16), "head"); ca = EX[-1].data.color_attributes.new("Col", "BYTE_COLOR", "POINT"); ca.data.foreach_set("color", np.c_[tcol, np.ones(len(tcol))].astype(np.float32).ravel())
 else:
     # his own teeth instead of the fitted ones
     bpy.data.objects.remove(A["teeth"]); tv_, tf_, tc_ = ME_.teeth_build(); o = A["teeth"] = mesh_obj("teeth", tv_, tf_); o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.c_[tc_, np.ones(len(tc_))].astype(np.float32).ravel()); o.data.shade_smooth(); o.parent = rig; m = o.modifiers.new("Armature", "ARMATURE"); m.object = rig; o.vertex_groups.new(name="head").add(list(range(len(tv_))), 1, "REPLACE")
@@ -553,7 +556,7 @@ if HER:
         for k, v in (("col", c), ("nrm", nn)): Image.fromarray((v[::-1].clip(0, 1) * 255).round().astype(np.uint8)).save(TMP / f"{name}_{k}.jpg", quality=87)
     for o, name, r in ((body, "skin", .5), (top, "suit", .92), (shoes, "shoes", .6))[HER:]: o.data.materials.clear(); o.data.materials.append(rt(name, TMP / f"{name}_col.jpg", TMP / f"{name}_nrm.jpg", r)); o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
     body.data.materials.clear(); SH.materials(body, TMP); SH.assign(body)
-    t = Image.open(next(MH.glob("teeth/teeth_base/*.png"), None) or next((MH / "teeth").rglob("*.png"))).convert("RGB").resize((512, 512)); t = Image.merge("RGB", [b_.point(lambda q, k=k: int(q * k)) for b_, k in zip(t.split(), (.88, .83, .74))]); t.save(TMP / "teeth.jpg"); te = A["teeth"]; te.data.materials.clear(); te.data.materials.append(rt("teeth", TMP / "teeth.jpg", None, .3))
+    t = Image.open(next(MH.glob("teeth/teeth_base/*.png"), None) or next((MH / "teeth").rglob("*.png"))).convert("RGB").resize((512, 512)); t = Image.merge("RGB", [b_.point(lambda q, k=k: int(q * k)) for b_, k in zip(t.split(), (.26, .070, .060))]); t.save(TMP / "teeth.jpg"); te = A["teeth"]; te.data.materials.clear(); te.data.materials.append(rt("teeth", TMP / "teeth.jpg", None, .3))
 else:
     def bake(o, name, kind, res, spp):
         im = bpy.data.images.new(f"{name}_{kind}", res, res, alpha=False); im.colorspace_settings.name = "sRGB" if kind == "col" else "Non-Color"; undo = []
@@ -647,7 +650,7 @@ for o in keepers: o.hide_render = False
 if HER:
     only(rig); dst = HERE / f"play/{WHO}.glb"; bpy.ops.export_scene.gltf(filepath=str(dst), export_format="GLB", export_animations=False, export_skins=True, export_rest_position_armature=False, export_image_format="AUTO", export_vertex_color="MATERIAL", export_yup=True, export_def_bones=False, export_morph=HER, export_morph_normal=HER, export_try_sparse_sk=True, export_try_omit_sparse_sk=False, export_extras=True, export_all_influences=False)
     bpy.ops.wm.save_as_mainfile(filepath=str((TMP if "BAKE_DIR" in os.environ else CACHE) / f"{WHO}.blend"), compress=True); log("exported", dst.stat().st_size / 1e6, "MB")
-    log("packed", *HL.pack(dst)); (TMP / "raw.glb").write_bytes(dst.read_bytes()); None if 'NOPAINT' in os.environ else SH.paint(TMP, res=1024 if FAST else 2048); log("finished", SH.finish(TMP / "raw.glb", dst, TMP), "MB")
+    log("packed", *HL.pack(dst, HER)); (TMP / "raw.glb").write_bytes(dst.read_bytes()); None if 'NOPAINT' in os.environ else SH.paint(TMP, res=1024 if FAST else 2048); log("finished", SH.finish(TMP / "raw.glb", dst, TMP), "MB")
 else:
     c = coords(body.data).copy(); body.shape_key_add(name="Basis"); D_ = {}
     for k in SHAPES:      # Walker.smile and the blink in character.js drive them

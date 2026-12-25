@@ -149,6 +149,9 @@ skN=nonPerturbedNormal;{
   material.diffuseColor*=1.-skCav*vec3(.55,.72,.80);material.specularColor=vec3(.028);material.specularF90=.8;
 }`;
 const RELIEF = `
+#ifndef SKZONE
+#define SKZONE 1.   // how strong the pores are at this place of the body (a person may say so, see steady_ in character.js)
+#endif
   float skCav=0.,skVar=0.;
   { float l=clamp(length(mapN),.7,1.);skVar=max(0.,(1.-l)/l-.012)*.5; }
   { float sl=length(mapN.xy);mapN.xy*=mix(normalScale,sign(normalScale),smoothstep(.05,.18,sl))/(1.+1.6*max(0.,sl-.12)); }   // faint relief comes up, deep creases do not
@@ -167,7 +170,7 @@ const RELIEF = `
     float fl=floor(lf);t=skTile(vNormalMapUv,fl,lod);vec4 t2=skTile(vNormalMapUv.yx*vec2(1.,-1.)+.37,fl+1.,lod);t=mix(t,vec4(-t2.y,t2.x,t2.zw),lf-fl);
   #endif
     }
-    float am=uMicro*(1.-skNail)*smoothstep(.05,.45,dot(normalize(vNormal),normalize(vViewPosition))*faceDirection)*(.65+.6*smoothstep(.55,.95,roughnessFactor/max(roughness,.01)));
+    float am=uMicro*SKZONE*(1.-skNail)*smoothstep(.05,.45,dot(normalize(vNormal),normalize(vViewPosition))*faceDirection)*(.65+.6*smoothstep(.55,.95,roughnessFactor/max(roughness,.01)));
     mapN.xy=(mapN.xy+t.xy*am)*uEase;skCav=(t.b-.25)*am*uEase;skVar+=max(0.,t.a-dot(t.xy,t.xy))*am*am*.5;skB2=skB2*.45*mix(1.,uEase,.6)+t.xy*am*1.25; }
 #endif
   skF=normalize(tbn*vec3(skB2,1.));`;
