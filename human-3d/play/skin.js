@@ -59,6 +59,15 @@ uniform sampler2D tPores;uniform float uMicro;
 vec4 skTile(vec2 uv,float o,float l){vec4 t=textureLod(tPores,uv*exp2(o),max(0.,l+o));t.xy=t.xy*2.-1.;return t;}
 #endif`;
 const LIGHT = `
+#ifdef SKIN_SMILE
+#define SKW mix(.95,.88,smoothstep(.4,.75,skO))
+#define SKSKY .85
+#define SKWARM vec3(1.13,.985,.87)
+#else
+#define SKWARM vec3(1.08,1.,.92)
+#define SKW mix(.55,.35,smoothstep(.4,.75,skO))
+#define SKSKY .45
+#endif
 float skD(float a2,float nh){float d=nh*nh*(a2-1.)+1.;return RECIPROCAL_PI*a2/(d*d);}
 void RE_Direct_Skin(const in IncidentLight dl,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cN,const in PhysicalMaterial m,inout ReflectedLight R){
   vec3 L=dl.direction;float nl=dot(N,L),gl=dot(skN,L);
@@ -73,14 +82,14 @@ void RE_Direct_Skin(const in IncidentLight dl,const in vec3 P,const in vec3 N,co
   R.directSpecular+=dl.color*(nl*skS*s*(.25+.75*skO));
 }
 void RE_IndirectSpecular_Skin(const in vec3 radiance,const in vec3 irr,const in vec3 cr,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cN,const in PhysicalMaterial m,inout ReflectedLight R){
-  vec3 E=mix(irr,dot(irr,vec3(.2126,.7152,.0722))*vec3(1.08,1.,.92),mix(.55,.35,smoothstep(.4,.75,skO)));   // blue light from the sky does not make skin violet: it comes back warmed
+  vec3 E=mix(irr,dot(irr,vec3(.2126,.7152,.0722))*SKWARM,SKW);   // blue light from the sky does not make skin violet: it comes back warmed
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV ) && !defined( SKIN_LITE )
   if(skT.r>.02)E+=getIBLIrradiance(-skN)*skT*(uGlow*.8);
 #endif
   vec3 ao=skO/(1.-(1.-skO)*min(m.diffuseColor*.95,vec3(.62)));   // light that bounces inside a crease comes back redder
   vec2 ab=DFGApprox(N,V,m.roughness);float so=min(1.,skO*skO*1.15);
   float s=.028*ab.x+.62*ab.y;
-  vec3 G=radiance*s;G=mix(G,dot(G,vec3(.2126,.7152,.0722))*vec3(1.05,1.,.94),.45);   // a blue sky reflected in warm skin must not read as violet
+  vec3 G=radiance*s;G=mix(G,dot(G,vec3(.2126,.7152,.0722))*vec3(1.05,1.,.94),SKSKY);   // a blue sky reflected in warm skin must not read as violet
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV ) && !defined( SKIN_LITE )
   { const vec3 Y=vec3(.2126,.7152,.0722);vec3 T=getIBLRadiance(V,skF,mix(.40,.22,skNail)*(.55+.9*m.roughness));float mid=dot(irr,Y)*RECIPROCAL_PI,over=max(0.,dot(T,Y)-mid*1.05)/max(mid,1e-3);
     G=mix(G,T*s,.6)+T*(uSpark*mix(.2,1.,smoothstep(.85,1.3,envMapIntensity))*(.028+.03*skNail)*min(over*1.6,5.)*smoothstep(.25,.7,skNV)*mix(1.45-m.roughness,1.6,skNail)); }   // a panorama holds less range than a real window: what is brighter than the room as a whole shines more, seen from the front, never along an outline
@@ -120,7 +129,7 @@ skN=nonPerturbedNormal;{
   skO=min(skO,texelRoughness.r);
 #endif
 #ifdef SKIN_SMILE
-  if(uShut>.01)skO=mix(skO,max(skO,.92-.12*uSmile),uShut*skLid(vRest));   // the fold is open now: its shade goes
+  if(uShut>.01){float q=max(skLidQ(vCur),min(1.,uShut*1.3)*skLid(vRest)*.6);skO=mix(skO,.86,q);kk=mix(kk,8.,q);th*=1.-q;}   // the fold is open now: its shade goes
 #endif
   skO=clamp(skO*1.12-max(skCav,0.)*.35,.05,1.);
   skH=clamp(uSpread*(max(kk,0.)+7.)*1.6,vec3(.03),vec3(.75,.45,.30));
@@ -164,34 +173,41 @@ const GRAIN = `#include <map_fragment>
   float e=log2(dot(q,vec3(.4,.4,.2)));   // what is already strong (creases, nails, brows) stays as it is
   diffuseColor.rgb*=pow(clamp(q,.6,1.6),(uGrain*(.85+.75*smoothstep(.12,.38,lo.g))/(1.+e*e*60.)-vec3(.45,.1,0.)*step(q.r,1.))*(1.-smoothstep(2.5,5.,l))); }`;
 // what a real smile adds to the skin: fanned lines beside the eyes, a fold under them, the line from nose to mouth. Works on the resting shape (mm), only while he smiles
-const SMILE = `uniform float uSmile,uShut;varying vec3 vRest;
+const SMILE = `uniform float uSmile,uShut;varying vec3 vRest,vCur,vLidX,vLidY,vLidZ;
 float skLid(vec3 p){ vec3 d=vec3(abs(p.x)-30.3,p.y-1723.,min(p.z-150.,0.)*.8);return smoothstep(21.,13.,length(d*vec3(.92,1.25,1.))); }
+float skLidQ(vec3 c){ vec2 d=vec2((abs(c.x)-30.6)/17.5,(c.y-1719.6)/(c.y>1719.6?12.5:8.5));return min(1.,uShut*1.6)*smoothstep(1.,.62,length(d))*step(90.,c.z); }   // how far a point lies on the closing lid, by where it is now
+float skSeam(float x){ float a=dot(vec4(1.,x,x*x,x*x*x),vec4(1713.48,-2.14,6.01,1.23))+.15*x*x*x*x,b=dot(vec4(1.,x,x*x,x*x*x),vec4(1716.27,-.98,3.76,.65))+.15*x*x*x*x;return mix(a,b,uSmile); }   // where the closed lids meet
+float skRnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float skN2(vec2 p){ vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(skRnd(i),skRnd(i+vec2(1.,0.)),f.x),mix(skRnd(i+vec2(0.,1.)),skRnd(i+vec2(1.,1.)),f.x),f.y)-.5; }
+vec3 skLidN(vec3 c){ float x=(c.x<0.?-1.:1.)*(abs(c.x)-30.6),y=c.y-1719.6;float u=.40*sin(clamp(y/5.2,-1.6,1.6))-.34*smoothstep(3.5,9.5,y);return normalize(vec3(x*.034+(c.x<0.?-1.:1.)*.16,u-.05,1.)); }
 float skSeg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.)); }
 vec2 skSmile(vec3 v){ if(v.z<88.)return vec2(0.);vec2 p=vec2(abs(v.x),v.y);float h=0.,c=0.;
-  if(p.x>32.&&p.y>1680.&&p.y<1730.){   // five fanned lines beside the eye, the lower two sweep down over the cheek
-    float s=smoothstep(41.5,46.5,p.x)*smoothstep(65.,57.,p.x),w=.70+.018*max(p.x-44.,0.);vec3 d=vec3(min(skSeg(p,vec2(43.5,1719.6),vec2(52.,1723.)),skSeg(p,vec2(52.,1723.),vec2(61.,1725.2))),min(skSeg(p,vec2(44.,1717.),vec2(54.,1717.4)),skSeg(p,vec2(54.,1717.4),vec2(64.,1716.))),min(skSeg(p,vec2(43.,1714.6),vec2(52.,1712.6)),skSeg(p,vec2(52.,1712.6),vec2(60.,1709.2))))/w;
-    h+=s*dot(exp(-d*d),vec3(.78,1.05,.90));
-    { float d4=min(skSeg(p,vec2(42.,1712.2),vec2(49.5,1708.4)),skSeg(p,vec2(49.5,1708.4),vec2(56.,1703.4)))/(w+.1);h+=.55*smoothstep(41.5,45.,p.x)*exp(-d4*d4); }
-    vec2 e=vec2(min(min(skSeg(p,vec2(37.,1709.4),vec2(47.5,1705.9)),skSeg(p,vec2(47.5,1705.9),vec2(54.5,1699.))),skSeg(p,vec2(54.5,1699.),vec2(58.3,1690.))),min(min(skSeg(p,vec2(35.5,1706.),vec2(44.4,1700.)),skSeg(p,vec2(44.4,1700.),vec2(50.2,1691.8))),skSeg(p,vec2(50.2,1691.8),vec2(53.2,1685.))))/(w+.75);
-    h+=dot(exp(-e*e),vec2(.24*smoothstep(36.,43.,p.x)*smoothstep(1689.,1697.,p.y),.15*smoothstep(35.,41.,p.x)*smoothstep(1684.,1692.,p.y))); }
-  float l=(p.y-1706.6-.010*(p.x-33.)*(p.x-33.))/1.5;c+=.45*exp(-l*l)*smoothstep(15.,22.,p.x)*smoothstep(50.,42.,p.x);   // under the lower lid
-  if(p.y<1696.&&p.y>1640.){ float d=min(min(min(skSeg(p,vec2(15.5,1690.),vec2(21.2,1685.4)),skSeg(p,vec2(21.2,1685.4),vec2(27.4,1679.))),min(skSeg(p,vec2(27.4,1679.),vec2(34.,1672.6)),skSeg(p,vec2(34.,1672.6),vec2(38.3,1665.5)))),min(skSeg(p,vec2(38.3,1665.5),vec2(37.4,1656.)),skSeg(p,vec2(37.4,1656.),vec2(33.,1647.)))),
-    k=smoothstep(1692.,1684.,p.y)*smoothstep(1644.,1660.,p.y);c+=k*(.46*exp(-d*d/5.)+.07*exp(-d*d/30.)); }   // from the nose round the corner of the mouth
+  if(p.x>41.&&p.y>1700.&&p.y<1730.){   // three fine curved lines fan out beside the eye, each fades away at both ends
+    float t=(p.x-44.)/13.;vec3 y0=vec3(1720.6,1717.0,1713.2)+t*(vec3(2.1,-.5,-2.7)+t*vec3(1.5,-.7,-2.2)),sl=(vec3(2.1,-.5,-2.7)+2.*t*vec3(1.5,-.7,-2.2))/13.,d=(vec3(p.y)-y0)/sqrt(1.+sl*sl)/(.72+.20*max(t,0.));
+    vec3 e=smoothstep(vec3(-.12,-.02,-.10),vec3(.28,.34,.30),vec3(t))*smoothstep(vec3(.98,1.12,1.0),vec3(.45,.55,.42),vec3(t));h+=.62*dot(exp(-d*d)*e,vec3(.72,1.,.85)); }
+  float l=(p.y-1706.6-.010*(p.x-33.)*(p.x-33.))/1.5;c+=.30*exp(-l*l)*smoothstep(15.,22.,p.x)*smoothstep(50.,42.,p.x);   // under the lower lid
+  if(p.y<1696.&&p.y>1640.){ float d=min(min(min(skSeg(p,vec2(15.5,1690.),vec2(20.8,1685.4)),skSeg(p,vec2(20.8,1685.4),vec2(26.6,1679.4))),min(skSeg(p,vec2(26.6,1679.4),vec2(32.6,1673.)),skSeg(p,vec2(32.6,1673.),vec2(36.4,1665.7)))),min(skSeg(p,vec2(36.4,1665.7),vec2(35.6,1656.4)),skSeg(p,vec2(35.6,1656.4),vec2(31.8,1647.4)))),
+    k=smoothstep(1692.,1684.,p.y)*smoothstep(1644.,1660.,p.y);c+=k*.26*exp(-d*d/4.5); }   // from the nose round the corner of the mouth
   return vec2(h+c*.6,h*.9+c); }
 `, CREASE = `
 #ifdef SKIN_SMILE
-if(uSmile>.02){ vec2 q=skSmile(vRest);float h=-.00062*uSmile*q.x;vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1)*faceDirection;vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(dt)*normal-g);diffuseColor.rgb*=1.-min(1.,uSmile*q.y)*vec3(.27,.37,.38); }
+if(uShut>.01){ float q=skLidQ(vCur);if(q>0.){ vec3 n=skLidN(vCur);n=normalize((viewMatrix*vec4(vLidX*n.x+vLidY*n.y+vLidZ*n.z,0.)).xyz);normal=normalize(mix(normal,n,q));skF=normalize(mix(skF,n,q));nonPerturbedNormal=normalize(mix(nonPerturbedNormal,n,q));skCav*=1.-q;skVar*=1.-q; } }
+if(uSmile>.02){ vec2 q=skSmile(vRest);float h=-.00085*uSmile*q.x;vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1)*faceDirection;vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(dt)*normal-g);diffuseColor.rgb*=1.-min(1.,uSmile*q.y)*vec3(.27,.37,.38); }
 #endif`;
 const put = (s, a, b) => { if (!s.includes(a)) console.warn('skin.js: not found', a.slice(0, 60)); return s.replace(a, () => b); };
 function living(s) {   // game.js keeps this text as part of the program's key: everything that differs between people is a define or a uniform
   const m = this, d = m.userData.skin; Object.assign(s.uniforms, d); let v = s.vertexShader, f = s.fragmentShader;
   v = put(v, '#include <common>', '#include <common>\nattribute vec4 aSkin;varying vec4 vSkin;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvSkin=aSkin;');
-  if (m.defines.SKIN_SMILE) { v = put(v, '#include <common>', '#include <common>\nvarying vec3 vRest;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvRest=position*1e3;'); v = put(v, '#include <common>', '#include <common>\nuniform float uSmile,uShut;'); v = put(v, '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+  if (m.defines.SKIN_SMILE) { v = put(v, '#include <common>', '#include <common>\nvarying vec3 vRest,vCur,vLidX,vLidY,vLidZ;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvRest=position*1e3;'); v = put(v, '#include <skinning_vertex>', 'vCur=transformed*1e3;\n#include <skinning_vertex>'); v = put(v, '#include <common>', '#include <common>\nuniform float uSmile,uShut;'); v = put(v, '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
 #ifdef USE_SKINNING
-if(uShut>.01){ vec3 d=vec3(abs(position.x)*1e3-30.3,position.y*1e3-1725.,min(position.z*1e3-150.,0.)*.8);objectNormal=normalize(mix(objectNormal,(skinMatrix*vec4(0.,-.08,1.,0.)).xyz,uShut*(.30+.55*uSmile)*smoothstep(17.,10.,length(d*vec3(.85,1.25,1.))))); }   // the unfolded lid catches the light as the face does, not the open sky
+mat3 skW=mat3(modelMatrix)*mat3(skinMatrix);vLidX=skW[0];vLidY=skW[1];vLidZ=skW[2];   // the unfolded lid catches the light as the face does, not the open sky
 #endif`); f = put(f, '#include <common>', '#include <common>\n' + SMILE); }
   f = put(f, '#include <common>', '#include <common>\nuniform vec2 uRough;' + HEAD); f = put(f, '#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + LIGHT); f = put(f, '#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>' + BACK);
-  if (m.map) f = put(f, '#include <map_fragment>', GRAIN);
+  if (m.map) f = put(f, '#include <map_fragment>', GRAIN + (m.defines.SKIN_SMILE ? `
+if(uShut>.01){ float r=min(1.,uShut*1.3)*skLid(vRest),q=max(skLidQ(vCur),r*.8),l=dot(diffuseColor.rgb,vec3(.3,.55,.15)),e=max(max(smoothstep(.02,.09,l),smoothstep(36.,40.,abs(vRest.x))),smoothstep(.8,.97,uShut));
+  float fine=1.+.16*skN2(vCur.xy*vec2(1.1,1.5))+.13*skN2(vCur.xy*3.3+7.)+.10*skN2(vCur.xy*.35);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.435,.212,.153)*fine,q*.92*e);
+  float x=(abs(vCur.x)-30.6)/16.,s=skSeam(x),y=vCur.y-mix(1726.6-3.6*x*x,s+7.2-3.2*x*x,smoothstep(.15,1.,uShut));diffuseColor.rgb*=1.-smoothstep(.1,.6,uShut)*step(90.,vCur.z)*smoothstep(1.08,.55,abs(x))*(exp(-y*y/.75)*vec3(.15,.19,.21)+exp(-y*y/9.)*vec3(.05,.07,.08));
+  y=(vCur.y-s)/.34;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.019,.013),.86*smoothstep(.86,1.,uShut)*step(90.,vCur.z)*smoothstep(-1.,-.72,x)*smoothstep(1.,.80,x)*exp(-y*y)); }   // no picture stretched over it, no step at its border; the line of the lashes stays` : ''));
   f = put(f, '#include <normal_fragment_maps>', m.normalMap ? put(C.normal_fragment_maps, 'mapN.xy *= normalScale;', RELIEF) + CREASE : 'float skCav=0.,skVar=0.;'); f = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + READY);
   // the shadow stays apart from the colour of the sun, so that its edge can be soft in red
   let b = C.lights_fragment_begin; b = b.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*;)/, (_, a) => `skS = ${a}
@@ -200,7 +216,8 @@ if(uShut>.01){ vec3 d=vec3(abs(position.x)*1e3-30.3,position.y*1e3-1725.,min(pos
 #else
     skB = 0.;
 #endif`).replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); skS = skB = 1.;'); f = put(f, '#include <lights_fragment_begin>', b);
-  f = f.replace('#include <lights_fragment_maps>', () => C.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( normalize( skN + ( geometryNormal - skN ) * uSoft + geometryViewDir * ( 1.25 * ( 1. - skO ) ) ) );'));   // light from all around arrives through a blurred surface; inside a hollow it comes in from where we look in
+  if (m.defines.SKIN_SMILE) f = put(f, '#include <lights_fragment_maps>', 'vec3 skUp=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;\n#include <lights_fragment_maps>');   // his cheeks: sky above and bright ground below must not draw a dark patch where the surface tips over
+  f = f.replace('#include <lights_fragment_maps>', () => C.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( normalize( skN + ( geometryNormal - skN ) * uSoft + geometryViewDir * ( 1.25 * ( 1. - skO ) )' + (m.defines.SKIN_SMILE ? ' - skUp * ( .60 * dot( skN, skUp ) )' : '') + ' ) );'));   // light from all around arrives through a blurred surface; inside a hollow it comes in from where we look in
   s.vertexShader = v; s.fragmentShader = f;
 }
 
@@ -232,11 +249,16 @@ vAxis=normalMatrix*vAxis;`);
 #ifdef EYE_CLEAR
 { float c=smoothstep(6.5,13.,abs(vBall.x)),l=smoothstep(-2.5,5.5,vBall.y)*.55+c*.24;diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.84,.79),c)*(1.-l*vec3(.86,.96,1.))*(1.-uNarrow); }
 #else
-{ float c=smoothstep(6.5,13.,abs(vBall.x)),l=min(smoothstep(-2.5,4.2,vBall.y)*.80+c*.25,.95);diffuseColor.rgb*=mix(vec3(.84),vec3(.72,.58,.54),c)*(1.-l*vec3(.86,.94,.97))*(1.-uNarrow); }   // half closed in a smile, the lids and lashes shade what is left
+{ float c=smoothstep(6.5,13.,abs(vBall.x)),l=min(smoothstep(-3.8,2.6,vBall.y)*.86+c*.30,.95);diffuseColor.rgb*=mix(vec3(.62,.605,.59),vec3(.44,.34,.31),c)*(1.-l*vec3(.86,.94,.97))*(1.-uNarrow); }   // half closed in a smile, the lids and lashes shade what is left
 #endif`);
   f = put(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-vec3 ax=normalize(vAxis);float iris=dot(normal,ax);normal=normalize(mix(normal,2.*iris*ax-normal,.8*smoothstep(.90,.93,iris)));iris=smoothstep(.90,.93,iris);`);
+vec3 ax=normalize(vAxis);float iris=dot(normal,ax);normal=normalize(mix(normal,2.*iris*ax-normal,.8*smoothstep(.90,.93,iris)));float iO=iris;iris=smoothstep(.90,.93,iris);
+#ifndef EYE_CLEAR
+diffuseColor.rgb*=mix(vec3(1.),vec3(.88,1.,1.17),iris)*(1.-.40*smoothstep(.885,.915,iO)*smoothstep(.945,.915,iO));
+#endif
+`);
   f = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor*=1.-iris;material.specularF90*=1.-iris;');
+  f = put(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,diffuseColor.rgb*(dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))/max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),1e-4)),.50);   // a deep blue sky does not dye the eyes\n#if !defined( EYE_CLEAR ) && defined( USE_CLEARCOAT )\nclearcoatSpecularIndirect=mix(clearcoatSpecularIndirect,vec3(dot(clearcoatSpecularIndirect,vec3(.2126,.7152,.0722))),.7)*(1.-.88*smoothstep(-4.,1.5,vBall.y));   // lid and brow hide the zenith from the cornea\n#endif');
   s.vertexShader = v; s.fragmentShader = f;
 }
 // clear: lighter whites, less shade from the lids; narrow: () => 0..1, how far a smile closes the eye
