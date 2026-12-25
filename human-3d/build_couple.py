@@ -89,7 +89,7 @@ def onskin(o_, n, p):   # follicles sampled from the fitted brow card
 if not HER: LID = ME_.lid_edges(DV.astype(float), eyeC["L"], R)
 SF = HR.Surf(DV, DF, np.ones(len(DV)))
 if HER:
-    STR += [("brows", HL.brows(SF, DV, MK, rng), .00011, (.024, .0185, .0175), .25, None), *HL.lashes(MK, rng)]
+    STR += [("brows", HL.brows(SF, DV, MK, rng), .00011, (.016, .0095, .0070), .25, None), *HL.lashes(MK, rng)]
 else:
     for s, sg in (("L", 1), ("R", -1)):
         strips = sorted((V[group(f"helper-{s.lower()}-eyelashes-{i}") > .5] for i in (1, 2)), key=lambda q: q[:, 2].mean())
@@ -602,8 +602,12 @@ else:
     Image.fromarray((np.clip(c[::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(TMP / "eye.jpg", quality=92); em = rt("eye", TMP / "eye.jpg", None, .12)
     na = 36; thv = np.r_[np.linspace(0, 40, 26), np.linspace(44, 120, 14)]; a = np.radians(thv); rr = R - .0004 + .0011 * np.clip(1 - (thv / 23.1) ** 2, 0, 1) ** 1.3; ph = np.linspace(0, 2 * np.pi, na + 1)
 for s in "LR":
+    fold = None
+    if HER: gx, gz = np.meshgrid(np.linspace(-.0100, -.0144, 9), np.linspace(-.0052, .0044, 11), indexing="ij"); dep = np.interp(gx, [-.0144, -.0128, -.0114, -.0100], [.0126, .0116, .0105, float(np.sqrt(R ** 2 - .0100 ** 2)) - .0008]) - .0020 * ((gz + .0015) / .0048) ** 2; fold = np.stack([gx * (1 if s == "L" else -1), -dep, gz], -1).reshape(-1, 3) + eyeC[s]; fi = np.arange(99).reshape(9, 11)
     vs = np.stack([np.outer(rr * np.sin(a) + 1e-7, np.cos(ph)), np.outer(-rr * np.cos(a), np.ones(na + 1)), np.outer(rr * np.sin(a) + 1e-7, np.sin(ph))], -1).reshape(-1, 3) + eyeC[s]; i = np.arange(len(thv) * (na + 1)).reshape(len(thv), na + 1)
-    fs = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); uv = np.stack(np.broadcast_arrays((ph / (2 * np.pi))[None], (thv / 120)[:, None]), -1).reshape(-1, 2); o = mesh_obj("eye." + s, vs, fs.tolist(), uv); o.data.materials.append(em); o.parent = rig; m = o.modifiers.new("Armature", "ARMATURE"); m.object = rig; o.vertex_groups.new(name="eye." + s).add(list(range(len(vs))), 1, "REPLACE"); EX.append(o)
+    fs = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); uv = np.stack(np.broadcast_arrays((ph / (2 * np.pi))[None], (thv / 120)[:, None]), -1).reshape(-1, 2); nb = len(vs)
+    if fold is not None: q_ = np.stack([fi[:-1, :-1], fi[1:, :-1], fi[1:, 1:], fi[:-1, 1:]], -1).reshape(-1, 4) + nb; fs = np.r_[fs, q_ if s == "R" else q_[:, ::-1]]; vs = np.r_[vs, fold]; uv = np.r_[uv, np.tile([.75, 62 / 120], (99, 1))]
+    o = mesh_obj("eye." + s, vs, fs.tolist(), uv); o.data.materials.append(em); o.parent = rig; m = o.modifiers.new("Armature", "ARMATURE"); m.object = rig; o.vertex_groups.new(name="eye." + s).add(list(range(nb)), 1, "REPLACE"); [o.vertex_groups.new(name="head").add(list(range(nb, len(vs))), 1, "REPLACE") for _ in range(len(vs) > nb)]; EX.append(o)
 for k in ("eyes", "brow"): bpy.data.objects.remove(A.pop(k))
 
 # ---------------------------------------------------------------- relaxed stance, then export

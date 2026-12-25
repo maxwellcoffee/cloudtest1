@@ -15,7 +15,7 @@ const css = `
 #fq .opts{display:grid;gap:8px;width:min(480px,100%);opacity:0;transition:opacity .5s}
 #fq .opts.on{opacity:1}
 #fq button{font:inherit;color:inherit;text-shadow:inherit;min-height:44px;border:0;border-radius:4px;background:#1a100ab0;padding:7px 18px;cursor:pointer;transition:background .15s,box-shadow .4s}
-#fq .opts.on button,#fq .out.on{pointer-events:auto}
+#fq .box.on .opts.on button,#fq .out.on{pointer-events:auto}
 #fq button i{display:block;font-size:.76em;font-style:italic;color:#e9cfae}
 #fq button.lit{box-shadow:0 0 0 1.5px #ffd9a0cc,0 0 16px #ffb35c66}
 #fq button.at,#fq .opts button:hover{background:#b4541ee6}

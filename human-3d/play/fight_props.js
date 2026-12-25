@@ -1,6 +1,6 @@
-// The things a question talks about, there to be seen while it is asked: the Stringkeeper's spinning plates, the Little Lantern's three masks, Old Rain's heavy box.
+// The things a question talks about, there to be seen while it is asked: the Stringkeeper's spinning plates, the Little Lantern's three masks and its ribbon, Old Rain's heavy box.
 //   const P = createProps(G, id)   made with the fight, compiled ahead   P.show(n, at)   P.update(dt)   P.leave(good)   P.free()
-//   at() -> { head, yaw, mid, tall }: the head, which way it looks, the middle between the two, and whether the picture is upright
+//   at() -> { head, yaw, mid, tall, size, hand }: the head, which way it looks, the middle between the two, whether the picture is upright, how big the head is, and his right hand
 import * as THREE from 'three';
 const { sin, cos, PI, random, max, min } = Math, ease = x => (x = min(1, max(0, x))) * x * (3 - 2 * x);
 
@@ -47,7 +47,16 @@ function box(G, root) {
       if (k >= 1 && !thud) { thud = true; G.audio?.play?.('door', { at: g.position, gain: .7 }); if (!tall) for (let i = 0; i < 3; i++) G.world.puff(x + random() - .5, z + random() - .5, 1); } if (good) flap.rotation.x = -1.9 * ease(gone / 1.3); g.updateMatrixWorld(); return true; }, get mouth() { return good && gone > .6 && gone < 3.6 ? g.position : null; }, H };
 }
 
-const KIND = { control: { 1: plates }, abandon: { 1: masks }, grief: { 1: box } };
+// ---- its hair ribbon, pulled tight to the wrist of the one who turns to go; it flutters, and lets go on the answer
+function ribbon(G, root) {
+  const N = 40, P = new Float32Array((N + 1) * 6), I = [], g = new THREE.BufferGeometry(); for (let i = 0; i < N; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(P.length).fill(1), 3));
+  const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xa83a34, emissive: 0x4a100c, roughness: .55, side: THREE.DoubleSide })); o.frustumCulled = false; o.castShadow = true; root.add(o); let t = 0, gone = -1; const A = new THREE.Vector3(), B = new THREE.Vector3(), S = new THREE.Vector3();
+  return { show() { t = 0; gone = -1; }, leave() { gone = 0; }, update(dt, at) { t += dt; if (gone >= 0) gone += dt; if (gone > 1.3) return false; const { head, yaw, hand, size } = at, k = ease(t / .9), off = max(0, gone), c = cos(yaw), s = sin(yaw); A.set(head.x + c * .20 * size + s * .10, head.y + .06 * size, head.z - s * .20 * size + c * .10); B.copy(hand).lerp(A, 1 - k); S.set(B.z - A.z, 0, A.x - B.x).normalize();
+      for (let i = 0; i <= N; i++) { const u = i / N, tight = sin(PI * u), sag = .10 * tight + off * off * 3.2 * u, wave = (.018 + .10 * off) * tight * sin(u * 17 - t * 11), w = .030 * (1 - .45 * tight) * max(0, 1 - max(0, off - .8) * 2), tw = u * 5 + .5 * sin(t * 2 + u * 4), x = A.x + (B.x - A.x) * u + S.x * wave, y = max(G.height(A.x, A.z) + .03, A.y + (B.y - A.y) * u - sag), z = A.z + (B.z - A.z) * u + S.z * wave, dy = cos(tw) * w, ds = sin(tw) * w, j = i * 6; P[j] = x + S.x * ds; P[j + 1] = y + dy; P[j + 2] = z + S.z * ds; P[j + 3] = x - S.x * ds; P[j + 4] = y - dy; P[j + 5] = z - S.z * ds; }
+      g.attributes.position.needsUpdate = true; g.computeVertexNormals(); return true; } };
+}
+
+const KIND = { control: { 1: plates }, abandon: { 1: masks, 2: ribbon }, grief: { 1: box } };
 export function createProps(G, id) {
   const root = new THREE.Group(), all = {}; root.name = 'fight props'; root.visible = false; for (const n in KIND[id] ?? {}) { const g = new THREE.Group(); root.add(g); all[n] = { g, p: KIND[id][n](G, g) }; g.visible = false; } if (root.children.length) { G.scene.add(root); root.visible = true; for (const n in all) all[n].g.visible = true; G.renderer.compileAsync(root, G.cam, G.scene).catch(() => {}); root.visible = false; for (const n in all) all[n].g.visible = false; } let on = null, where = null;
   return { show(n, at) { on = all[n]; where = at; if (on) { on.p.show(); root.visible = on.g.visible = true; on.p.update(0, at()); } }, leave(good) { on?.p.leave(good); }, get mouth() { return on?.p.mouth ? on.p : null; },

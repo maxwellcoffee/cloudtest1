@@ -35,7 +35,8 @@ function makeBlind(part, id, axis, sign, tilt0) {
 }
 
 export default {
-  colliders: [ { x: 7.72, z: .30, r: .08, h: 2.4 }, { x: 7.72, z: 3.0, r: .08, h: 2.4 }, { x: 7.0, z: -.62, w: .55, d: 1.42, h: .85 },
+  colliders: [ { x0: 6.6, x1: 8.05, z0: -5.05, z1: 3.8, y0: 2.42, y1: 2.78, lid: true },   // the porch roof: the camera stays under it
+    { x: 7.72, z: .30, r: .08, h: 2.4 }, { x: 7.72, z: 3.0, r: .08, h: 2.4 }, { x: 7.0, z: -.62, w: .55, d: 1.42, h: .85 },
     { x: 6.90, z: 2.75, r: .22, h: .6 }, { x: 7.27, z: 2.84, r: .14, h: .5 }, { x: 6.84, z: 2.42, r: .10, h: .3 }, { x: 7.10, z: .52, r: .18, h: .5 }, { x: 7.40, z: .50, r: .12, h: .4 },   // the pots
     { x: -7.35 + .04, z: -2.09, w: .06, d: .80, h: 2 }, { x: -6.6 - .03, z: 1.09, w: .06, d: .80, h: 2 } ],
   setup(G, part) {
