@@ -32,7 +32,16 @@ const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}`;
-const SAND = `vec3 sandCol(vec2 p){float g=vn(p*140.);vec3 c=mix(vec3(.76,.47,.155),vec3(.92,.60,.215),smoothstep(.3,.7,fbm(p*.45)));float gr=vn(p*46.)*vn(p*31.+7.);c=mix(c,vec3(.50,.31,.15),.50*smoothstep(.48,.62,gr));c=mix(c,vec3(.95,.72,.40),.35*smoothstep(.62,.80,vn(p*71.+11.)));c=mix(c,vec3(.94,.63,.24),.35*smoothstep(.45,.8,fbm(p*.06+3.)));return c*(.90+.20*g);}`;
+// the far mountains (nobody walks there, so only the shaders know about it): warped ridges on top of H(). big: what the grid can carry; the rest is light and shade per pixel
+const CRAGS = `
+float rdg(vec2 p){return 1.-abs(2.*vn(p)-1.);}
+float crags(vec2 p,bool fine){float m=smoothstep(335.,560.,length(p-vec2(0.,60.)));if(m<=0.)return 0.;vec2 w=p+52.*vec2(vn(p*.0062),vn(p*.0062+9.));float a=rdg(w*.0068),b=rdg(w*.0142+3.),h=44.*(a*a-.40)+27.*(b*b*(.35+a)-.34);
+ if(fine){float c=rdg(w*.036+7.),d=rdg(w*vec2(.085,.078)+1.);h+=11.*(c*c*(.3+b)-.3)+4.2*(d*d*(.4+c)-.4)+1.2*rdg(w*.21);}return h*m;}`;
+// every layer of the grain lies turned against the others, or the squares of the noise show in the shade; two sizes of patches, and a few pebbles and dry twigs
+const SAND = `const mat2 R1=mat2(.80,.60,-.60,.80),R2=mat2(.34,.94,-.94,.34),R3=mat2(-.52,.854,-.854,-.52);
+vec4 litter(vec2 p){vec4 r=vec4(0.);for(int k=0;k<2;k++){float c=k==0?.105:.23;vec2 q=(k==0?R2:R1)*p/c+float(k)*7.3,i=floor(q),f=fract(q)-.5;float h=h21(i+3.7),t=h21(i+9.1);if(h<(k==0?.90:.94)-.25*smoothstep(.45,.7,vn(p*.7+4.)))continue;f-=vec2(h21(i+1.3),h21(i+5.9))*.5-.25;float a=t*6.28;f=mat2(cos(a),sin(a),-sin(a),cos(a))*f;f.y*=1.25+t*.6;f+=(vn(q*6.)-.5)*.05;float s=mix(.04,.13,fract(h*37.)*fract(h*37.)),d=length(f)/s;float m=1.-smoothstep(.8,1.05,d);r.xy+=m*normalize(f+1e-4)*d*.9;r.z=max(r.z,m);r.w=mix(r.w,t,m);}return r;}
+float twig(vec2 p){vec2 q=R3*p/.62,i=floor(q),f=(fract(q)-.5)*.62;float h=h21(i+2.2);if(h<.80)return 0.;float a=h*91.;f=mat2(cos(a),sin(a),-sin(a),cos(a))*f;f.y+=.030*sin(f.x*(14.+20.*fract(h*51.)))+.012*sin(f.x*63.);float l=.06+.12*fract(h*77.);return (1.-smoothstep(.0016,.0036,abs(f.y)))*(1.-smoothstep(l*.8,l,abs(f.x)));}
+vec3 sandCol(vec2 p){float g=.5*(vn(R1*p*140.)+vn(R2*p*173.));vec3 c=mix(vec3(.76,.47,.155),vec3(.92,.60,.215),smoothstep(.3,.7,fbm(p*.45)));float gr=vn(R1*p*46.)*vn(R3*p*29.+7.)*(.72+.56*vn(R2*p*1.7+2.));c=mix(c,vec3(.50,.31,.15),.50*smoothstep(.48,.62,gr));c=mix(c,vec3(.95,.72,.40),.35*smoothstep(.62,.80,vn(R3*p*71.+11.)));c=mix(c,vec3(.94,.63,.24),.35*smoothstep(.45,.8,fbm(p*.06+3.)));c*=.90+.20*vn(R2*p*2.3+5.)*vn(R1*p*.8);return c*(.90+.20*g);}`;
 
 // dust that glows toward the sun, for every lit material
 const uTime = { value: 0 }; export const uniforms = { uTime };
@@ -84,8 +93,8 @@ export function createWorld(scene, renderer) {
 
   // ---- mood(k, colour, secs, dawn, look): 0 is the ordinary day, 1 the dream dusk in that colour (linear r, g, b); dawn 0..1 lets the hidden sun through. The whole light slides there in 'secs'.
   // look { z, hz, sun, si }: a second colour for the sky overhead, and if wanted the horizon, the light on the sand and its strength; without it all follow from the one colour
-  const tint = new THREE.Vector3(1, 1, 1), su = skyMat.uniforms, DAY = { m: 0, d: 0, c: [1, .3, .2], fog: [.66, .57, .47], fd: .0021, sun: [1, .72, .29], si: 13, t: [1, 1, 1], z: [.12, .05, .07] }, cp = o => ({ ...o, c: [...o.c], z: [...o.z], fog: [...o.fog], sun: [...o.sun], t: [...o.t] }); let eye = [1, 1, 1], now = cp(DAY), was = now, aim = DAY, mk = 1, ms = 1, skyKey = '';
-  const lay = () => { su.uMood.value = now.m; su.uDawn.value = now.d; su.uC.value.fromArray(now.c); su.uZ.value.fromArray(now.z); scene.fog.color.setRGB(...now.fog); scene.fog.density = now.fd; sun.color.setRGB(...now.sun.map((v, i) => v * eye[i])); sun.intensity = now.si; tint.fromArray(now.t); };
+  const tint = new THREE.Vector3(1, 1, 1), su = skyMat.uniforms, DAY = { m: 0, d: 0, c: [1, .3, .2], fog: [.66, .57, .47], fd: .0021, sun: [1, .72, .29], si: 13, t: [1, 1, 1], z: [.12, .05, .07] }, cp = o => ({ ...o, c: [...o.c], z: [...o.z], fog: [...o.fog], sun: [...o.sun], t: [...o.t] }); let eye = [1, 1, 1], now = cp(DAY), was = now, aim = DAY, mk = 1, ms = 1, skyKey = ''; const SHADE = [.77, .57, .51];
+  const lay = () => { su.uMood.value = now.m; su.uDawn.value = now.d; su.uC.value.fromArray(now.c); su.uZ.value.fromArray(now.z); scene.fog.color.setRGB(...now.fog); scene.fog.density = now.fd; sun.color.setRGB(...now.sun.map((v, i) => v * eye[i])); sun.intensity = now.si; tint.fromArray(now.t); uShade.value.set(...SHADE.map(v => v + (1 - v) * now.m)); };
   const glow = new THREE.PointLight(0xffffff, 0, 16, 1.6); scene.add(glow);   // what floats in front of them lights them; always there, so no material is ever recompiled for it
   function mood(k, colour, secs = 0, dawn = 0, look = null) {
     const c = colour ? (colour.isColor ? colour.toArray() : [...colour]) : [...now.c], lum = c[0] * .3 + c[1] * .55 + c[2] * .15, deep = c.map(v => max(.1 * lum, lum + (v - lum) * (.92 + .75 * min(...c) / max(...c, 1e-3)))), top = max(...deep, 1e-3), n = deep.map(v => v / top),   /* pale colours a little deeper than they are, or the dusk is only grey */ f = [.022, .020, .036], pale = [1, .90, .92], T = k <= 0 ? { ...cp(DAY), c: n } : { m: k, d: dawn, c: n, fog: n.map((v, i) => mix(DAY.fog[i], v * (.085 + .39 * dawn) + f[i], k)), fd: mix(DAY.fd, .0032, k), sun: n.map((v, i) => mix(DAY.sun[i], v * .26 + pale[i] * .74, k)), si: mix(DAY.si, 2.6 + 1.2 * dawn, k), t: n.map(v => mix(1, v * .32 + .16, k)) };
@@ -102,21 +111,27 @@ export function createWorld(scene, renderer) {
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++) { const w = t => { const s = t * 2 - 1; return Math.sign(s) * (abs(s) * 36 + 1500 * abs(s) ** 5); }; gp[k++] = w(i / (n - 1)); gp[k++] = 0; gp[k++] = w(j / (n - 1)); }
   for (let j = 0, k = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; gi.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k); k += 6; }
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * n * 3).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); gg.setIndex(new THREE.BufferAttribute(gi, 1));
+  const uShade = { value: new THREE.Vector3(...SHADE) };   // what the light of the sky keeps of its blue on the sand: the eye sees shaded sand as cool sand, not as slate
   const uC = { value: new THREE.Vector2() }, sandMat = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 }); sandMat.defines = { ...sandMat.defines, GROUND: 1 };   // GROUND: the two of them darken it where they stand (house/light.js)
   sandMat.onBeforeCompile = s => {
-    s.uniforms.uC = uC; s.uniforms.uTime = uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uC;varying vec2 vP;' + HGLSL).replace('#include <begin_vertex>', 'vP=position.xz+uC;vec3 transformed=vec3(vP.x,H(vP),vP.y);').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=HN(position.xz+uC);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;uniform float uTime;' + HGLSL + NOISE + SAND + `
+    s.uniforms.uC = uC; s.uniforms.uTime = uTime; s.uniforms.uShade = uShade;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uC;varying vec2 vP;' + HGLSL + NOISE + CRAGS).replace('#include <begin_vertex>', 'vP=position.xz+uC;vec3 transformed=vec3(vP.x,H(vP)+crags(vP,false),vP.y);').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=HN(position.xz+uC);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;uniform float uTime;uniform vec3 uShade;vec3 tilt=vec3(0.);vec4 peb=vec4(0.);' + HGLSL + NOISE + CRAGS + SAND + `
       float ridge(float t){t=fract(t);return t<.68?smoothstep(0.,.68,t):1.-smoothstep(.68,1.,t);}
       // wind ripples: two trains of different spacing that take turns, so the lines crowd, spread, fork and end
       float rip(vec2 p){float w=p.x*.93-p.y*.36+.20*sin(p.y*1.1+p.x*.4)+.08*sin(p.y*3.3+1.3)+.62*vn(p*.47)+.16*vn(p*1.7+3.),n=vn(p*vec2(.62,.9)+9.);return mix(ridge(w/.112),ridge(w/.205+.31*sin(p.y*.9)),smoothstep(.40,.62,n))*smoothstep(.12,.42,vn(p*vec2(.83,.55)+21.));}
       float trod(vec2 p){vec2 q=max(max(vec2(${F_(HOME.x + HOME.x0)},${F_(HOME.z + HOME.z0)})-p,p-vec2(${F_(HOME.x + HOME.x1)},${F_(HOME.z + HOME.z1)})),0.);return smoothstep(1.8,4.6,length(q)+.9*vn(p*.8));}`)
-      .replace('#include <map_fragment>', `diffuseColor.rgb=sandCol(vP);`)
-      .replace('#include <normal_fragment_maps>', `{float D=length(vViewPosition);vec3 N=HN(vP);float e=.012;float wash=smoothstep(.46,.62,fbm(vP*.045+5.));float A=.0050*wash*trod(vP)*smoothstep(.36,.56,fbm(vP*.31+2.))*(1.-smoothstep(9.,42.,D))*(1.-smoothstep(.10,.40,fwidth(vP.x*.93-vP.y*.36)/.125));
+      .replace('#include <map_fragment>', `diffuseColor.rgb=sandCol(vP);{float D=length(vViewPosition);if(D<16.){float k=1.-smoothstep(9.,16.,D);peb=litter(vP)*k;diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.34,.25,.16),vec3(.74,.60,.42),peb.w)*(.8+.4*vn(vP*190.)),peb.z);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.135,.08),twig(vP)*k*.85);}}`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+       iblIrradiance=mix(iblIrradiance,vec3(dot(iblIrradiance,vec3(.45,.45,.1))),.9*peb.z);radiance*=uShade*(1.-.8*peb.z);iblIrradiance*=uShade*clamp(1.+3.2*dot(tilt,vec3(${(SUN.x / hypot(SUN.x, SUN.z)).toFixed(3)},0.,${(SUN.z / hypot(SUN.x, SUN.z)).toFixed(3)})),.55,1.35);`)   // the ripples go on in the shadow: the sky is brighter on the side of the sun
+      .replace('#include <normal_fragment_maps>', `{float D=length(vViewPosition);vec3 N=HN(vP);float e=.012;float wash=smoothstep(.46,.62,fbm(vP*.045+5.));float A=.0050*wash*mix(.45,1.,trod(vP))*smoothstep(.36,.56,fbm(vP*.31+2.))*(1.-smoothstep(9.,42.,D))*(1.-smoothstep(.10,.40,fwidth(vP.x*.93-vP.y*.36)/.125));
         float r0=rip(vP);vec3 g=vec3(r0-rip(vP+vec2(e,0.)),0.,r0-rip(vP+vec2(0.,e)))*A/e;
-        float g0=vn(vP*230.),k=.22*(1.-smoothstep(4.,18.,D));float g1=vn(vP*42.);g+=vec3(g1-vn(vP*42.+vec2(.5,0.)),0.,g1-vn(vP*42.+vec2(0.,.5)))*.55*(1.-wash)*(1.-smoothstep(8.,30.,D));g+=vec3(g0-vn(vP*230.+vec2(.6,0.)),0.,g0-vn(vP*230.+vec2(0.,.6)))*k;
-        float m0=fbm(vP*.9);g+=vec3(m0-fbm(vP*.9+vec2(.1,0.)),0.,m0-fbm(vP*.9+vec2(0.,.1)))*.7;
-        diffuseColor.rgb*=mix(1.,.965+.05*r0,A/.0050);{float rk=smoothstep(330.,470.,length(vP-vec2(0.,60.)));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.33,.205,.135),vec3(.52,.36,.25),fbm(vP*.035))*(.75+.5*fbm(vP*.2)),rk*.85);}normal=normalize((viewMatrix*vec4(normalize(N+g),0.)).xyz);}`);
+        tilt=g;vec2 pa=R1*vP*42.,pb=R2*vP*57.;float g0=vn(R3*vP*230.),k=.22*(1.-smoothstep(4.,18.,D));float g1=vn(pa)+vn(pb);g+=vec3(g1-vn(pa+R1*vec2(.5,0.))-vn(pb+R2*vec2(.5,0.)),0.,g1-vn(pa+R1*vec2(0.,.5))-vn(pb+R2*vec2(0.,.5)))*.40*(1.-wash)*(1.-smoothstep(8.,30.,D));g+=vec3(g0-vn(R3*(vP*230.+vec2(.6,0.))),0.,g0-vn(R3*(vP*230.+vec2(0.,.6))))*k;
+        float m0=fbm(vP*.9);g+=vec3(m0-fbm(vP*.9+vec2(.1,0.)),0.,m0-fbm(vP*.9+vec2(0.,.1)))*.7*(1.-smoothstep(70.,220.,D));tilt+=.35*(g-tilt);g+=vec3(peb.x,0.,peb.y)*.38;tilt+=vec3(peb.x,0.,peb.y)*.06;
+        diffuseColor.rgb*=mix(1.,.965+.05*r0,A/.0050);{float rk=smoothstep(330.,440.,length(vP-vec2(0.,60.)));if(rk>0.){float e2=1.6+D*.0016,h0=crags(vP,true);vec3 gm=vec3(h0-crags(vP+vec2(e2,0.),true),0.,h0-crags(vP+vec2(0.,e2),true))/e2*.68;g=mix(g,gm,rk);vec3 Nm=normalize(N+gm);
+          float y=H0(vP)+h0,st=1.-smoothstep(.50,.92,Nm.y),bd=vn(vec2(y*.115+2.2*vn(vP*.013),vn(vP*.006)*5.)),bf=vn(vec2(y*.42+3.*vn(vP*.02),3.));
+          vec3 talus=mix(vec3(.50,.335,.175),vec3(.42,.27,.150),fbm(vP*.021)),rock=mix(vec3(.34,.205,.120),vec3(.56,.375,.215),smoothstep(.28,.72,bd))*(.80+.40*bf);
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(talus,rock,.25+.75*st)*(.84+.32*fbm(vP*.09)),rk);}}normal=normalize((viewMatrix*vec4(normalize(N+g),0.)).xyz);}`);
   };
   const dunes = new THREE.Mesh(gg, sandMat); dunes.receiveShadow = true; dunes.frustumCulled = false; scene.add(dunes);
 
@@ -134,11 +149,11 @@ export function createWorld(scene, renderer) {
   const pg = new THREE.PlaneGeometry(.24, .40, 3, 5); pg.rotateX(-PI / 2); pg.rotateY(PI); const born = new THREE.InstancedBufferAttribute(new Float32Array(PN * 2).fill(-1e6), 2); pg.setAttribute('born', born);
   const pm = new THREE.MeshStandardMaterial({ roughness: .95, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
   pm.onBeforeCompile = s => {
-    s.uniforms.tP = { value: nt }; s.uniforms.uTime = uTime;
+    s.uniforms.tP = { value: nt }; s.uniforms.uTime = uTime; s.uniforms.uShade = uShade;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 born;varying vec2 vB,vU,vP;varying vec3 vX,vZ;' + HGLSL)
       .replace('#include <project_vertex>', 'vU=uv;vB=born;vec4 w=instanceMatrix*vec4(transformed,1.);vP=w.xz;w.y=H(w.xz)+.004;vX=normalize(mat3(instanceMatrix)*vec3(-1.,0.,0.));vZ=normalize(mat3(instanceMatrix)*vec3(0.,0.,1.));vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;')
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition=vec4(w.xyz,1.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tP;uniform float uTime;varying vec2 vB,vU,vP;varying vec3 vX,vZ;' + HGLSL + NOISE + SAND)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tP;uniform float uTime;uniform vec3 uShade;varying vec2 vB,vU,vP;varying vec3 vX,vZ;' + HGLSL + NOISE + SAND).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\niblIrradiance*=uShade;')
       .replace('#include <map_fragment>', `vec4 t=texture2D(tP,vU);float age=uTime-vB.x,life=(1.-smoothstep(60.,170.,age))*smoothstep(0.,.10,age)*vB.y;diffuseColor.rgb=sandCol(vP)*(1.-.42*t.b);diffuseColor.a=t.a*life*(1.-smoothstep(28.,60.,length(vViewPosition)));`)
       .replace('#include <normal_fragment_maps>', `vec2 g=(t.rg*255.-128.)/60.;normal=normalize((viewMatrix*vec4(normalize(HN(vP)+vX*g.x+vZ*g.y),0.)).xyz);`);
   };

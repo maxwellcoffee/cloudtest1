@@ -50,7 +50,7 @@ pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
 coK = nse(n5, n5, 2, 8, 58) * .5 + nse(n5, n5, 60, 240, 59); coC = image("concrete_c", tone((178, 168, 154), 1 + .035 * coK)); wdN = image("wood_n", wN, True)
-bmK, bmH = t_beam(); bmC = image("beam_c", tone((132, 62, 51), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
+bmK, bmH = t_beam(); bmC = image("beam_c", tone((104, 50, 46), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
 wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)

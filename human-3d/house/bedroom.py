@@ -18,7 +18,7 @@ def bumped(name, rough, nrm, scale, k=.6, two=True):   # vertex colours with a w
     for a, b in ((uv.outputs["UV"], mp.inputs["Vector"]), (mp.outputs["Vector"], t.inputs["Vector"]), (t.outputs["Color"], nm.inputs["Color"]), (nm.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])): nt.links.new(a, b)
     return m
 linen = bumped("linen", .88, A.linen_n(), 5, .55); quilt = bumped("quilt", .80, A.quilt_n(), 3.2, .55)
-def crimson(a): a = a.copy(); a[..., 2] = np.clip(a[..., 2] + .17 * np.clip(a[..., 0] - a[..., 1], 0, 1), 0, 1); a[..., 1] *= .96; return a   # the fleece leans to raspberry
+def crimson(a): a = a.copy(); a[..., 2] = np.clip(a[..., 2] + .03 * np.clip(a[..., 0] - a[..., 1], 0, 1), 0, 1); return a   # a breath of raspberry in the crimson
 fleece = soften(mat("fleece", rough=.97, image=img("fleece", crimson(A.blanket())), normal=img("fleece_n", A.fleece_n(), True), two=True), .5); a, n = A.sweater(); knit = soften(mat("knit", rough=.95, image=img("knit", a), normal=img("knit_n", n, True), two=True), .8); art = mat("art", rough=.62, image=img("art", A.atlas()))
 paint = vcol("paint", .40); matte = vcol("matte", .85, True); gold = mat("gold", lin(206, 160, 78), .30, 1.); brass = mat("dark_brass", lin(74, 58, 40), .42, 1.); mirror = mat("mirror_fake", (.72, .72, .70), .09, 1.); screen = mat("screen", (.006, .006, .008), .10); glass = mat("clear", (.94, .97, 1), .04, alpha=.12, two=True); wall = mat("closet_wall", lin(226, 218, 204), .92)
 # the bed linen: every small fold of the big pieces in one picture, almost white, so the points of each piece give it its own colour
@@ -26,17 +26,17 @@ BL_D, BL_P = (0, .36, 1, 1), (0, 0, .72, .345); DUV = (1.72, 2.02)
 def bedlinen(W=1024, H=1024):
     col, nor = np.ones((H, W, 3), np.float32), np.zeros((H, W, 3), np.float32); nor[...] = (.5, .5, 1)
     def put_(box, h, size, seed, sun):
-        x0, y0, x1, y1 = [int(round(q * n)) for q, n in zip(box, (W, H, W, H))]; t = .02 * D.slow(*h.shape, 80, seed) + .012 * D.slow(*h.shape, 7, seed + 1); col[y0:y1, x0:x1] = D.shade(h, size, (254, 253, 251), sun, tone=t); nor[y0:y1, x0:x1] = D.normal(h - D.blur(h, 5) * .3 + D.weave(*h.shape, size), size)
-    n = int(round(.64 * H)), W; put_(BL_D, bed_folds(*n), DUV, 3, (.5, .85)); n = int(round(.345 * H)), int(round(.72 * W)); size = (.68, .47); put_(BL_P, D.folds_at_corners(*n, size, 10, .17, 31, .46) + D.creases(*n, size, 60, (.05, .24), (.0032, .010), .30, 33, bend=4) + D.hem(*n, size, inset=.020, depth=.0022, pucker=.0012, seed=6), size, 9, (.3, -.95))
+        x0, y0, x1, y1 = [int(round(q * n)) for q, n in zip(box, (W, H, W, H))]; t = .02 * D.slow(*h.shape, 80, seed) + .012 * D.slow(*h.shape, 7, seed + 1); col[y0:y1, x0:x1] = D.shade(h, size, (254, 253, 251), sun, k=.34, deep=.10, tone=t); nor[y0:y1, x0:x1] = D.normal(h - D.blur(h, 5) * .3 + D.weave(*h.shape, size), size)
+    n = int(round(.64 * H)), W; put_(BL_D, bed_folds(*n), DUV, 3, (.5, .85)); n = int(round(.345 * H)), int(round(.72 * W)); size = (.68, .47); put_(BL_P, D.folds_at_corners(*n, size, 10, .17, 31, .46) + D.creases(*n, size, 40, (.05, .24), (.0036, .011), .26, 33, bend=4) + D.hem(*n, size, inset=.020, depth=.0022, pucker=.0012, seed=6), size, 9, (.3, -.95))
     return np.concatenate([col, nor], -1)
 def bed_folds(h, w):
     turn = lambda x, y: pi / 2 + .7 * sin(2.3 * x + 1.1 * y) + .5 * cos(3.7 * y - .6)
-    return D.creases(h, w, DUV, 70, (.22, .7), (.013, .028), .34, 51, turn, .35, 1.6) + D.creases(h, w, DUV, 360, (.06, .28), (.0042, .010), .34, 52, turn, .6, 3) + D.creases(h, w, DUV, 700, (.03, .10), (.0022, .0045), .28, 53, turn, .9, 5) + D.hem(h, w, DUV, inset=.030, depth=.004, pucker=.0020)
+    return D.creases(h, w, DUV, 46, (.22, .7), (.015, .030), .30, 51, turn, .35, 1.6) + D.creases(h, w, DUV, 190, (.06, .28), (.0042, .011), .26, 52, turn, .6, 3) + D.creases(h, w, DUV, 420, (.03, .10), (.0022, .0045), .22, 53, turn, .9, 5) + D.hem(h, w, DUV, inset=.030, depth=.004, pucker=.0020)
 def once(name, ver, f):
     q = CACHE / f"tex_{name}_{ver}.npy"
     if q.exists(): return np.load(q)
     a = np.asarray(f(), np.float32); np.save(q, a); return a
-bl_ = once("bedlinen", 2, bedlinen); washed = vcol("bedlinen", .92, True)
+bl_ = once("bedlinen", 3, bedlinen); washed = vcol("bedlinen", .92, True)
 def _washed():
     nt = washed.node_tree; b = nt.nodes["Principled BSDF"]; vc_ = next(n for n in nt.nodes if n.type == "VERTEX_COLOR"); t = nt.nodes.new("ShaderNodeTexImage"); t.image = image("bedlinen_c", bl_[..., :3]); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1
     nt.links.new(vc_.outputs["Color"], mx.inputs[6]); nt.links.new(t.outputs["Color"], mx.inputs[7]); nt.links.new(mx.outputs[2], b.inputs["Base Color"]); q = nt.nodes.new("ShaderNodeTexImage"); q.image = image("bedlinen_n", bl_[..., 3:], True); q.image.colorspace_settings.name = "Non-Color"; nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(q.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
@@ -184,6 +184,14 @@ def gone(*o): [bpy.data.objects.remove(q) for q in o]
 
 # ---------------------------------------------------------------- the bed
 BX0, BX1, BZ0, BZ1, TOP = -9.22, -7.27, -5.18, -3.66, F + .64; BZ = (BZ0 + BZ1) / 2; BX = (BX0 + BX1) / 2; SLEEP = (-4.80, -4.05); BED_DZ = -.20   # the bed's edges, its top, and where each of the two lies
+def dim(objs, others, floor, reach=.045, low=.74):   # where one pillow lies against another, or on the bed, no light gets in
+    from scipy.spatial import cKDTree
+    wv = lambda o: verts(o) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3]; bpy.context.view_layer.update(); t = cKDTree(np.concatenate([wv(o) for o in others]))
+    for o in objs:
+        v = wv(o); d = np.minimum(np.maximum(t.query(v)[0] - .012, 0), np.maximum(v[:, 2] - floor, 0) * 1.3 + .004); k = np.clip(d / reach, 0, 1); f = low + (1 - low) * k * k * (3 - 2 * k); L = np.empty(len(o.data.loops), int); o.data.loops.foreach_get("vertex_index", L)
+        a = o.data.color_attributes["Col"].data; c = np.empty(len(L) * 4, np.float32); a.foreach_get("color", c); c = c.reshape(-1, 4); c[:, :3] *= f[L][:, None]; a.foreach_set("color", c.ravel())
+def quarter(o):   # the picture holds one quarter of the blanket: the other three are its mirror images
+    uv = o.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get("uv", a); a = a.reshape(-1, 2); a = np.stack([1 - np.abs(2 * a[:, 0] - 1), np.abs(2 * a[:, 1] - 1)], 1); uv.foreach_set("uv", np.clip(a, .001, .999).astype(np.float32).ravel()); return o
 @part
 def bed():
     had = set(bpy.data.objects)
@@ -195,24 +203,26 @@ def bed():
     a, b, y0, y1 = -hw / 2 + .128, hw / 2 - .128, F + .30, F + H - .128; hb.append(tube("pipe", [(a, y0, .046), (a, y1 - .01, .046), (a + .01, y1, .046), (b - .01, y1, .046), (b, y1 - .01, .046), (b, y0, .046)], .006, linen, 6, res=2)); [tint(o, hc, linen) for o in hb]; put(W + .055, 0, BZ, 90, hb)
     hbx = box("hb_tmp", .10, 1.1, D_ + .1, (W + .055, F, BZ), matte, bevel=0); fl = floor_()
     # the bottom sheet, pulled off the far corner of the foot
-    sh = sheet("sheet", lambda u, v: (BX0 + .02 + (BX1 - BX0 + .30 - .62 * (1 - v) ** 1.6) * u, TOP + .035 + .012 * np.sin(u * 21 + v * 9) + .010 * np.sin(v * 26 + u * 5), BZ0 + .03 + (D_ + .42) * v + .03 * np.sin(u * 13)), 50, 54, linen, (0, 0, 2.2, 1.95)); cloth("sheet", sh, [mt, base, hbx, fl], 46, bend=.25, mass=.25, dist=.006, friction=30, ver=1); tint(sh, CREAM, washed); uv_ = sh.data.uv_layers.active.data; a_ = np.empty(len(uv_) * 2, np.float32); uv_.foreach_get("uv", a_); a_ = a_.reshape(-1, 2) / (2.2, 1.95); uv_.foreach_set("uv", np.stack([.05 + .9 * a_[:, 1], BL_D[1] + (BL_D[3] - BL_D[1]) * (.05 + .9 * (1 - a_[:, 0]))], 1).astype(np.float32).ravel()); LIGHT.append((sh, .5))
+    sh = sheet("sheet", lambda u, v: (BX0 + .02 + (BX1 - BX0 + .30 - .62 * (1 - v) ** 1.6) * u, TOP + .035 + .012 * np.sin(u * 21 + v * 9) + .010 * np.sin(v * 26 + u * 5), BZ0 + .03 + (D_ + .42) * v + .03 * np.sin(u * 13)), 50, 54, linen, (0, 0, 2.2, 1.95)); cloth("sheet", sh, [mt, base, hbx, fl], 46, bend=.25, mass=.25, dist=.006, friction=30, ver=1); tint(sh, lin(226, 206, 188), washed); uv_ = sh.data.uv_layers.active.data; a_ = np.empty(len(uv_) * 2, np.float32); uv_.foreach_get("uv", a_); a_ = a_.reshape(-1, 2) / (2.2, 1.95); uv_.foreach_set("uv", np.stack([.05 + .9 * a_[:, 1], BL_D[1] + (BL_D[3] - BL_D[1]) * (.05 + .9 * (1 - a_[:, 0]))], 1).astype(np.float32).ravel()); LIGHT.append((sh, .5))
+    PINK, PEACH, BLUSH = lin(216, 170, 155), lin(216, 178, 160), lin(212, 180, 163)   # washed linen as it looks in the room: rose, a little deeper than new
     # pillows: two on her side... whoever gets there first
     T = TOP + .015; case = lambda name, w, d, t, at, seed, dent, col, turn=0, **k: cushion_(name, w, d, t, at, seed, dent, col, turn, **k)
-    case("p1", .66, .46, .17, (-8.97, T + .035, SLEEP[0] - .02), 5, (.03, -.02, .034, .13), lin(246, 216, 198), 0, ry=90, rx=17); case("p2", .66, .46, .16, (-9.13, T + .21, SLEEP[1] + .06), 8, (-.05, .03, .022, .12), CREAM, 1, ry=88, rx=74); case("p3", .70, .48, .16, (-8.93, T + .035, SLEEP[1] + .03), 13, (.02, .0, .036, .14), PINK, 0, ry=97, rx=15)
+    q1 = case("p1", .64, .45, .16, (-9.045, T + .088, SLEEP[0] + .175), 5, (.03, -.02, .034, .13), PEACH, 0, ry=95, rx=33); q4 = case("p4", .68, .47, .16, (-9.150, T + .125, SLEEP[0] - .090), 21, (.04, -.02, .030, .13), BLUSH, 1, ry=86, rx=47, rz=2); q2 = case("p2", .66, .46, .16, (-9.13, T + .21, SLEEP[1] + .06), 8, (-.05, .03, .022, .12), BLUSH, 1, ry=88, rx=74); q3 = case("p3", .70, .48, .16, (-8.93, T + .035, SLEEP[1] + .03), 13, (.02, .0, .036, .14), PINK, 0, ry=97, rx=15)
+    for a_, near_ in ((q1, q4 + q3), (q4, q1), (q3, q2 + q1), (q2, q3)): dim(a_, near_, T)
     # the duvet, shoved into the middle of the bed, and the crimson fleece over the far side and the foot: both fall and come to rest in their own folds
     bedbox = [D.sd_box((BX, TOP - .24, BZ), (L / 2, .25, D_ / 2), .055), D.sd_box((W + .02, F + .55, BZ), (.085, .6, D_ / 2 + .06), .03), D.sd_floor(F)] + [D.sd_ball(c_, r_) for c_, r_ in (((-8.99, T + .105, SLEEP[0] - .02), (.24, .085, .32)), ((-8.95, T + .10, SLEEP[1] + .03), (.25, .085, .34)))]
-    lump = [D.sd_ball(c_, r_) for c_, r_ in (((-8.66, TOP - .01, -5.10), (.17, .17, .15)), ((-8.30, TOP - .01, -4.86), (.24, .16, .17)), ((-8.02, TOP - .01, -5.22), (.16, .11, .13)), ((-8.05, TOP - .01, -4.35), (.26, .13, .20)))]      # what is bunched up underneath
+    lump = [D.sd_ball(c_, r_) for c_, r_ in (((-8.66, TOP - .01, -5.10), (.17, .17, .15)), ((-8.28, TOP - .01, -4.90), (.22, .27, .17)), ((-7.98, TOP - .01, -5.16), (.15, .20, .13)), ((-7.92, TOP - .01, -4.62), (.17, .21, .14)), ((-8.20, TOP - .01, -4.28), (.20, .19, .16)))]      # what is bunched up underneath
     nx, nz = 100, 108; U, V_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(1, 0, nz + 1)); a_, b_ = U - .5, V_ - .5      # u to the east, v to the north
     wig = lambda t, ph, w: np.sin(2 * pi * t + ph) + .25 * np.sin(4 * pi * t + 2 * ph) * w                                       # a fold: broad back, narrower valley
     n1, n2, n3s = [D.slow(nz + 1, nx + 1, q_, sd_) for q_, sd_ in ((14, 61), (14, 62), (9, 63))]
-    z = BZ + .02 + b_ * 1.66 + .03 * n2; west = 1 / (1 + np.exp((z + 5.0) / .09)); x = -8.72 - .24 * west + (a_ + .5) * (1.20 + .2 * west) + .02 * n1; y = TOP + .15 + .068 * wig(a_ * 5.6 + .8 * b_ + .35 * n1, 0, 1) * (.75 + .45 * n2) + .020 * wig(b_ * 5 + a_ + .4 * n2, 1, 0) + .10 * np.exp(-((a_ + .40) / .12) ** 2)
-    dv_ = D.drop(np.stack([x, np.maximum(y, TOP + .045), z], -1), DUV, bedbox + lump, CACHE, "duvet", steps=170, bend=.10, thick=.036, dist=.030, mu=.92, damp=.96, ver=4)
+    z = BZ + .02 + b_ * 1.58 + .03 * n2; west = 1 / (1 + np.exp((z + 5.0) / .09)); x = -8.72 - .24 * west + (a_ + .5) * (1.10 + .2 * west) + .02 * n1; y = TOP + .15 + .068 * wig(a_ * 4.4 + .9 * b_ + .35 * n1, 0, 1) * (.95 + .5 * n2) + .020 * wig(b_ * 5 + a_ + .4 * n2, 1, 0) + .10 * np.exp(-((a_ + .40) / .12) ** 2)
+    dv_ = D.drop(np.stack([x, np.maximum(y, TOP + .045), z], -1), DUV, bedbox + lump, CACHE, "duvet", steps=170, bend=.16, thick=.036, dist=.030, mu=.92, damp=.96, ver=4)
     nx, nz = 100, 116; U, V_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(1, 0, nz + 1)); a_, b_ = U - .5, V_ - .5; FLC = (1.42, 1.80); on = D.sd_height(dv_, base=TOP + .01, lift=.022)
     n1, n2, n3s = [D.slow(nz + 1, nx + 1, q_, sd_) for q_, sd_ in ((13, 71), (13, 72), (7, 73))]; g1 = (a_ * .80 - b_ * .75)
-    z = BZ - .10 + b_ * 1.42 + .03 * n2; west = 1 / (1 + np.exp((z + 5.0) / .09)); x = -8.52 - .34 * west + (a_ + .5) * (1.08 + .15 * west) + .02 * n1; y = TOP + .30 + .072 * wig(g1 * 6.2 + .45 * n1, .4, 1) * (.75 + .5 * n2) + .026 * wig(b_ * 5.5 + 1.8 * a_ + .5 * n2, 0, 1) + .016 * n3s
-    fl_ = D.drop(np.stack([x, y, z], -1), FLC, bedbox[:3] + lump + [on], CACHE, "fleece", steps=170, bend=.09, thick=.022, dist=.012, mu=.92, damp=.96, ver=4)
+    z = BZ - .10 + b_ * 1.27 + .03 * n2; west = 1 / (1 + np.exp((z + 5.0) / .09)); x = -8.52 - .34 * west + (a_ + .5) * (.98 + .15 * west) + .02 * n1; y = TOP + .32 + .088 * wig(g1 * 4.7 + .50 * n1, .4, 1) * (.95 + .5 * n2) + .030 * wig(b_ * 4.5 + 1.8 * a_ + .5 * n2, 0, 1) + .018 * n3s
+    fl_ = D.drop(np.stack([x, y, z], -1), FLC, bedbox[:3] + lump + [on], CACHE, "fleece", steps=170, bend=.17, thick=.022, dist=.012, mu=.92, damp=.96, ver=4)
     g_ = D.resample(dv_, 74, 86); n_ = D.gnormal(D.B(g_)); q_ = np.meshgrid(np.linspace(0, 1, 75), np.linspace(0, 1, 87)); dv = D.sheet("duvet", D.B(g_) + n_ * (.8 * D.sample(D.blur(bed_folds(655, 1024), 5), *q_) + .008)[..., None], washed, BL_D, thick=.034, lip=2, back=.06); tint(dv, PINK, washed)
-    bl = D.sheet("blanket", D.B(D.resample(fl_, 76, 94)), fleece, (0, 0, 1, 1), thick=.012, lip=1, back=.05)
+    dV = D.B(g_) + n_ * (.8 * D.sample(D.blur(bed_folds(655, 1024), 5), *q_) + .008)[..., None]; fg_ = D.resample(fl_, 80, 100); fg_ = D.above(fg_, [np.stack([dV[..., 0], dV[..., 2], -dV[..., 1]], -1)], gap=.013, reach=.09, steps=5); bl = quarter(D.sheet("blanket", D.B(fg_), fleece, (0, 0, 1, 1), thick=.014, lip=2, back=.05))
     # the same two, drawn up neatly over a pair of sleepers (hidden until they lie down)
     def cover(x, z, lift):
         prof = np.interp(x, [-8.56, -8.36, -8.22, -8.10, -8.00, -7.88, -7.76, -7.62, -7.46, -7.34, -7.22, -7.12, -7.06], [.325, .340, .390, .440, .468, .468, .425, .300, .262, .275, .258, .16, .06]); wd = np.interp(x, [-8.5, -8.1, -7.75, -7.3], [.335, .315, .275, .25]); h = 0
@@ -220,13 +230,32 @@ def bed():
         mid = np.exp(-((z - sum(SLEEP) / 2) / .20) ** 2) * .56 * prof; h = np.maximum(h, mid); w_ = .014 * n3(np.stack([x * 1.3, 0 * x, z], 1), 15, 3) * (h > .02) + .006 * n3(np.stack([x, 0 * x, z * 1.5], 1), 34, 4); return TOP + .022 + lift + h + w_
     def over(x, z, lift, BXF=BX1 + .13):   # folds over the sides and the foot of the bed
         out = np.maximum(z - BZ1, 0) + np.maximum(BZ0 - z, 0) * 1.0; ft = np.maximum(x - BXF, 0); zz = np.clip(z, BZ0 - .03, BZ1 + .03); xx = np.minimum(x, BXF + .03); y = cover(xx, zz, lift); f = np.maximum(out, 0) + np.maximum(ft, 0); s = np.clip(f / .06, 0, 1); y = y - np.maximum(f - .02, 0) * .97; wv = .018 * s * np.sin((x * 1. + z * 1.) * 26 + 1.5 * np.sin(x * 9)); return xx + ft.clip(0, .03) + wv * (ft > 0), y, zz + np.sign(z - BZ) * (np.minimum(out, .03) + wv * (out > 0))
-    up(sh); ct = sheet("ct", lambda u, v: over(-8.42 + 1.50 * u, BZ0 - .20 + (D_ + .44) * v, .012), 50, 60, fleece); cb = sheet("cb", lambda u, v: over(-8.52 + .24 * u, BZ0 - .16 + (D_ + .36) * v, .030 + .020 * np.sin(u * pi)), 12, 56, linen, (0, 0, .3, 1.9)); tint(cb, PINK, linen); tint(ct, (1, 1, 1), fleece); up(ct); up(cb); mod(ct, "DECIMATE", ratio=.7); q = ix("cover_tucked", ct, cb); pivot(q, BX, TOP, BZ); hide(q, BX, F + .5, BZ)
+    up(sh); ct = sheet("ct", lambda u, v: over(-8.42 + 1.50 * u, BZ0 - .20 + (D_ + .44) * v, .012), 50, 60, fleece); cb = sheet("cb", lambda u, v: over(-8.52 + .24 * u, BZ0 - .16 + (D_ + .36) * v, .030 + .020 * np.sin(u * pi)), 12, 56, linen, (0, 0, .3, 1.9)); tint(cb, PINK, linen); tint(quarter(ct), (1, 1, 1), fleece); up(ct); up(cb); mod(ct, "DECIMATE", ratio=.7); q = ix("cover_tucked", ct, cb); pivot(q, BX, TOP, BZ); hide(q, BX, F + .5, BZ)
     v = verts(sh); k_ = np.clip((TOP - .02 - v[:, 2]) / .28, 0, 1) * (v[:, 1] < -BZ); v[:, 1] -= k_ * (.016 * np.sin(v[:, 0] * 23 + 2.2 * np.sin(v[:, 0] * 6.1)) + .007 * np.sin(v[:, 0] * 51 + 1) + .010); setv(sh, v)   # the hanging side falls in soft pleats
     v = verts(sh); q = v * np.array([1.2, 1.2, .35]); setv(sh, v + normals(sh) * (.0055 * np.clip(1 - 2 * np.abs(n3(q, 17, 81)), -1, 1) + .0025 * (1 - 2 * np.abs(n3(q, 43, 82))))[:, None])
-    tint(bl, (1, 1, 1), fleece)
-    if "check" in ARGS:   # does the duvet show through the fleece anywhere?
-        from mathutils.bvhtree import BVHTree
-        t_ = BVHTree.FromObject(bl, bpy.context.evaluated_depsgraph_get()); bad = [v.co.copy() for v in dv.data.vertices if v.co.z > TOP - .02 and (h_ := t_.ray_cast(v.co - Vector((0, 0, .06)), Vector((0, 0, 1)), .06))[0] is not None]; log("poking through", len(bad), [tuple(round(c, 2) for c in b) for b in bad[:12]])
+    v = verts(sh); on_ = (v[:, 0] > BX0 + .03) & (v[:, 0] < BX1 - .03) & (-v[:, 1] > BZ0 + .03) & (-v[:, 1] < BZ1 - .03); v[on_, 2] = np.maximum(v[on_, 2], F + .664);    # the mattress never looks through the sheet, nor the sheet through the duvet
+    from mathutils.bvhtree import BVHTree
+    ts_ = [BVHTree.FromPolygons([o.matrix_world @ v_.co for v_ in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for o in [dv] + q1 + q3]
+    for i_ in np.flatnonzero(on_):
+        for t_ in ts_:
+            h_ = t_.ray_cast(Vector((float(v[i_, 0]), float(v[i_, 1]), TOP - .12)), Vector((0, 0, 1)), .6)[0]
+            if h_ is not None: v[i_, 2] = min(v[i_, 2], h_.z - .012)
+    setv(sh, v)
+    tint(bl, (1, 1, 1), fleece); D.hollows(bl, fg_, gain=.78, depth=.020, k=34, low=.36, rim=.66); D.hollows(dv, g_, gain=.34, depth=.020, k=24, low=.62, rim=.74)   # less light down between the folds
+    from mathutils.bvhtree import BVHTree   # the duvet never shows through the fleece: what would come through is pressed down
+    for k_ in range(6):
+        t_ = BVHTree.FromPolygons([v.co.copy() for v in bl.data.vertices], [tuple(p.vertices) for p in bl.data.polygons]); n_bad = 0
+        for v in dv.data.vertices:
+            h_ = t_.ray_cast(v.co + Vector((0, 0, -.10)), Vector((0, 0, 1)), .10)
+            if v.co.z > TOP - .02 and h_[0] is not None and h_[1].z != 0 and t_.ray_cast(v.co + Vector((0, 0, .001)), Vector((0, 0, 1)), .5)[0] is None: v.co.z = h_[0].z - .012; n_bad += 1
+        # and the middles of its faces
+        for p in dv.data.polygons:
+            c = p.center; h_ = t_.ray_cast(c + Vector((0, 0, -.06)), Vector((0, 0, 1)), .06)
+            if c.z > TOP - .02 and h_[0] is not None and t_.ray_cast(c + Vector((0, 0, .001)), Vector((0, 0, 1)), .5)[0] is None:
+                for i_ in p.vertices: dv.data.vertices[i_].co.z -= c.z - h_[0].z + .008
+                n_bad += 1
+        dv.data.update(); log("duvet through the fleece", n_bad)
+        if not n_bad: break
     ix("cover", bl, dv); pivot(bpy.data.objects["cover"], BX, TOP, BZ); gone(hbx, fl)
     # beside it: a notebook, slippers
     b = tb(lin(232, 230, 222), .175, .014, .245, (0, .001, 0), bevel=.002); put(-8.02, F + .002, -3.30, 28, [b] + pic("teal", .178, .248, (0, .0165, 0), 0, -90))
@@ -256,7 +285,7 @@ def nightstand():
     bk = [tb(lin(196, 184, 160), .135, .020, .19, (0, 0, 0), bevel=.002)] + pic("cover", .137, .192, (0, .0208, 0), 0, -90); o += put(.115, h, -.035, -20, bk); o += put(.02, h, -.02, 34, [tb(lin(26, 26, 28), .040, .014, .13, (0, 0, 0), bevel=.005)] + [tb(lin(90, 92, 96), .006, .002, .006, (x, .0135, -.045 + .02 * k), bevel=0) for k in range(4) for x in (-.010, .010)])
     o += [tint(ball("bud", .019, (-.045, h + .018, -.06), paint, 2, (1, .95, 1)), lin(190, 150, 70), paint), tint(ball("bud", .012, (-.045, h + .044, -.058), paint, 2), lin(190, 150, 70), paint), tl(lin(244, 242, 238), [(.001, 0), (.024, 0), (.025, .012), (.022, .015), (.001, .015)], (.17, h, .085), n=20)]; put(X, F, Z, R, o)
     # the drawing leans on the wall; the clock keeps it company
-    dr = pic("drawing", .20, .322, (0, .0, 0), 0, 0, WHITE, .018, .022); tilt(dr, 0, 0, 0, rx=-13); g = put(-9.205, F + h + .181, -6.10, 78, dr); ix("drawing", *g); pivot(bpy.data.objects["drawing"], -9.16, F + h, -6.10)
+    dr = pic("drawing", .20, .322, (0, .0, 0), 0, 0, WHITE, .018, .022); tilt(dr, 0, 0, 0, rx=-13); g = put(-9.205, F + h + .181, -6.145, 78, dr); ix("drawing", *g); pivot(bpy.data.objects["drawing"], -9.16, F + h, -6.145)
     ck = [tint(lathe("body", [(.001, -.030), (.036, -.030), (.046, -.022), (.050, .0), (.050, .010), (.046, .016), (.041, .014), (.040, .008)], (0, 0, 0), paint, 32), lin(196, 24, 40), paint)]; tilt(ck, 0, 0, 0, rx=90); ck += [tl(WHITE, [(.001, .044), (.018, .046), (.019, .058), (.014, .062), (.001, .062)], (0, 0, -.008), n=20)] + [tint(ball("ft", .008, (s * .026, -.046, 0), paint, 2), lin(150, 16, 30), paint) for s in (-1, 1)]; put(-8.925, F + h + .053, -5.855, 60, ck); ix("clock", *ck)
     dl = pic("dial", .080, .080, (0, 0, .0085), 0, 0); 
     # a round face from the square picture
@@ -403,7 +432,7 @@ def bits():
     for k in range(6):
         a0, a1 = k * pi / 3, (k + 1) * pi / 3; b.append(tint(sheet("ln", lambda u, v, a0=a0, a1=a1: ((.175 * v) * np.cos(a1 + (a0 - a1) * u), .262 + .055 * np.cos(v * pi / 2) + .004 * np.sin(u * 9 + v * 11), (.155 * v) * np.sin(a1 + (a0 - a1) * u)), 6, 6, linen, (0, 0, .2, .2)), lin(*cs[k]), linen))
     b += [tint(tube("hd", [(-.10, .22, .15), (-.07, .30, .19), (.07, .30, .19), (.10, .22, .15)], .009, linen, 8), lin(206, 40, 50), linen)]; put(-5.33, F + .003, -5.10, -78, b)
-    tb(WHITE, .075, .115, .006, (-6.95, F + .30, N + .003), bevel=.003); tb(WHITE, .006, .115, .075, (E - .003, F + .30, -4.62), bevel=.003); tt(lin(236, 234, 228), [(E - .012, F + .34, -4.62), (E - .05, F + .16, -4.62), (E - .10, F + .006, -4.66), (E - .5, F + .006, -4.52), (-6.4, F + .006, -4.42), (-6.95, F + .006, -4.20), (-7.12, F + .006, -4.0)], .0035, 6); put(-7.10, F + .002, -3.93, 12, [tb(WHITE, .05, .032, .20, (0, 0, 0), bevel=.006)])
+    tb(WHITE, .075, .115, .006, (-6.95, F + .30, N + .003), bevel=.003); tb(WHITE, .026, .026, .024, (E - .022, .434, -4.60), bevel=.005); tt(lin(236, 234, 228), [(E - .034, .447, -4.60), (E - .050, .43, -4.602), (E - .052, F + .20, -4.615), (E - .062, F + .075, -4.635), (E - .085, F + .022, -4.645), (E - .125, F + .0105, -4.652), (E - .20, F + .0095, -4.640), (E - .34, F + .0095, -4.585), (E - .50, F + .0095, -4.525), (E - .72, F + .0095, -4.500), (E - .98, F + .0095, -4.462), (-6.32, F + .0095, -4.385), (-6.56, F + .0095, -4.342), (-6.80, F + .0095, -4.262), (-6.98, F + .0095, -4.165), (-7.09, F + .0105, -4.05), (-7.12, F + .013, -3.99)], .0035, 6); put(-7.10, F + .002, -3.93, 12, [tb(WHITE, .05, .032, .20, (0, 0, 0), bevel=.006)])
 
 def lean():   # no picture, no texture coordinates to store
     for o in bpy.context.scene.objects:

@@ -1,13 +1,14 @@
 """Painted textures for the bedroom, all made from scratch. HxWx3 sRGB arrays, row 0 at the TOP."""
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import gaussian_filter
 from living_s_art import rgb, arr, pil, noise, normal, strokes, canvas_tex, fabric
 blur = lambda a, r: arr(pil(a).filter(ImageFilter.GaussianBlur(r)))
 def field(im, r=0): return np.asarray((im.filter(ImageFilter.GaussianBlur(r)) if r else im).convert("L"), np.float32) / 255
 
-def blanket(w=960, h=1216):
-    """crimson fleece: star flowers in the middle, a stepped fret and a clover lattice around it, a pink hem"""
-    S = 2; W, H = w * S, h * S; red, dark, cream, pink, rose = (150, 16, 42), (126, 10, 34), (238, 206, 198), (206, 108, 128), (178, 50, 78)
+def blanket(w=1440, h=1824, out=(808, 1024)):
+    """crimson fleece, one unit a millimetre: star flowers in the middle, a stepped fret and a clover lattice around it, a narrow hem. The cloth is the same in all four quarters, so only one is stored: twice as sharp"""
+    S = 1.5; W, H = int(w * S), int(h * S); red, dark, cream, pink, rose = (126, 0, 31), (100, 0, 23), (222, 176, 170), (182, 76, 98), (148, 24, 52)
     im = Image.new("RGB", (W, H), red); d = ImageDraw.Draw(im); L = lambda p, c, k: d.line([(x * S, y * S) for x, y in p], fill=c, width=int(k * S), joint="curve"); R = lambda a, b, c, e, f: d.rectangle((a * S, b * S, c * S, e * S), fill=f); D = lambda x, y, r, c, q=1: d.ellipse(((x - r) * S, (y - r * q) * S, (x + r) * S, (y + r * q) * S), fill=c)
     def clover(x, y, r, c, a=0):
         for k in range(4): t = a + k * np.pi / 2; D(x + np.cos(t) * r * .62, y + np.sin(t) * r * .62, r * .42, c)
@@ -40,10 +41,14 @@ def blanket(w=960, h=1216):
         for q, l in ((a + .5, 1.9), (a + 1.0, 1.6), (a + .05, 1.6)): L([(x, y), (x + np.cos(q) * r * l * .8, y + np.sin(q) * r * l * .8)], pink, 5); leaf(x + np.cos(q) * r * l * .55, y + np.sin(q) * r * l * .55, q + .5, r * .75, pink); leaf(x + np.cos(q) * r * l * .75, y + np.sin(q) * r * l * .75, q - .5, r * .65, rose)
         for k in range(8): leaf(x, y, a + k * np.pi / 4, r * (1 if k % 2 else .82), cream)
         D(x, y, r * .15, red); [L([(x + np.cos(a + (k + .5) * np.pi / 4) * r * .22, y + np.sin(a + (k + .5) * np.pi / 4) * r * .22), (x + np.cos(a + (k + .5) * np.pi / 4) * r * .5, y + np.sin(a + (k + .5) * np.pi / 4) * r * .5)], pink, 2) for k in range(8)]
-    for i, (x, y, r, a) in enumerate([(.36, .30, 62, .2), (.64, .29, 50, 2.2), (.50, .39, 54, 1.1), (.67, .47, 62, 3.4), (.34, .50, 58, 5.2), (.50, .57, 48, .6), (.66, .66, 56, 4.2), (.37, .70, 60, 2.6), (.53, .74, 46, 3.6)]): flower(x * w, y * h, r, a)
+    for x, y, r, a in ((408, 420, 58, .2), (596, 372, 48, 2.2), (560, 566, 62, 1.1), (386, 640, 50, 3.4), (640, 742, 52, 5.2), (462, 812, 60, .6)): flower(x, y, r, a)
     # hem
-    for k, c in ((44, (186, 58, 104)), (6, (172, 44, 90))): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, H - k * S, W, H), (0, 0, k * S, H), (W - k * S, 0, W, H))]
-    a = blur(arr(im.resize((w, h), Image.LANCZOS)), .9); n = noise(h, w, 3, 5, 2)[..., None]; return np.clip(a * (1 + .045 * n + .02 * noise(h, w, 60, 6, 3)[..., None]), 0, 1)
+    for k, c in ((27, (150, 34, 74)), (5, (128, 22, 60))): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, H - k * S, W, H), (0, 0, k * S, H), (W - k * S, 0, W, H))]
+    im = im.crop((0, 0, W // 2, H // 2)); w, h = out; a = arr(im.resize((w, h), Image.LANCZOS)); rg = np.random.default_rng(5)
+    # the pile: the drawing frays by a hair, and the nap lies one way here and the other way there
+    yy, xx = np.mgrid[0:h, 0:w]; jx, jy = (gaussian_filter(rg.normal(0, 1, (h, w)), .8) * 3.2 for _ in range(2)); a = a[np.clip(yy + jy, 0, h - 1).astype(int), np.clip(xx + jx, 0, w - 1).astype(int)]
+    a = blur(a, .45); fib = gaussian_filter(rg.normal(0, 1, (h, w)), .7); fib = fib / fib.std(); lie = noise(h, w, (70, 34), 6, 3); st = noise(h, w, (26, 5), 7, 2)
+    return np.clip(a * (1 + .055 * fib + .085 * lie + .045 * st)[..., None], 0, 1)
 def fleece_n(s=256): return normal(noise(s, s, 5, 3, 3), .55)
 def linen_n(s=256):
     y, x = np.mgrid[0:s, 0:s]; w = np.sin(x * np.pi / 2) * np.sin(y * np.pi / 2); return normal(w * .35 + noise(s, s, (3, 30), 2, 2) * .35 + noise(s, s, (30, 3), 3, 2) * .35 + noise(s, s, 60, 4, 2) * .3, .45)

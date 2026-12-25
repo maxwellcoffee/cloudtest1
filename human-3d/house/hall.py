@@ -90,8 +90,11 @@ def onto(field, p, d, far=8.):   # walk from p along d to the surface
 glaze = vcol("glaze", .13); gloss = vcol("gloss", .30, True); matte = vcol("matte", .85, True); fabric = vcol("fabric", .93, True); brass = mat("brass", lin(244, 200, 108), .32, .9)
 plaster = mat("plaster", lin(226, 212, 188), .9, two=True); pearl = mat("pearl", lin(248, 243, 236), .22); bronze = mat("bronze", lin(52, 42, 36), .38, .8)
 def crepe(n=256):
-    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(244, 172, 187) * (1 + .025 * h[..., None]), 0, 1), h
+    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(244, 174, 198) * (1 + .025 * h[..., None]), 0, 1), h
 c_, h_ = crepe(); pinkm = mat("pink_cloth", rough=.72, image=img("pink", c_), normal=img("pink_n", bump(h_, .28), True), scale=5, two=True)
+def shaded(m):   # the picture times the colour of the points: the folds keep their own depth
+    nt = m.node_tree; b = nt.nodes["Principled BSDF"]; l = b.inputs["Base Color"].links[0]; src = l.from_socket; nt.links.remove(l); v = nt.nodes.new("ShaderNodeVertexColor"); v.layer_name = "Col"; mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1; nt.links.new(v.outputs["Color"], mx.inputs[6]); nt.links.new(src, mx.inputs[7]); nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+shaded(pinkm)
 def waffle(n=256):
     y, x = np.mgrid[0:n, 0:n] / n; h = np.maximum(np.abs(np.sin(x * np.pi * 16)), np.abs(np.sin(y * np.pi * 16))) ** 2; return np.clip(rgb(240, 232, 218) * (.92 + .08 * h[..., None] + .012 * noise(n, n, 3, 9, 2)[..., None]), 0, 1), h
 c_, h_ = waffle(); wafflem = mat("waffle", rough=.95, image=img("waffle", c_), normal=img("waffle_n", bump(h_, .8), True), scale=9, two=True)
@@ -102,20 +105,24 @@ oakm = mat("oak", rough=.55, image=img("oak", oak()), scale=2.5)
 def altar():
     cx, cz = ALTAR; col = lin(228, 214, 190); t = box("top", TD - .03, .022, TW - .03, (cx, TOP - .034, cz), vcol("matte"), bevel=.010); tint(t, col, matte); legs = [tint(strand("leg", [(cx + a * (TD / 2 - .05), TOP - .03, cz + b * (TW / 2 - .05)), (cx + a * (TD / 2 - .045), Y + .3, cz + b * (TW / 2 - .045)), (cx + a * (TD / 2 - .04), Y, cz + b * (TW / 2 - .04))], lambda k: .013 - .005 * k, None, 8, 6), col, matte) for a in (-1, 1) for b in (-1, 1)]
     tint(box("apron", TD - .10, .05, TW - .10, (cx, TOP - .08, cz), None, bevel=.003), col, matte)
-    hit = box("hit", TD, .20, TW, (cx, TOP - .20, cz), matte, bevel=.020, seg=4); fl = box("hitf", 3, .1, 3, (-6.6, Y - .1, -.4), matte, bevel=0); wall = box("hitw", .1, 3, 3, (W - .05, 0, -.4), matte, bevel=0); lg = [cyl("hitl", .02, TOP - Y - .1, (cx + TD / 2 - .05, Y, cz + b * (TW / 2 - .05)), matte, n=10, bevel=0) for b in (-1, 1)]
-    A, B = 1.68, 1.00; nx, nz = (110, 62); x0 = cx - TD / 2 + .004
-    def f(u, v):   # u across the wall, v out from it; a little askew, pre-bent over the edges so it settles fast
-        a = (u - .5) * A; b = v * B + .025 * np.sin(u * 5) * v; ox = np.maximum(0, b - TD) ; oz = np.maximum(0, np.abs(a) - TW / 2); d = np.hypot(ox * (ox > 0), oz); k = np.where(d > 0, .45, 0); x = x0 + np.minimum(b, TD) + ox * .80; z = cz + np.sign(a) * (np.minimum(np.abs(a), TW / 2) + oz * .72) ; y = TOP + .008 - .60 * d * np.minimum(1, d * 5) + .012 * np.sin(u * 47 + v * 9) * np.minimum(1, d * 4) + .010 * np.sin(v * 39 + u * 11) * np.minimum(1, d * 4); return x, np.maximum(y, Y + .02), z
-    c = sheet("altar_cloth", f, nx, nz, pinkm, (0, 0, A, B), flip=False); cloth("altar", c, [hit, fl, wall, *lg], 14 if "nosim" in ARGS else 85, [i for i in range(nx + 1) if abs(i / nx - .5) * A < TW / 2 - .01], bend=.12, stretch=12, mass=.18, selfhit=True, dist=.006, ver=3, fine=2)
-    v = verts(c); e = edges(c); hem = np.bincount(e.ravel(), minlength=len(v)) < 4
-    for _ in range(5): v = relax(v, e, .45, np.where(hem, 0, np.clip((TOP - .03 - v[:, 2]) * 20, 0, 1)))   # crushed folds come out soft
-    px, pz, py = v[:, 0] - cx, -v[:, 1] - cz, v[:, 2] - TOP; dx, dz = TD / 2 + .004 - np.abs(px), TW / 2 + .004 - np.abs(pz); m_ = (dx > 0) & (dz > 0) & (py < .004) & (py > -.20); up = m_ & (-py < np.minimum(np.where(px > 0, dx, 9), dz)); v[up, 2] = TOP + .005; ax = m_ & ~up & (dx < dz) & (px > 0); az = m_ & ~up & ~ax; v[ax, 0] += dx[ax]; v[az, 1] -= np.sign(pz[az]) * dz[az]; log("pushed out", int(m_.sum()))
-    z = -v[:, 1]; lo, hi = cz - TW / 2 - .012, cz + TW / 2 + .055; z = np.where(z < lo, lo - .036 * (1 - np.exp((z - lo) / .036)), z); z = np.where(z > hi, hi + .06 * (1 - np.exp((hi - z) / .06)), z); x = v[:, 0]; xh = cx + TD / 2 + .06; v[:, 0] = np.where(x > xh, xh + .09 * (1 - np.exp((xh - x) / .09)), x); v[:, 1] = -z; setv(c, v); log("cloth", np.round(v.min(0), 3), np.round(v.max(0), 3))   # the doorways stay free
-    for o in (hit, fl, wall, *lg): bpy.data.objects.remove(o)
+    # the cloth: thin crepe, far too big for the little table. It breaks sharply over the edge, hangs in long folds and its corners lie on the floor
+    A, B = 1.63, .985; nx, nz = (72, 116); lo, hi = cz - TW / 2 - .055, cz + TW / 2 + .150; plane = lambda ax, at_, s_: (lambda p: (s_ * (p[:, ax] - at_), np.tile(np.eye(3)[ax] * s_, (len(p), 1))))
+    solids = [D.sd_box((cx + .002, TOP - .10, cz), (TD / 2 + .004, .102, TW / 2 + .006), .006), D.sd_floor(Y), plane(0, W, 1), plane(2, lo, 1), plane(2, hi, -1)] + [D.sd_box((cx + TD / 2 - .045, Y + .3, cz + b * (TW / 2 - .045)), (.016, .3, .016), .008) for b in (-1, 1)]
+    U, V_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); a = (.5 - V_) * A + .03 * (U - .5) + .012; b = U * B + .02 * np.sin(V_ * 5) * U; ox, oz = np.maximum(0, b - TD), np.maximum(0, np.abs(a) - TW / 2); d = np.hypot(ox, oz); ang = np.arctan2(oz, ox + 1e-9); r_ = D.slow(nz + 1, nx + 1, 9, 21)
+    wv = .020 * np.minimum(1, d * 5) * np.sin(np.where(ox > oz, a, b) * 2 * np.pi / .155 + 1.2 * r_) + .016 * np.minimum(1, d * 5) * np.sin(ang * 12 + r_); out = .06 * np.minimum(1, d * 8) + .22 * d + wv
+    x = W + .006 + np.minimum(b, TD) + out * np.cos(ang) * (ox > 0) + .3 * wv; z = cz + np.sign(a) * (np.minimum(np.abs(a), TW / 2) + np.minimum(out * np.sin(ang), .10) * (oz > 0)); y = np.maximum(TOP + .010 - .93 * d, Y + .012 + .02 * np.abs(r_)); V0 = np.stack([x, y, z], -1)
+    top = np.argwhere((np.abs(a) < TW / 2 - .02) & (b < .20)); pins = top[:, 0] * (nx + 1) + top[:, 1]
+    c_ = D.drop(V0, (B, A), solids, CACHE, "altar", steps=40 if "nosim" in ARGS else 230, iters=14, bend=.040, shear=.28, dist=.0055, mu=.38, damp=.970, thick=.012, pins=pins, ver=3)
+    for _ in range(9): q = D.gsmooth(c_, 1, .8); k = np.clip((Y + .20 - c_[..., 1:2]) / .10, 0, 1); c_ = c_ + (q - c_) * k   # what lies crushed on the floor comes out soft
+    c_[..., 1] = np.maximum(c_[..., 1], Y + .005); G = D.resample(c_, 62, 98, smooth=1)
+    flat_ = (G[..., 1] > TOP - .004) & (np.abs(G[..., 2] - cz) < TW / 2 + .004) & (G[..., 0] < cx + TD / 2 + .004); G[..., 1] = np.where(flat_, TOP + .0055 + .0012 * D.slow(*G.shape[:2], 6, 5), G[..., 1])
+    c = D.sheet("altar_cloth", D.B(G), pinkm, (0, 0, B, A), thick=.0035, lip=1, back=.010); D.white(c); D.hollows(c, G, gain=.60, depth=.020, k=26, low=.60, rim=.88)
+    n_ = len(c.data.vertices); w_ = np.zeros(n_); e_ = np.minimum(np.minimum(np.arange(G.shape[1])[None], (G.shape[1] - 1 - np.arange(G.shape[1]))[None]) * B / 62, np.minimum(np.arange(G.shape[0]), G.shape[0] - 1 - np.arange(G.shape[0]))[:, None] * A / 98); w_[:G[..., 0].size] = (np.exp(-e_ / .045) * (G[..., 1] < TOP - .10) * (G[..., 1] > Y + .03)).ravel()   # one layer of thin crepe: a little light comes through above the hem
+    li = np.empty(len(c.data.loops), int); c.data.loops.foreach_get("vertex_index", li); ca = c.data.color_attributes["Col"].data; q = np.empty(len(li) * 4, np.float32); ca.foreach_get("color", q); q = q.reshape(-1, 4); q[:, :3] = np.clip(q[:, :3] * (1 + .22 * w_[li])[:, None] * .90, 0, 1); ca.foreach_set("color", q.ravel()); log("cloth", G.reshape(-1, 3).min(0).round(3), G.reshape(-1, 3).max(0).round(3))
     return c
 
 # ---------------------------------------------------------------- the two mermaids
-TEAL, DEEP, PALE, LUST, SKIN = (np.array(lin(*c)) for c in ((126, 200, 180), (62, 148, 132), (192, 236, 220), (214, 178, 104), (232, 164, 152)))
+TEAL, DEEP, PALE, LUST, SKIN = (np.array(lin(*c)) for c in ((90, 154, 132), (36, 98, 84), (142, 198, 178), (190, 156, 90), (228, 156, 144)))
 def mermaid(which):
     v3 = lambda *a: np.array(a, np.float32)
     if which == "a":   # facing you, her tail swept round to the left, one hand held out to the shell

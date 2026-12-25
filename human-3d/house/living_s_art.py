@@ -180,13 +180,17 @@ def leather(s=512, seed=8):
     """pebbled black leather: colour and height"""
     rng = np.random.default_rng(seed); n = 900; p = rng.random((n, 2)) * s; from scipy.spatial import cKDTree; q = np.concatenate([p + np.array([i, j]) * s for i in (-1, 0, 1) for j in (-1, 0, 1)]); y, x = np.mgrid[0:s, 0:s]; d, _ = cKDTree(q).query(np.stack([y.ravel(), x.ravel()], 1), k=2); e = np.clip((d[:, 1] - d[:, 0]).reshape(s, s) / 5, 0, 1) ** .5; b = noise(s, s, 130, seed); return np.clip(rgb(23, 23, 26) * (.72 + .3 * e + .08 * b)[..., None], 0, 1), e * 1.2
 def fur_cards(s=512, seed=4):
-    """RGBA. u 0..0.19 is solid pile for the skin under the fur; the rest holds four locks of fine strands, v = 0 root .. 1 tip"""
-    S = 3; rng = np.random.default_rng(seed); root, tip = np.array((212, 196, 166)), np.array((253, 249, 239)); im = Image.new("RGBA", (s * S, s * S), (232, 220, 196, 0)); d = ImageDraw.Draw(im); x0, cw = .2 * s * S, .2 * s * S
+    """RGBA. u 0..0.19 is solid pile for the skin under the fur; the rest holds four locks of wool, v = 0 root .. 1 tip: fine strands that start side by side, bend together and part again into a few thin points"""
+    S = 4; rng = np.random.default_rng(seed); root, tip = np.array((178, 167, 149)), np.array((250, 246, 236)); im = Image.new("RGBA", (s * S, s * S), (206, 194, 172, 0)); d = ImageDraw.Draw(im); x0, cw = .2 * s * S, .2 * s * S
     for c in range(4):
-        for k in np.argsort(rng.random(46)):
-            f = (k + .5) / 46 - .5; g = round(f * 5) / 5; L = rng.uniform(.42, .98) * (1 - .45 * (2 * abs(f)) ** 3); tone = rng.normal(.97, .065); w = rng.uniform(.0, 1); t = np.linspace(0, 1, 16); px = x0 + cw * (c + .5 + (f + (g - f) * .55 * t ** 1.3) * .84 + rng.normal(0, .035) * t ** 1.6 + .016 * np.sin(t * 7 + w * 6.3) * t); py = s * S * (1 - L * t)
-            for i in range(15): q = t[i]; col = np.clip((root + (tip - root) * q ** .55) * tone, 0, 255).astype(int); d.line((px[i], py[i], px[i + 1], py[i + 1]), fill=(*col, 255), width=max(3, int(13 * (1 - q) ** .6)))
-    a = np.asarray(im.resize((s, s), Image.LANCZOS), np.float32) / 255; v = (1 - np.arange(s) / s)[:, None, None]; a = a.copy(); fill = (root + (tip - root) * v ** .55) / 255; a[..., :3] = np.where(a[..., 3:] > .5, a[..., :3], fill); w = int(.19 * s); a[:, :w, :3] = np.clip(np.array((230, 217, 192)) / 255 * (1 + .07 * noise(s, w, (24, 10), 3, 3))[..., None], 0, 1); a[:, :w, 3] = 1; return a
+        pts = np.linspace(-.27, .27, 4 + c % 2) + rng.normal(0, .035, 4 + c % 2); long = rng.uniform(.66, .99, len(pts)); bow = (.17, -.15, .11, -.19)[c]
+        for k in np.argsort(rng.random(74)):
+            f = (k + .5) / 74 - .5; g = int(np.argmin(np.abs(pts - f * .72 - rng.normal(0, .035)))); L = long[g] * rng.uniform(.62, 1.02); tone = rng.normal(.98, .055); w = rng.uniform(0, 1); t = np.linspace(rng.uniform(0, .20), 1, 26); u = f * .86 + (pts[g] - f * .86) * t ** 1.15 * rng.uniform(.62, 1.05) + bow * np.sin(np.pi * t * .92) * (.75 + .3 * w) + .012 * np.sin(t * 9 + w * 6.3) * t + rng.normal(0, .03) * t ** 2; px = x0 + cw * (c + .5 + np.clip(u, -.47, .47)); py = s * S * (1 - L * t)
+            for i in range(25): q = t[i]; col = np.clip((root + (tip - root) * q ** .75) * tone, 0, 255).astype(int); d.line((px[i], py[i], px[i + 1], py[i + 1]), fill=(*col, 255), width=max(5, int(8.5 * (1 - q) ** .5 * min(1, .45 + i / 6))))
+    a = np.asarray(im.resize((s, s), Image.LANCZOS), np.float32) / 255; v = (1 - np.arange(s) / s)[:, None, None]; a = a.copy(); fill = (root + (tip - root) * v ** .75) / 255; a[..., :3] = np.where(a[..., 3:] > .5, a[..., :3], fill); w = int(.19 * s); pile = Image.new("RGB", (w * 3, s * 3), (170, 159, 141)); pd = ImageDraw.Draw(pile)   # the skin itself: short strands every which way, so a bare spot is still wool
+    for k in range(5200):
+        x, y, t = rng.uniform(0, w * 3), rng.uniform(0, s * 3), rng.normal(0, .75); l = rng.uniform(18, 60); q = k / 5200; col = np.clip((root * .94 + (tip - root) * (.10 + .62 * q)) * rng.normal(1, .06), 0, 255).astype(int); px = [(x + l * u * np.sin(t + .7 * u * np.cos(k)), y - l * u * np.cos(t)) for u in (0, .35, .7, 1)]; pd.line(px, fill=tuple(int(c) for c in col), width=3)
+    a[:, :w, :3] = np.asarray(pile.resize((w, s), Image.LANCZOS), np.float32) / 255; a[:, :w, 3] = 1; return a
 def mink(s=512):
     """short dense plush in a warm off-white: fine nap that lies a little this way and that. Colour and height, tiling"""
     fine = noise(s, s, (9, 4), 5, 2); lie = noise(s, s, (100, 64), 6, 3); st = noise(s, s, (32, 9), 7, 2); return np.clip(rgb(210, 200, 180) * (1 + .040 * fine + .022 * lie + .018 * st)[..., None], 0, 1), fine * .8 + st * .35

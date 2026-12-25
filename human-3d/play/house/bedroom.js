@@ -57,6 +57,7 @@ export default {
       const p = ck.getWorldPosition(V()); lookAt(p, .5); act(a, 'reach', { target: p, secs: 1 }); await G.wait(.3); snd('click', p); ring = 1; snd('chime', p); say(b, pick(['Who set that? Who sets that?', 'No. Tell it no.'])); await G.wait(1.7);
       const i = await G.ui.choose(['Five more minutes', 'Switch it off for today']); ring = 0; snd('click', p); did('clock', i === 1 ? 'off' : 'snooze'); if (i === 1) { glow = -1; await say(b, 'Look at that. Time is just furniture now.'); } else { glow = 0; await say(b, 'It has been five more minutes since we met.'); } }) });
 
+    part.root.traverse(o => { if (o.isMesh && o.material?.name === 'fleece') o.material.envMapIntensity = .12; });   // deep pile gives no shine back: that keeps its red as deep as it is
     // ---- the arched mirror in the corner: a real reflection above the dark screen. It joins the mirrors of the house, of which only the nearest is alive
     const am = N('arch_mirror'); let MP = at(-5.44, 1.42, -6.56); if (am?.isMesh && H.mirrors) { part.root.updateMatrixWorld(true); H.group.updateMatrixWorld(true);
       const M = H.group.matrixWorld.clone().invert().multiply(am.matrixWorld), src = am.geometry, P = src.attributes.position, n = V(), c = V(), v = V(), R = new T.Matrix4(); v.fromBufferAttribute(src.attributes.normal, 0).transformDirection(M); n.copy(v); const lo = V(9, 9, 9), hi = V(-9, -9, -9); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); lo.min(v); hi.max(v); } c.addVectors(lo, hi).multiplyScalar(.5);

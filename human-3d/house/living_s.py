@@ -14,7 +14,7 @@ orange = tiled("orange", A.fabric(A.rgb(220, 70, 0), 256, 1, .05), 5.5, 1.1, .86
 floral = mat("floral", rough=.92, image=img("floral", A.floral(), size=(768, 768)), two=True); pink = tiled("pink", A.quilt(256), 3, .6, .62, two=True); knit = tiled("knit", A.knit(256), 5, .8, .95, two=True); a, h = A.plush_mat(); plush = mat("plush", rough=.97, image=img("plush", a)); a, h = A.rug(); rugm = mat("rug", rough=.95, image=img("rug", a), normal=img("rug_n", A.normal(h, 1.3), True, (256, 640))); art = mat("art", rough=.6, image=img("art", A.atlas())); weave = mat("weave", rough=.95, image=img("weave", A.textile()), two=True); leafm = mat("leaf", rough=.5, image=img("leaf", A.leaf()), two=True); SC, SN = A.garments(D); scarf = mat("scarf", rough=.88, image=img("scarf", SC[::-1]), normal=img("scarf_n", SN[::-1], True), two=True)
 paint = vcol("paint", .42); matte = vcol("matte", .85, True); gold = mat("gold", lin(214, 168, 78), .28, 1.); glass = mat("clear", (.94, .97, 1), .04, alpha=.07, two=True); steel = mat("steel", (.55, .54, .52), .3, 1.)
 def furmat():
-    a = A.fur_cards()[::-1]; h, w = a.shape[:2]; im = bpy.data.images.new("fur", w, h, alpha=True); im.pixels.foreach_set(np.ascontiguousarray(a, np.float32).ravel()); im.update(); im.pack(); m = mat("fur", rough=.95, image=im, two=True); nt = m.node_tree; t = next(n for n in nt.nodes if n.type == "TEX_IMAGE"); r = nt.nodes.new("ShaderNodeMath"); r.operation = "ROUND"; nt.links.new(t.outputs["Alpha"], r.inputs[0]); nt.links.new(r.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"]); return m
+    a = A.fur_cards(448)[::-1]; h, w = a.shape[:2]; im = bpy.data.images.new("fur", w, h, alpha=True); im.pixels.foreach_set(np.ascontiguousarray(a, np.float32).ravel()); im.update(); im.pack(); m = mat("fur", rough=.95, image=im, two=True); nt = m.node_tree; t = next(n for n in nt.nodes if n.type == "TEX_IMAGE"); r = nt.nodes.new("ShaderNodeMath"); r.operation = "ROUND"; nt.links.new(t.outputs["Alpha"], r.inputs[0]); nt.links.new(r.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"]); return m
 fur = furmat(); glaze = vcol("glaze", .13)
 def glazed(o):
     for k in range(len(o.data.materials)): o.data.materials[k] = glaze
@@ -136,12 +136,15 @@ def couch():
                 k = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)); k = k[::-1] if fl else k; f = bm.faces.new([G_[q] for q in k]); [setattr(l[uvl], "uv", (q[0] / NU * wd, q[1] / NV * ln)) for l, q in zip(f.loops, k)]
     bl = from_bm("blanket", bm, pink); bl.data.update(); log("comforter up", normals(bl)[:, 2].max().round(2)); cloth("blanket", bl, hump + solid[1:] + [bpy.data.objects["base"]], 46, bend=.8, stretch=14, mass=.4, dist=.010, friction=35, shrink=-.10, press=4.5, ver=3); [bpy.data.objects.remove(o) for o in hump]
     bm = bmesh.new(); bm.from_mesh(bl.data); bm.faces.ensure_lookup_table(); n_ = len(bm.faces) // 2; bmesh.ops.split(bm, geom=[f for f in bm.faces if f.index >= n_]); bm.to_mesh(bl.data); bm.free(); subsurf(bl, 1)   # two skins from here on, so a seam shades as a crease and not as a gap
+    from scipy.spatial import cKDTree
+    ec = np.zeros(len(bl.data.edges), np.int32); le = np.empty(len(bl.data.loops), np.int32); bl.data.loops.foreach_get("edge_index", le); np.add.at(ec, le, 1); ev = np.empty(len(bl.data.edges) * 2, np.int32); bl.data.edges.foreach_get("vertices", ev); rim = np.unique(ev.reshape(-1, 2)[ec == 1]); pr = cKDTree(verts(bl)[rim]).query_pairs(2e-5, output_type="ndarray"); rim = rim[pr]   # the outer seam: the same point in both skins
     v = verts(bl); nrm = normals(bl); uv = np.zeros((len(v), 2), np.float32); L = np.empty(len(bl.data.loops), np.int32); bl.data.loops.foreach_get("vertex_index", L); q = np.empty(len(L) * 2, np.float32); bl.data.uv_layers.active.data.foreach_get("uv", q); uv[L] = q.reshape(-1, 2); ph = uv[:, 1] / ln * CH; near = np.abs(ph - np.round(ph)); pk = np.exp(-(near / .22) ** 2) * np.clip(near / .06, 0, 1)   # little gathers on both sides of every seam
     setv(bl, v + nrm * (.002 + .030 * np.abs(np.sin(ph * np.pi)) ** .55 * np.clip(np.minimum(uv[:, 0], wd - uv[:, 0]) / .06, 0, 1) ** .5 + .0085 * pk * n3(np.stack([uv[:, 0], np.round(ph) * 3.1, 0 * ph], 1), 62, 5)  + .003 * n3(v, 26, 6))[:, None])
     E_ = np.empty(len(bl.data.edges) * 2, np.int32); bl.data.edges.foreach_get("vertices", E_); E_ = E_.reshape(-1, 2); v = verts(bl)
     for _ in range(14):                                                                    # a valley too narrow for light to reach is filled up: down never folds as sharply as paper
         q = np.zeros_like(v); c_ = np.zeros(len(v)); [(np.add.at(q, E_[:, k], v[E_[:, 1 - k]]), np.add.at(c_, E_[:, k], 1)) for k in (0, 1)]; nr = normals(bl); d_ = ((q / np.maximum(c_, 1)[:, None] - v) * nr).sum(1); v = v + nr * (np.clip(d_ - .0012, 0, .01) * .8)[:, None]; setv(bl, v)
-    mod(bl, "DECIMATE", ratio=.38)
+    v[rim] = v[rim].mean(1, keepdims=True); setv(bl, v); bm = bmesh.new(); bm.from_mesh(bl.data); bm.verts.ensure_lookup_table(); bmesh.ops.weld_verts(bm, targetmap={bm.verts[a_]: bm.verts[b_] for a_, b_ in rim.tolist() if a_ != b_}); log("comforter rim", len(rim), "open edges left", sum(e.is_boundary for e in bm.edges)); bm.to_mesh(bl.data); bm.free()   # and closed again there: nothing shows through
+    mod(bl, "DECIMATE", ratio=.265)
     # a striped summer dress dropped over a plum jersey: both really fall, gathered, and lie in their own soft folds
     g2 = lambda nx, nz: (lambda U, V_: (U - .5, V_ - .5))(*np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(1, 0, nz + 1))); wv = lambda t, ph=0: np.sin(2 * pi * t + ph) + .2 * np.sin(4 * pi * t + 2 * ph); fl = [D.sd_floor(.026)]
     a, b = g2(50, 46); n1, n2 = D.slow(47, 51, 7, 5), D.slow(47, 51, 7, 6); J = D.drop(np.stack([5.17 + a * .42 + .03 * n1, .13 + .042 * wv(a * 3.2 + b + .3 * n2) + .025 * wv(b * 3 + .3 * n1, 1), .13 + b * .40 + .03 * n2], -1), (.60, .56), fl, CACHE, "jersey", steps=150, bend=.12, thick=.014, dist=.006, mu=.8, damp=.965)
@@ -202,7 +205,12 @@ def basket():
 def door_and_wall():
     pic("dog", .28, .355, (6.507, 1.52, .72), -90, col=lin(40, 150, 184), fw=.001, fd=.036)
     w, zc, y0, y1 = .42, 1.68, .56, 1.80   # the sagging edge and the tassels are in the picture of the real piece
-    ix("door_textile", mod(sheet("tex", lambda u, v: (6.566 - .004 * np.sin(v * 9 + u * 3) - .005 * np.abs(np.sin(u * np.pi * 3)) * v ** 3, y0 + (y1 - y0) * v, zc + (u - .5) * w + .003 * np.sin(v * 17)), 22, 48, weave), "SOLIDIFY", thickness=.003, offset=-1))
+    # cut to the outline of the real piece: the top edge sags between its two corners, so the shadow on the door does too. It lies close to the door, a finger's breadth further out where the folds stand
+    top = lambda u: .047 * np.clip(1 - ((u - .5) / .45) ** 2, 0, 1) ** .72; low = lambda u: .020 * np.clip(np.sin(np.pi * u) * 3, 0, 1); lf = lambda v: .034 * np.sin(np.pi * np.clip(v, 0, 1)) ** .6; rt = lambda v: .012 * np.sin(np.pi * np.clip(v, 0, 1)) ** .6
+    def hang(u, v): q = low(u) + (1 - low(u) - top(u)) * v; a = lf(q) + (1 - lf(q) - rt(q)) * u; return 6.5752 - .0014 * np.sin(q * 9 + a * 3) - .0050 * np.abs(np.sin(a * np.pi * 3)) * (1 - q) ** 2 - .0022 * np.sin(a * 15 + 2 * q), y0 + (y1 - y0) * q, zc + (a - .5) * w
+    t = sheet("tex", hang, 22, 48, weave); c_ = verts(t); L = np.empty(len(t.data.loops), np.int32); t.data.loops.foreach_get("vertex_index", L); t.data.uv_layers.active.data.foreach_set("uv", np.stack([np.clip((-c_[L, 1] - zc) / w + .5, 0, 1), np.clip((c_[L, 2] - y0) / (y1 - y0), 0, 1)], 1).astype(np.float32).ravel()); ix("door_textile", mod(t, "SOLIDIFY", thickness=.003, offset=-1))
+    for y in (.20, 1.02, 1.74):   # three hinges, painted over with the frame
+        for o in (cyl("hg", .0068, .088, (6.5515, y, 2.0655), paint, n=10, bevel=.0015), cyl("hg", .0045, .100, (6.5515, y - .006, 2.0655), paint, n=8, bevel=0), box("hl", .0028, .086, .024, (6.5552, y + .001, 2.0805), paint, bevel=.0008, seg=1), *[cyl("hs", .0032, .0012, (6.5532, y + .043 + d, 2.083 + .004 * (d == 0)), paint, n=7, rz=90, bevel=0) for d in (-.028, 0, .028)]): tint(o, lin(226, 226, 222), paint)
 
 # ---------------------------------------------------------------- south-east corner
 @part
@@ -248,7 +256,7 @@ def plant():
 def sheepskin():
     # four pelts sewn into one: long and low, with deep rounded lobes. The wool itself grows in the browser
     cx, cz, hx_, hz_ = 4.98, 2.545, .93, .50
-    def lobes(a): q = np.mod(a / (2 * np.pi), 1); k = np.array([0, .085, .20, .315, .43, .52, .605, .715, .83, .93, 1.0]); amp = np.array([.16, .12, .13, .15, .14, .17, .12, .13, .15, .13]); i = np.clip(np.searchsorted(k, q, "right") - 1, 0, 9); t = (q - k[i]) / (k[i + 1] - k[i]); return 1.13 - 1.75 * amp[i] * (1 - np.sin(np.pi * t) ** .50)
+    def lobes(a): q = np.mod(a / (2 * np.pi), 1); k = np.array([0, .085, .20, .315, .43, .52, .605, .715, .83, .93, 1.0]); amp = np.array([.05, .12, .13, .15, .14, .17, .12, .13, .15, .05]); i = np.clip(np.searchsorted(k, q, "right") - 1, 0, 9); t = (q - k[i]) / (k[i + 1] - k[i]); return 1.13 - 1.75 * amp[i] * (1 - np.sin(np.pi * t) ** .50)
     def f(u, v): a = -u * 2 * np.pi; c, s = np.cos(a), np.sin(a); e = (np.abs(c) ** 2.7 + np.abs(s) ** 2.7) ** (-1 / 2.7); w = v ** .85; r = e * w * (1 + (lobes(a) - 1) * np.clip(w * 1.6 - .6, 0, 1)); x, z = hx_ * r * c, -hz_ * r * s; p = np.stack([x, 0 * x, z], 1); seam = np.exp(-(z / .05) ** 2) + np.exp(-((x - .06) / .05) ** 2); return cx + x, .008 + (.042 + .012 * n3(p, 9, 4) + .007 * n3(p, 30, 5) - .010 * seam) * (1 - w ** 6), cz + z + .05 * x
     o = sheet("skin", f, 110, 13, fur, wrap=True); skin(o); log("skin normals up:", normals(o)[:, 2].mean().round(2)); ix("sheepskin", o)
 

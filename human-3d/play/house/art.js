@@ -7,6 +7,8 @@
 //   size   real width and height in metres. fit: 'cover' (default) crops what the frame cannot show, 'free' gives the picture its real size, 'node' the whole object it sits in, 'fill' stretches.
 import * as THREE from 'three';
 import { pane } from './glass.js';
+import { createMirrors } from './mirrors.js';
+import { grain } from './grain.js';
 const { abs, min, max, hypot, sin, cos, round, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DEG = PI / 180;
 
 // Whole things that stand a little differently than in the .glb. Also done while the light is baked, so their light and shadow lie where they are.
@@ -157,11 +159,11 @@ export function createArt(G) {
   const cover2 = (o, p, pic) => { const f = frame(o); cover(f, p, pic); return f.uv; }, hide = (p, node) => { for (const mat of p.hide ?? []) for (const o of meshes(node, mat)) { o.visible = false; undo.push(() => o.visible = true); } };
 
   function update() { for (const q of follow) { const a = q.o.geometry.attributes.aLit; if (!a || (a === q.at && a.version === q.v)) continue; q.at = a; q.v = a.version; q.m.geometry.setAttribute('aLit', copy(a, q.from.length, i => q.from[i])); } }   // the fridge door swings into other light: its drawing goes along
-  const off = G.addUpdate?.(update);
+  const off = G.addUpdate?.(update), glasses = createMirrors(G);
   return {
     // called with a part of the house that is ready; the pictures come one after the other, whenever there is time
-    hang(id, part) { stand(id, part, undo); queue = queue.then(async () => { try { TOUCH[id]?.(part); if (id === 'living_s') for (const k of ['cab_door', 'cab_door2']) for (const o of meshes(part.node(k), 'clear')) { const q = pane(G, o, CABINET); undo.push(() => q.dispose()); } } catch (e) { console.warn('art', id, e.message); } for (const p of (await list()).filter(p => p.room === id)) { if (gone) return; try { const pic = await picture(p.file); if (!pic || gone) { missing.push(p.id); continue; } if (await HOW[p.how](p, part, pic)) { done.push(p.id); if (p.how === 'whole') for (const o of meshes(part.node(p.node), p.mat)) o.userData.art = pic; const gl = GLASS[p.id]; if (gl) { const o = meshes(part.node(p.node), p.mat)[0]; if (o) { const q = pane(G, o, gl); undo.push(() => q.dispose()); } } } else { pic.dispose(); missing.push(p.id); } } catch (e) { missing.push(p.id); console.warn('art', p.id, e.message); } } }); return queue; },
+    hang(id, part) { if (id !== 'shell') grain(part.root); stand(id, part, undo); queue = queue.then(async () => { try { TOUCH[id]?.(part); if (id === 'living_s') for (const k of ['cab_door', 'cab_door2']) for (const o of meshes(part.node(k), 'clear')) { const q = pane(G, o, CABINET); undo.push(() => q.dispose()); } } catch (e) { console.warn('art', id, e.message); } for (const p of (await list()).filter(p => p.room === id)) { if (gone) return; try { const pic = await picture(p.file); if (!pic || gone) { missing.push(p.id); continue; } if (await HOW[p.how](p, part, pic)) { done.push(p.id); if (p.how === 'whole') for (const o of meshes(part.node(p.node), p.mat)) o.userData.art = pic; const gl = GLASS[p.id]; if (gl) { const o = meshes(part.node(p.node), p.mat)[0]; if (o) { const q = pane(G, o, gl); undo.push(() => q.dispose()); } } } else { pic.dispose(); missing.push(p.id); } } catch (e) { missing.push(p.id); console.warn('art', p.id, e.message); } } }); return queue; },
     get idle() { return queue; }, stats: () => ({ done: [...done], missing: [...missing] }),
-    dispose() { gone = true; off?.(); for (const f of undo.splice(0).reverse()) f(); follow.length = 0; }
+    mirrors: glasses, dispose() { gone = true; off?.(); glasses.dispose(); for (const f of undo.splice(0).reverse()) f(); follow.length = 0; }
   };
 }
