@@ -6,7 +6,7 @@ import { WIND, WIND_GLSL, windAt, windUniforms, tickWind } from './wind.js'; exp
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const { sin, cos, PI, abs, min, max, hypot, floor } = Math;
-export const SUN = new THREE.Vector3(-.42, .235, .88).normalize();
+export const SUN = new THREE.Vector3(.845, .60, -.53).normalize();   // read from the sun patches in the video: they lie as if the sun stood in the east-north-east, 31 degrees up (living-room carpet, long mirror, movement floor all agree within a few degrees)
 const mix = (a, b, t) => a + (b - a) * t, sat = x => min(1, max(0, x)); export const smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // ---- where the house stands: the sand is levelled there, and indoors the floor is whatever house.js says it is
@@ -32,7 +32,7 @@ const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}`;
-const SAND = `vec3 sandCol(vec2 p){float g=vn(p*140.);vec3 c=mix(vec3(.46,.285,.155),vec3(.62,.42,.25),smoothstep(.3,.7,fbm(p*.45)));float gr=vn(p*46.)*vn(p*31.+7.);c=mix(c,vec3(.30,.20,.13),.55*smoothstep(.48,.62,gr));c=mix(c,vec3(.70,.56,.41),.40*smoothstep(.62,.80,vn(p*71.+11.)));c=mix(c,vec3(.68,.49,.31),.35*smoothstep(.45,.8,fbm(p*.06+3.)));return c*(.90+.20*g);}`;
+const SAND = `vec3 sandCol(vec2 p){float g=vn(p*140.);vec3 c=mix(vec3(.76,.47,.155),vec3(.92,.60,.215),smoothstep(.3,.7,fbm(p*.45)));float gr=vn(p*46.)*vn(p*31.+7.);c=mix(c,vec3(.50,.31,.15),.50*smoothstep(.48,.62,gr));c=mix(c,vec3(.95,.72,.40),.35*smoothstep(.62,.80,vn(p*71.+11.)));c=mix(c,vec3(.94,.63,.24),.35*smoothstep(.45,.8,fbm(p*.06+3.)));return c*(.90+.20*g);}`;
 
 // dust that glows toward the sun, for every lit material
 const uTime = { value: 0 }; export const uniforms = { uTime };
@@ -43,32 +43,32 @@ uniform vec3 fogColor;uniform float fogDensity;varying float vFogDepth;varying v
 vec3 dustCol(vec3 d){float s=max(dot(d,vec3(${SUN.toArray().map(v => v.toFixed(4))})),0.);return fogColor*(.80+.25*s+vec3(1.515,1.192,.75)*(.13*pow(s,5.)+.16*pow(s,42.)));}
 #endif`;
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-{float L=length(vFogDir);vec3 d=vFogDir/L;float hy=cameraPosition.y+vFogDir.y*.5;float k=fogDensity*(1.+.9*exp(-max(hy-2.,0.)*.12));gl_FragColor.rgb=mix(gl_FragColor.rgb,dustCol(d),1.-exp(-L*k));}
+{float L=length(vFogDir);vec3 d=vFogDir/L;float hy=cameraPosition.y+vFogDir.y*.5;float k=fogDensity*(1.+.9*exp(-max(hy-2.,0.)*.12));float x=L*k;x*=mix(.30+.52*smoothstep(.7,2.6,x),1.,smoothstep(.0022,.0031,fogDensity));gl_FragColor.rgb=mix(gl_FragColor.rgb,dustCol(d),1.-exp(-x));}   /* by day clear up to the middle distance, the far hills keep their haze; in the dream dusk it stays thick */
 #endif`;
 
 export function createWorld(scene, renderer) {
-  scene.fog = new THREE.FogExp2(new THREE.Color(.66, .52, .40), .0021);
+  scene.fog = new THREE.FogExp2(new THREE.Color(.66, .57, .47), .0021);
   // ---- sky
   const S = SUN.toArray().map(v => v.toFixed(4)).join();
-  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDisc: { value: 1 }, uWarm: { value: 0 }, uTime, uFog: { value: scene.fog.color }, uMood: { value: 0 }, uC: { value: new THREE.Vector3(1, .3, .2) }, uZ: { value: new THREE.Vector3(.12, .05, .07) }, uDawn: { value: 0 }, uFill: { value: 1 } }, vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;uniform float uDisc,uWarm,uTime,uMood,uDawn,uFill;uniform vec3 uFog,uC,uZ;${NOISE}
+  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDisc: { value: 1 }, uWarm: { value: 0 }, uTime, uFog: { value: scene.fog.color }, uMood: { value: 0 }, uC: { value: new THREE.Vector3(1, .3, .2) }, uZ: { value: new THREE.Vector3(.12, .05, .07) }, uDawn: { value: 0 }, uFill: { value: 1 }, uEye: { value: 1 } }, vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
+    fragmentShader: `varying vec3 d;uniform float uDisc,uWarm,uTime,uMood,uDawn,uFill,uEye;uniform vec3 uFog,uC,uZ;${NOISE}
     float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
     // the dream sky of a fight: the feeling's own colour at the horizon, night above it, stars, and the sun behind a dark moon
     vec3 dusk(vec3 v,float s,vec3 hz){float y=v.y;vec3 c=mix(hz,uZ,smoothstep(0.,mix(.26,.42,uDawn),y));c=mix(c,mix(uC*.012+uZ*.16+vec3(.002,.004,.014),uZ*.72,uDawn),smoothstep(.10,.80,y));
      float lane=exp(-pow(dot(v,normalize(vec3(.55,.42,.40)))*3.2,2.)),dust=fbm(v.xz*4.2+v.y*6.+3.);c+=(uC*.10+vec3(.05,.05,.085))*lane*smoothstep(.30,.85,dust)*smoothstep(.05,.35,y)*(1.-.8*uDawn);
      float st=0.;for(int i=0;i<2;i++){vec3 q=v*(i==0?64.:130.),e=floor(q);float h=h31(e+float(i)*7.);if(h>(i==0?.978:.968)){vec3 o=vec3(h31(e+3.1),h31(e+5.7),h31(e+9.2))*.5+.25;float r=length(q-e-o);st+=(i==0?2.6:1.)*(.35+.65*fract(h*311.))*smoothstep(i==0?.13:.17,.0,r)*(.72+.28*sin(uTime*(1.+3.*fract(h*77.))+h*900.));}}c+=mix(vec3(1.),uC*.6+.55,.35)*st*smoothstep(.02,.18,y)*uDisc*1.6*(1.-.85*uDawn);
      float cl=fbm(v.xz/(y+.13)*vec2(.75,1.5)+vec2(uTime*.004,2.))*smoothstep(.02,.12,y)*(1.-smoothstep(.22,.55,y));c=mix(c,uC*(.17+.8*pow(s,4.))+vec3(.022,.014,.032),.55*smoothstep(.40,.78,cl*1.25));
-     float a=acos(min(s,1.)),R=.058,ry=fbm(vec2(atan(v.y-.235,dot(v,vec3(.90,0.,.43)))*3.,a*5.-uTime*.02));vec3 cor=uC*.75+vec3(.42,.36,.30);c+=cor*(1.7*exp(-max(a-R,0.)*46.)+.42*exp(-max(a-R,0.)*9.)*(.35+1.3*ry))*uDisc;
+     float a=acos(min(s,1.)),R=.058,ry=fbm(vec2(atan(v.y-${SUN.y.toFixed(4)},dot(v,vec3(${(SUN.z / hypot(SUN.x, SUN.z)).toFixed(4)},0.,${(-SUN.x / hypot(SUN.x, SUN.z)).toFixed(4)})))*3.,a*5.-uTime*.02));vec3 cor=uC*.75+vec3(.42,.36,.30);c+=cor*(1.7*exp(-max(a-R,0.)*46.)+.42*exp(-max(a-R,0.)*9.)*(.35+1.3*ry))*uDisc;
      float dsk=smoothstep(R+.0025,R-.0025,a);c=mix(c,uC*.012+.004,dsk*uDisc);c+=(vec3(1.)+cor)*2.4*exp(-pow((a-R)*340.,2.))*uDisc;c+=vec3(9.,6.2,3.6)*dsk*smoothstep(.3,1.,uDawn)*uDisc;return c;}
     void main(){vec3 v=normalize(d);float y=v.y,s=max(dot(v,vec3(${S})),0.);
      vec3 hz=uFog*(.80+.25*s+vec3(1.515,1.192,.75)*(.13*pow(s,5.)+.16*pow(s,42.)));
-     vec3 zen=vec3(.10,.215,.42),midc=vec3(.40,.47,.53);vec3 c=mix(hz,midc,smoothstep(0.,.24,y));c=mix(c,zen,smoothstep(.12,.85,y));
-     c+=vec3(1.,.66,.36)*(.30*pow(s,7.)+.55*pow(s,60.));
+     vec3 zen=vec3(.028,.115,.43),midc=vec3(.105,.28,.67);vec3 c=mix(hz,midc,smoothstep(-.02,.26,y));c=mix(c,zen,smoothstep(.12,.68,y));
+     c+=vec3(1.,.74,.46)*(.22*pow(s,9.)+.60*pow(s,60.));
      float cl=fbm(vec2(atan(v.x,v.z)*2.2+3.,y*17.+atan(v.x,v.z)))*smoothstep(.03,.16,y)*(1.-smoothstep(.2,.62,y));c=mix(c,vec3(.95,.72,.52)*(.7+.9*pow(s,3.)),.42*smoothstep(.48,.78,cl*1.25));
      c+=uDisc*(vec3(30.,17.,8.)*smoothstep(.99985,.99994,s)+vec3(3.2,1.8,.8)*pow(s,1400.));
      if(uMood>.002)c=mix(c,dusk(v,s,hz),uMood);
-     if(y<0.){c=mix(hz,mix(vec3(.46,.30,.18),uC*.11+vec3(.055,.045,.05),uMood),(1.-smoothstep(-.25,0.,y)));}
-     gl_FragColor=vec4(c*uFill*mix(vec3(1.),vec3(1.10,.97,.78),uWarm*(1.-uMood)),1.);
+     if(y<0.){c=mix(hz,mix(vec3(.98,.58,.24),uC*.11+vec3(.055,.045,.05),uMood),(1.-smoothstep(-.25,0.,y)));}
+     gl_FragColor=vec4(c*uFill*mix(uEye,1.,uMood)*mix(vec3(1.),vec3(1.06,1.,.90),uWarm*(1.-uMood)),1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
     }` });
@@ -80,11 +80,11 @@ export function createWorld(scene, renderer) {
   const blend = (a, b, k, to) => { const rt = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; bm.uniforms.a.value = a.texture; bm.uniforms.b.value = b.texture; bm.uniforms.k.value = k; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(to); renderer.render(bq, bc); renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = sh; };
   blend(dayEnv, dayEnv, 1, live); scene.environment = live.texture; scene.environmentIntensity = 1.0;
   // ---- sun
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, .66, .38), 5.4); sun.castShadow = true; const q = innerWidth < 800 ? 2048 : 4096; sun.shadow.mapSize.set(q, q); const c = sun.shadow.camera; c.left = c.bottom = -20; c.right = c.top = 20; c.near = 1; c.far = 260; sun.shadow.bias = -.0002; sun.shadow.normalBias = .018; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
+  const sun = new THREE.DirectionalLight(new THREE.Color(1, .72, .29), 13); sun.castShadow = true; const q = innerWidth < 800 ? 2048 : 4096; sun.shadow.mapSize.set(q, q); const c = sun.shadow.camera; c.left = c.bottom = -20; c.right = c.top = 20; c.near = 60; c.far = 200; sun.shadow.bias = -.00011; sun.shadow.normalBias = .012; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
 
   // ---- mood(k, colour, secs, dawn, look): 0 is the ordinary day, 1 the dream dusk in that colour (linear r, g, b); dawn 0..1 lets the hidden sun through. The whole light slides there in 'secs'.
   // look { z, hz, sun, si }: a second colour for the sky overhead, and if wanted the horizon, the light on the sand and its strength; without it all follow from the one colour
-  const tint = new THREE.Vector3(1, 1, 1), su = skyMat.uniforms, DAY = { m: 0, d: 0, c: [1, .3, .2], fog: [.66, .52, .40], fd: .0021, sun: [1, .66, .38], si: 5.4, t: [1, 1, 1], z: [.12, .05, .07] }, cp = o => ({ ...o, c: [...o.c], z: [...o.z], fog: [...o.fog], sun: [...o.sun], t: [...o.t] }); let eye = [1, 1, 1], now = cp(DAY), was = now, aim = DAY, mk = 1, ms = 1, skyKey = '';
+  const tint = new THREE.Vector3(1, 1, 1), su = skyMat.uniforms, DAY = { m: 0, d: 0, c: [1, .3, .2], fog: [.66, .57, .47], fd: .0021, sun: [1, .72, .29], si: 13, t: [1, 1, 1], z: [.12, .05, .07] }, cp = o => ({ ...o, c: [...o.c], z: [...o.z], fog: [...o.fog], sun: [...o.sun], t: [...o.t] }); let eye = [1, 1, 1], now = cp(DAY), was = now, aim = DAY, mk = 1, ms = 1, skyKey = '';
   const lay = () => { su.uMood.value = now.m; su.uDawn.value = now.d; su.uC.value.fromArray(now.c); su.uZ.value.fromArray(now.z); scene.fog.color.setRGB(...now.fog); scene.fog.density = now.fd; sun.color.setRGB(...now.sun.map((v, i) => v * eye[i])); sun.intensity = now.si; tint.fromArray(now.t); };
   const glow = new THREE.PointLight(0xffffff, 0, 16, 1.6); scene.add(glow);   // what floats in front of them lights them; always there, so no material is ever recompiled for it
   function mood(k, colour, secs = 0, dawn = 0, look = null) {
@@ -102,18 +102,21 @@ export function createWorld(scene, renderer) {
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++) { const w = t => { const s = t * 2 - 1; return Math.sign(s) * (abs(s) * 36 + 1500 * abs(s) ** 5); }; gp[k++] = w(i / (n - 1)); gp[k++] = 0; gp[k++] = w(j / (n - 1)); }
   for (let j = 0, k = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; gi.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k); k += 6; }
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * n * 3).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); gg.setIndex(new THREE.BufferAttribute(gi, 1));
-  const uC = { value: new THREE.Vector2() }, sandMat = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 });
+  const uC = { value: new THREE.Vector2() }, sandMat = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 }); sandMat.defines = { ...sandMat.defines, GROUND: 1 };   // GROUND: the two of them darken it where they stand (house/light.js)
   sandMat.onBeforeCompile = s => {
     s.uniforms.uC = uC; s.uniforms.uTime = uTime;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uC;varying vec2 vP;' + HGLSL).replace('#include <begin_vertex>', 'vP=position.xz+uC;vec3 transformed=vec3(vP.x,H(vP),vP.y);').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=HN(position.xz+uC);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;uniform float uTime;' + HGLSL + NOISE + SAND + `
-      float rip(vec2 p){float w=p.x*.93-p.y*.36+.16*sin(p.y*1.3+p.x*.4)+.07*sin(p.y*3.7+1.3)+.5*(vn(p*.55)-.5);float t=fract(w/.125);return t<.68?smoothstep(0.,.68,t):1.-smoothstep(.68,1.,t);}`)
+      float ridge(float t){t=fract(t);return t<.68?smoothstep(0.,.68,t):1.-smoothstep(.68,1.,t);}
+      // wind ripples: two trains of different spacing that take turns, so the lines crowd, spread, fork and end
+      float rip(vec2 p){float w=p.x*.93-p.y*.36+.20*sin(p.y*1.1+p.x*.4)+.08*sin(p.y*3.3+1.3)+.62*vn(p*.47)+.16*vn(p*1.7+3.),n=vn(p*vec2(.62,.9)+9.);return mix(ridge(w/.112),ridge(w/.205+.31*sin(p.y*.9)),smoothstep(.40,.62,n))*smoothstep(.12,.42,vn(p*vec2(.83,.55)+21.));}
+      float trod(vec2 p){vec2 q=max(max(vec2(${F_(HOME.x + HOME.x0)},${F_(HOME.z + HOME.z0)})-p,p-vec2(${F_(HOME.x + HOME.x1)},${F_(HOME.z + HOME.z1)})),0.);return smoothstep(1.8,4.6,length(q)+.9*vn(p*.8));}`)
       .replace('#include <map_fragment>', `diffuseColor.rgb=sandCol(vP);`)
-      .replace('#include <normal_fragment_maps>', `{float D=length(vViewPosition);vec3 N=HN(vP);float e=.012;float wash=smoothstep(.46,.62,fbm(vP*.045+5.));float A=.0085*wash*(1.-smoothstep(9.,42.,D))*(1.-smoothstep(.10,.40,fwidth(vP.x*.93-vP.y*.36)/.125));
+      .replace('#include <normal_fragment_maps>', `{float D=length(vViewPosition);vec3 N=HN(vP);float e=.012;float wash=smoothstep(.46,.62,fbm(vP*.045+5.));float A=.0050*wash*trod(vP)*smoothstep(.36,.56,fbm(vP*.31+2.))*(1.-smoothstep(9.,42.,D))*(1.-smoothstep(.10,.40,fwidth(vP.x*.93-vP.y*.36)/.125));
         float r0=rip(vP);vec3 g=vec3(r0-rip(vP+vec2(e,0.)),0.,r0-rip(vP+vec2(0.,e)))*A/e;
         float g0=vn(vP*230.),k=.22*(1.-smoothstep(4.,18.,D));float g1=vn(vP*42.);g+=vec3(g1-vn(vP*42.+vec2(.5,0.)),0.,g1-vn(vP*42.+vec2(0.,.5)))*.55*(1.-wash)*(1.-smoothstep(8.,30.,D));g+=vec3(g0-vn(vP*230.+vec2(.6,0.)),0.,g0-vn(vP*230.+vec2(0.,.6)))*k;
         float m0=fbm(vP*.9);g+=vec3(m0-fbm(vP*.9+vec2(.1,0.)),0.,m0-fbm(vP*.9+vec2(0.,.1)))*.7;
-        diffuseColor.rgb*=mix(1.,.86+.2*r0,A/.0085);{float rk=smoothstep(330.,470.,length(vP-vec2(0.,60.)));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.33,.205,.135),vec3(.52,.36,.25),fbm(vP*.035))*(.75+.5*fbm(vP*.2)),rk*.85);}normal=normalize((viewMatrix*vec4(normalize(N+g),0.)).xyz);}`);
+        diffuseColor.rgb*=mix(1.,.965+.05*r0,A/.0050);{float rk=smoothstep(330.,470.,length(vP-vec2(0.,60.)));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.33,.205,.135),vec3(.52,.36,.25),fbm(vP*.035))*(.75+.5*fbm(vP*.2)),rk*.85);}normal=normalize((viewMatrix*vec4(normalize(N+g),0.)).xyz);}`);
   };
   const dunes = new THREE.Mesh(gg, sandMat); dunes.receiveShadow = true; dunes.frustumCulled = false; scene.add(dunes);
 

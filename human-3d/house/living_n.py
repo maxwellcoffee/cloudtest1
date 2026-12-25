@@ -554,4 +554,4 @@ else:
         for o in bpy.context.scene.objects:
             if o.type == "MESH": C[(o.data.materials[0].name, re.sub(r"[.\d]+$", "", o.name))] += len(o.data.vertices)
         print("##", C.most_common(45)); sys.exit()
-    finish(quality=56); pack(PLAY / "living_n.glb"); leafy(); bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / "living_n.blend"), compress=True)
+    finish(quality=56, small=False); pack(PLAY / "living_n.glb"); leafy(); bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / "living_n.blend"), compress=True)

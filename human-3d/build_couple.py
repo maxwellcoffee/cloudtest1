@@ -89,7 +89,7 @@ def onskin(o_, n, p):   # follicles sampled from the fitted brow card
 if not HER: LID = ME_.lid_edges(DV.astype(float), eyeC["L"], R)
 SF = HR.Surf(DV, DF, np.ones(len(DV)))
 if HER:
-    STR += [("brows", HL.brows(SF, DV, MK, rng), .00011, (.036, .023, .017), .25, None), *HL.lashes(MK, rng)]
+    STR += [("brows", HL.brows(SF, DV, MK, rng), .00011, (.024, .0185, .0175), .25, None), *HL.lashes(MK, rng)]
 else:
     for s, sg in (("L", 1), ("R", -1)):
         strips = sorted((V[group(f"helper-{s.lower()}-eyelashes-{i}") > .5] for i in (1, 2)), key=lambda q: q[:, 2].mean())
@@ -278,7 +278,7 @@ def rigid(name, parts, mat, bone, weights=None):
     EX.append(o); return o
 if HER:
     sash, kn = HL.sash(bvt(top), ZS, float(cen[1]), tube); so = rigid("sash", sash, rt("sash", base=(.475, .280, .262), rough=.95), "spine04", lambda o: HL.copy_weights(o, top, blur, 5)); sc["sash"] = [float(q) for q in kn]
-    sc["lid"] = [.74, .10]; sc["eyeEnv"] = .30; sc["blackhair"] = 1      # how far her lids turn in a blink, and how much sky her eyes mirror (read by character.js)
+    sc["lid"] = [.74, .10]; sc["eyeEnv"] = .30; sc["blackhair"] = 1; sc["lips"] = [float(q) for q in (MK.p["mouth"][0], MK.p["stom"][2], MK.p["mouth"][2], MK.p["mouth"][1], MK.p["uptop"][2], MK.p["lowbot"][2])]      # how far her lids turn in a blink, and how much sky her eyes mirror (read by character.js)
 
 # ---------------------------------------------------------------- hair
 if HER:
@@ -405,7 +405,7 @@ if HER:
     n = NT("rt_longhair"); im = n.img(TMP / "strands.png"); al = n.math("GREATER_THAN", im.outputs["Alpha"], .4); o.data.materials.append(n.out(n("ShaderNodeBsdfPrincipled", {"Base Color": n.mix(1.0, im, n("ShaderNodeVertexColor", layer_name="Col").outputs[0], "MULTIPLY"), "Alpha": al, "Roughness": .95})))
     o.parent = rig; md = o.modifiers.new("Armature", "ARMATURE"); md.object = rig; EX.append(o); log("cards", len(hf))
     for name, S, i_ in info:
-        if name in ("roots", "edge", "baby", "into", "bangs", "fringe"): (o.vertex_groups.get("head") or o.vertex_groups.new(name="head")).add(i_.ravel().tolist(), 1, "REPLACE")
+        if name in ("roots", "edge", "baby", "into", "bangs", "fringe", "lock"): (o.vertex_groups.get("head") or o.vertex_groups.new(name="head")).add(i_.ravel().tolist(), 1, "REPLACE")
     lg = [(S, i_) for name, S, i_ in info if name == "long"]; bw = []
     for b_, v0, s_ in pl: j_ = abs(s_[:, None] - (b_.a - 0.)[None]).argmin(1); bw.append((b_.S[None], [[(v0 + np.nonzero(j_ == q)[0]).tolist() for q in range(len(b_.a))]]))
     chains_for(o, *lg[0], bw); CH = (rig.data.bones, lg[0])
@@ -588,7 +588,7 @@ def nz(n, seed, sm):
     return s / s.std()
 if HER:
     r = np.clip(np.sin(np.radians(th)) / np.sin(np.radians(24.9)), 0, 1.2); r[th > 60] = 1.2; f1, f2 = nz(90, 1, 4), nz(22, 2, 3); mix = lambda a, b, t: a * (1 - t[..., None]) + np.array(b) * t[..., None]
-    cA, cB, cC = ((.0095, .0052, .0036), (.0235, .0120, .0072), (.0300, .0155, .0092))
+    cA, cB, cC = ((.0120, .0069, .0050), (.0290, .0160, .0102), (.0360, .0200, .0126))
     c = mix(np.ones((Hh, W, 3)) * cA, cB, smooth(-1.2, 1.4, f1)); c = mix(c, cC, smooth(.70, .45, r) * smooth(-1.5, 1, f2) * .6); c = mix(c, (.0075, .0050, .0045), smooth(.78, .98, r) * .92); c = mix(c, (.001,) * 3, smooth(.41, .37, r)); sw = mix(np.ones((Hh, W, 3)) * [.560, .510, .465], (.50, .29, .24), smooth(30, 70, th)); sw = sw * (1 - .42 * smooth(.02, .30, np.sin(np.radians(th)) * np.sin(2 * np.pi * u)))[..., None]
     t_ = smooth(*(21.0, 23.8), th)[..., None]; c = c * (1 - t_) + sw * t_; Image.fromarray((np.clip(c[::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(TMP / "eye.jpg", quality=92); em = rt("eye", TMP / "eye.jpg", None, .12)
     na = 48; thv = np.r_[np.linspace(0, 40, 26), np.linspace(44, 120, 14)]; a = np.radians(thv); rr = R - .0004 + .0011 * np.clip(1 - (thv / 23.2) ** 2, 0, 1) ** 1.3; ph = np.linspace(0, 2 * np.pi, na + 1)

@@ -120,7 +120,7 @@ skN=nonPerturbedNormal;{
   skO=min(skO,texelRoughness.r);
 #endif
 #ifdef SKIN_SMILE
-  if(uShut>.01)skO=mix(skO,max(skO,.92),uShut*skLid(vRest));   // the fold is open now: its shade goes
+  if(uShut>.01)skO=mix(skO,max(skO,.92-.12*uSmile),uShut*skLid(vRest));   // the fold is open now: its shade goes
 #endif
   skO=clamp(skO*1.12-max(skCav,0.)*.35,.05,1.);
   skH=clamp(uSpread*(max(kk,0.)+7.)*1.6,vec3(.03),vec3(.75,.45,.30));
@@ -170,12 +170,13 @@ float skSeg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,
 vec2 skSmile(vec3 v){ if(v.z<88.)return vec2(0.);vec2 p=vec2(abs(v.x),v.y);float h=0.,c=0.;
   if(p.x>32.&&p.y>1680.&&p.y<1730.){   // five fanned lines beside the eye, the lower two sweep down over the cheek
     float s=smoothstep(41.5,46.5,p.x)*smoothstep(65.,57.,p.x),w=.70+.018*max(p.x-44.,0.);vec3 d=vec3(min(skSeg(p,vec2(43.5,1719.6),vec2(52.,1723.)),skSeg(p,vec2(52.,1723.),vec2(61.,1725.2))),min(skSeg(p,vec2(44.,1717.),vec2(54.,1717.4)),skSeg(p,vec2(54.,1717.4),vec2(64.,1716.))),min(skSeg(p,vec2(43.,1714.6),vec2(52.,1712.6)),skSeg(p,vec2(52.,1712.6),vec2(60.,1709.2))))/w;
-    h+=s*dot(exp(-d*d),vec3(.5,.75,.7));
-    vec2 e=vec2(min(min(skSeg(p,vec2(37.,1709.4),vec2(47.5,1705.9)),skSeg(p,vec2(47.5,1705.9),vec2(54.5,1699.))),skSeg(p,vec2(54.5,1699.),vec2(58.3,1690.))),min(min(skSeg(p,vec2(35.5,1706.),vec2(44.4,1700.)),skSeg(p,vec2(44.4,1700.),vec2(50.2,1691.8))),skSeg(p,vec2(50.2,1691.8),vec2(53.2,1685.))))/(w+.15);
-    h+=dot(exp(-e*e),vec2(.85*smoothstep(36.,43.,p.x)*smoothstep(1689.,1697.,p.y),.6*smoothstep(35.,41.,p.x)*smoothstep(1684.,1692.,p.y))); }
+    h+=s*dot(exp(-d*d),vec3(.78,1.05,.90));
+    { float d4=min(skSeg(p,vec2(42.,1712.2),vec2(49.5,1708.4)),skSeg(p,vec2(49.5,1708.4),vec2(56.,1703.4)))/(w+.1);h+=.55*smoothstep(41.5,45.,p.x)*exp(-d4*d4); }
+    vec2 e=vec2(min(min(skSeg(p,vec2(37.,1709.4),vec2(47.5,1705.9)),skSeg(p,vec2(47.5,1705.9),vec2(54.5,1699.))),skSeg(p,vec2(54.5,1699.),vec2(58.3,1690.))),min(min(skSeg(p,vec2(35.5,1706.),vec2(44.4,1700.)),skSeg(p,vec2(44.4,1700.),vec2(50.2,1691.8))),skSeg(p,vec2(50.2,1691.8),vec2(53.2,1685.))))/(w+.75);
+    h+=dot(exp(-e*e),vec2(.24*smoothstep(36.,43.,p.x)*smoothstep(1689.,1697.,p.y),.15*smoothstep(35.,41.,p.x)*smoothstep(1684.,1692.,p.y))); }
   float l=(p.y-1706.6-.010*(p.x-33.)*(p.x-33.))/1.5;c+=.45*exp(-l*l)*smoothstep(15.,22.,p.x)*smoothstep(50.,42.,p.x);   // under the lower lid
   if(p.y<1696.&&p.y>1640.){ float d=min(min(min(skSeg(p,vec2(15.5,1690.),vec2(21.2,1685.4)),skSeg(p,vec2(21.2,1685.4),vec2(27.4,1679.))),min(skSeg(p,vec2(27.4,1679.),vec2(34.,1672.6)),skSeg(p,vec2(34.,1672.6),vec2(38.3,1665.5)))),min(skSeg(p,vec2(38.3,1665.5),vec2(37.4,1656.)),skSeg(p,vec2(37.4,1656.),vec2(33.,1647.)))),
-    k=smoothstep(1692.,1684.,p.y)*smoothstep(1644.,1660.,p.y);c+=k*(1.05*exp(-d*d/3.6)+.55*exp(-d*d/36.)); }   // from the nose round the corner of the mouth
+    k=smoothstep(1692.,1684.,p.y)*smoothstep(1644.,1660.,p.y);c+=k*(.46*exp(-d*d/5.)+.07*exp(-d*d/30.)); }   // from the nose round the corner of the mouth
   return vec2(h+c*.6,h*.9+c); }
 `, CREASE = `
 #ifdef SKIN_SMILE
@@ -185,7 +186,10 @@ const put = (s, a, b) => { if (!s.includes(a)) console.warn('skin.js: not found'
 function living(s) {   // game.js keeps this text as part of the program's key: everything that differs between people is a define or a uniform
   const m = this, d = m.userData.skin; Object.assign(s.uniforms, d); let v = s.vertexShader, f = s.fragmentShader;
   v = put(v, '#include <common>', '#include <common>\nattribute vec4 aSkin;varying vec4 vSkin;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvSkin=aSkin;');
-  if (m.defines.SKIN_SMILE) { v = put(v, '#include <common>', '#include <common>\nvarying vec3 vRest;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvRest=position*1e3;'); f = put(f, '#include <common>', '#include <common>\n' + SMILE); }
+  if (m.defines.SKIN_SMILE) { v = put(v, '#include <common>', '#include <common>\nvarying vec3 vRest;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvRest=position*1e3;'); v = put(v, '#include <common>', '#include <common>\nuniform float uSmile,uShut;'); v = put(v, '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+#ifdef USE_SKINNING
+if(uShut>.01){ vec3 d=vec3(abs(position.x)*1e3-30.3,position.y*1e3-1725.,min(position.z*1e3-150.,0.)*.8);objectNormal=normalize(mix(objectNormal,(skinMatrix*vec4(0.,-.08,1.,0.)).xyz,uShut*(.30+.55*uSmile)*smoothstep(17.,10.,length(d*vec3(.85,1.25,1.))))); }   // the unfolded lid catches the light as the face does, not the open sky
+#endif`); f = put(f, '#include <common>', '#include <common>\n' + SMILE); }
   f = put(f, '#include <common>', '#include <common>\nuniform vec2 uRough;' + HEAD); f = put(f, '#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + LIGHT); f = put(f, '#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>' + BACK);
   if (m.map) f = put(f, '#include <map_fragment>', GRAIN);
   f = put(f, '#include <normal_fragment_maps>', m.normalMap ? put(C.normal_fragment_maps, 'mapN.xy *= normalScale;', RELIEF) + CREASE : 'float skCav=0.,skVar=0.;'); f = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + READY);

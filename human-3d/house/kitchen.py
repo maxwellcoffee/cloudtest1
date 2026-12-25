@@ -75,7 +75,13 @@ hx, hy = (xx - .62) * 9, (yy - .34) * 9; heart = (hx ** 2 + hy ** 2 - 1) ** 3 - 
 q = noise(N, N, 60, 40, 21); D[cl(5)] = mix(mix(hexs("2a0905"), hexs("d8431a"), S3(step(.25, .6, q))), hexs("ffcf52"), S3(step(.55, .85, q) * step(.9, .2, yy)))                 # fire
 hill = .34 + .10 * np.sin(xx * 7 + 1) + .05 * np.sin(xx * 17); D[cl(6)] = mix(mix(hexs("d9b48c"), hexs("7f97ad"), S3(yy)), hexs("3b3a42"), S3((yy < hill) * 1.)) * S3(.92 + .16 * noise(N, N, 5, 5, 22, 1))     # hills at dusk
 sun = np.hypot(xx - .5, yy - .55); D[cl(7)] = mix(mix(hexs("e9c4a0"), hexs("9fb2b8"), S3(yy)), hexs("fbeec2"), S3(step(.16, .13, sun))) * S3(np.where(yy < .3 + .04 * np.sin(xx * 9), .42, 1)) * S3(.9 + .2 * noise(N, N, 6, 30, 23))       # sun over water
-D[cl(8)] = blobs(np.ones((N, N, 3)) * hexs("49b4bd"), ["b07a55", "8f5c3e", "d2a27a"], 26, .05, .14, 24)                                                                             # turquoise board
+def leaves(b, cols, count, r0, r1, seed):                            # a printed sprig pattern: pointed leaves with a midrib, one half a little darker, small veins
+    r = np.random.default_rng(seed)
+    for _ in range(count):
+        cx, cy, a, q, c = *r.random(2), r.random() * 6.28, r.uniform(r0, r1), hexs(cols[r.integers(len(cols))]); dx = (xx - cx + .5) % 1 - .5; dy = (yy - cy + .5) % 1 - .5; u = (dx * np.cos(a) + dy * np.sin(a)) / q; v = (-dx * np.sin(a) + dy * np.cos(a)) / q + .10 * u * u; wd = .40 * np.sqrt(np.clip(1 - u * u, 0, 1)) * (1 - .35 * u); k = step(0, .06, wd - np.abs(v)); vein = np.maximum(step(.035, .012, np.abs(v)), .6 * step(.10, .02, np.abs((u * 5 - np.abs(v) * 4) % 1 - .5)))
+        b = mix(b, mix(c * np.where(v > 0, 1.06, .88)[..., None], np.minimum(c * 1.45, 1), S3(vein * .55)), S3(k))
+    return b
+pr_ = np.ones((N, N, 3)) * hexs("3f9aa2") * S3(.93 + .14 * noise(N, N, 40, 40, 24)); pr_ = leaves(leaves(leaves(pr_, ["2c7480", "357f86"], 30, .09, .16, 24), ["d9b58a", "c98f66", "b8704f"], 20, .08, .14, 26), ["efe3cd", "e6c9a4"], 14, .05, .09, 27); eg = np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy)); D[cl(8)] = mix(pr_, hexs("d8d0bf"), S3(step(.040, .016, eg + .02 * noise(N, N, 4, 4, 28)) * .55)) * S3(.95 + .08 * noise(N, N, 2, 2, 29, 1))      # a printed tin, its edges worn pale
 lab = np.ones((N, N, 3)) * hexs("e8e2d0"); lab[(yy > .62) & (yy < .84)] = hexs("5f8a4a"); lab[(yy > .30) & (yy < .34)] = hexs("5f8a4a"); lab = blobs(lab, ["6f9a52"], 1, .12, .13, 25); D[cl(9)] = lab
 lab = np.ones((N, N, 3)) * hexs("efe6d2"); lab[(yy > .80)] = hexs("a03428"); lab[(yy < .10)] = hexs("a03428"); lab = mix(lab, hexs("c9a04a"), S3(step(.20, .18, np.abs(np.hypot(xx - .5, yy - .48) - .02) + .0))); D[cl(10)] = lab
 D[cl(11)] = np.ones((N, N, 3)) * hexs("c79b6c") * S3(.88 + .10 * np.sin(xx * 2 * np.pi * 28) * .4 + .2 * (noise(N, N, 30, 30, 26) - .3))                                                # cardboard
@@ -151,9 +157,15 @@ def mug(at, color, r=.040, h=.088, ry=0, handle=True):
     o = [lt("mug", [(0, .004), (r * .8, 0), (r * .96, .010), (r, h), (r * .9, h), (r * .86, .012), (0, .010)], at, gloss, color, 24)]
     if handle: a = math.radians(ry); c, s = math.cos(a), math.sin(a); o.append(tint(tube("mh", [(at[0] + c * (r + d), F + at[1] + y, at[2] + s * (r + d)) for d, y in ((-.004, h * .82), (.022, h * .74), (.026, h * .45), (-.003, h * .22))], .0055, gloss, 6, res=4), color, gloss))
     return o
-def scatter(c, r, n, size, cols, seed, m=flat, sq=(1, .7, 1), sub=1, heap=.0):
+def scatter(c, r, n, size, cols, seed, m=flat, sq=(1, .7, 1), sub=1, heap=.0, rough=0):
     q = np.random.default_rng(seed); out = []
-    for _ in range(n): a, d = q.random() * 6.28, math.sqrt(q.random()) * r; s = size * q.uniform(.7, 1.25); o = ball("bit", s, (c[0] + d * math.cos(a), F + c[1] + s * .5 + heap * (1 - (d / r) ** 2) * q.random(), c[2] + d * math.sin(a)), m, sub, sq, q.random() * 360); rot(o, (1, 0, .3), q.uniform(-50, 50)); out.append(tint(o, cols[q.integers(len(cols))], m))
+    for _ in range(n):
+        a, d = q.random() * 6.28, math.sqrt(q.random()) * r; s = size * q.uniform(.7, 1.25); at_ = (c[0] + d * math.cos(a), F + c[1] + s * .5 + heap * (1 - (d / r) ** 2) * q.random(), c[2] + d * math.sin(a)); o = ball("bit", s, at_, m, sub, sq, q.random() * 360)
+        if rough:                                                    # cut fruit: rounded, dented and fibrous instead of faceted; darker low down between the pieces
+            me = o.data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3); k_ = q.normal(0, 1, (9, 3)); k_ /= np.linalg.norm(k_, axis=1)[:, None]; u = v / s; f = np.sin(u @ k_.T * q.uniform(1.5, 5, 9) + q.uniform(0, 6, 9)).sum(1) / 3; me.vertices.foreach_set("co", (v * (1 + rough * f)[:, None]).astype(np.float32).ravel()); me.update(); me.shade_smooth()
+        rot(o, (1, 0, .3), q.uniform(-50, 50)); k = np.array(cols[q.integers(len(cols))])
+        if rough: mod(o, "DECIMATE", ratio=.35); paint(o, lambda p, k=k: k * (np.clip(.42 + (p[:, 1] - F - c[1]) / .030, .42, 1.) * (.90 + .16 * np.sin(p[:, 0] * 700 + p[:, 2] * 420) * np.sin(p[:, 2] * 610)))[:, None], m); out.append(o)
+        else: out.append(tint(o, tuple(k), m))
     return out
 
 WHITE, CREAM, BLACK, DARK, STEELC = C("e9e7e2"), C("e4dccb"), C("141314"), C("0b0a09"), C("8d9094")
@@ -428,7 +440,7 @@ tint(tube("stem", [(wx + .02, F + T + .125, wz + .045), (wx + .024, F + T + .150
 for dx, dz, dy, s, c in ((-.07, -.03, .055, .038, "b8281c"), (.005, -.075, .058, .036, "c23a20"), (.08, -.045, .062, .032, "c8501f"), (-.085, .045, .055, .034, "b8281c"), (-.035, -.095, .080, .024, "d8a02a"), (-.03, -.035, .085, .030, "a8201c")): tint(ball("tom", s, (wx + dx, F + T + dy, wz + dz), gloss, 3, (1, .88, 1)), C(c), gloss)
 # tins: yellow squash, garlic
 def tray(x, z, w, d, h, c, ry, m=steel): o = box("tray", w, .004, d, (x, F + T + .001, z), m, ry=ry, bevel=.001); [box("ts", *((w, h, .004) if a else (.004, h, d)), (x + (0 if a else s * w / 2 * math.cos(math.radians(ry))) + (s * d / 2 * math.sin(math.radians(ry)) if a else 0), F + T + .002, z + (s * d / 2 * math.cos(math.radians(ry)) if a else -s * w / 2 * math.sin(math.radians(ry)))), m, ry=ry, bevel=.0015) for a in (0, 1) for s in (-1, 1)]
-tray(-3.33, 2.17, .19, .24, .045, None, 12); scatter((-3.33, T + .008, 2.17), .085, 34, .021, [C("e0b13a"), C("ecc75a"), C("d79a2c"), C("e8d28a")], 21, gloss, (1.2, .6, .9), 1, .02); gx, gz_ = -3.09, 2.095; tray(gx, gz_, .15, .165, .035, None, 0)
+tray(-3.33, 2.17, .19, .24, .045, None, 12); scatter((-3.33, T + .008, 2.17), .085, 34, .021, [C("e0b13a"), C("ecc75a"), C("d79a2c"), C("e8d28a")], 21, gloss, (1.2, .6, .9), 3, .02, .16); gx, gz_ = -3.09, 2.095; tray(gx, gz_, .15, .165, .035, None, 0)
 for dx, dz in ((-.036, -.042), (.033, -.030), (-.034, .028), (.036, .038), (.0, .0)):
     o = ball("gar", .027, (gx + dx, F + T + .028, gz_ + dz), gloss, 3, (1, .84, 1), 37 * dx * 900)
     for v in o.data.vertices: a = math.atan2(v.co.y, v.co.x); r = math.hypot(v.co.x, v.co.y); u = v.co.z / .0227; k = 1 - .085 * (.5 + .5 * math.cos(a * 6 + 1)) ** 4 * (1 - max(0, u) ** 4); k *= 1 - .28 * step(.45, 1, u); v.co.x *= k; v.co.y *= k; v.co.z += .017 * math.exp(-(r / .0085) ** 2) if u > 0 else .003 * math.exp(-(r / .010) ** 2)
@@ -465,10 +477,28 @@ for x, z, r in ((-2.95, 3.60, 20), (-2.86, 3.66, 70)): o = ball("avo", .036, (x,
 def parcel(u, v): a = u * 2 * math.pi; t_ = v; r = .047 * (math.sin(math.pi * min(1, .10 + t_ * .92)) ** .55) * (1 + .10 * math.sin(a * 4 + v * 17)) + .006 * math.sin(a * 7) * (1 if .1 < v < .9 else 3); return -3.20 + .06 * v + math.cos(a) * r * 1.15, F + T + .036 + math.sin(a) * r * .72, 3.50 + .30 * v
 sheet(parcel, 34, 24, cloth, 2, rep=(1.7, 1.5))
 for x, z, r, i in ((-3.355, 3.735, 24, 14), (-3.27, 3.90, 12, 14)): cell(box("bar", .075, .011, .165, (x, F + T + (.0 if r > 20 else .0), z), decor, ry=r, bevel=.003), i, True)
-scatter((-2.86, T, 3.83), .088, 130, .019, [C("c9a272"), C("b98a55"), C("dcc19a"), C("a87a4c")], 17, flat, (1.25, .75, 1), 1, .085)
-def zipb(u, v): w = .115 * (1 - .10 * v); return -2.86 + (u - .5) * 2 * w, F + T + .07 + .125 * v, 3.83 + .055 * (1 - v) * math.cos((u - .5) * 3) + .012 * math.sin(u * 9 + v * 3)
-o = sheet(zipb, 14, 8, tubm); tint(o, C("eef0f4"), tubm); o = sheet(lambda u, v: zipb(u, .95 + .07 * v), 14, 1, cloth, 15); setm(o, fl2); tint(o, C("3a55d8"), fl2)
-o = cell(box("tq", .16, .012, .22, (-3.05, F + T, 3.86), decor, ry=-24, bevel=.003), 8, True)
+# walnuts in a turned bowl: every nut a real shell with its seam and wrinkles, piled until none sits in another
+def walnuts(at, n=27, r=.0185, seed=17):
+    from scipy.spatial import cKDTree
+    q = np.random.default_rng(seed); X = np.stack([q.uniform(-.06, .06, n), .03 + .10 * q.random(n), q.uniform(-.06, .06, n)], 1); bowl = lambda p: .010 + 4.2 * (p[:, 0] ** 2 + p[:, 2] ** 2)      # the inside of the bowl
+    for k in range(900):
+        X[:, 1] -= .0009 * (1 - k / 1100); X[:, 0] *= .9994; X[:, 2] *= .9994
+        for a, b in cKDTree(X).query_pairs(2 * r): d = X[b] - X[a]; l = np.linalg.norm(d) + 1e-9; X[a] -= d / l * (2 * r - l) * .5; X[b] += d / l * (2 * r - l) * .5
+        rr_ = np.hypot(X[:, 0], X[:, 2]); X[:, [0, 2]] *= np.minimum(1, .082 / np.maximum(rr_, 1e-6))[:, None]; low = bowl(X) + r * .98; X[:, 1] = np.maximum(X[:, 1], low)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1); V = np.array([v.co for v in bm.verts]); Fc = [[v.index for v in f.verts] for f in bm.faces]; bm.free(); out = []; top = X[:, 1].max()
+    for k in range(n):
+        g = np.random.default_rng(seed + k); d = g.normal(0, 1, (16, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; f = np.sin(V @ d.T * g.uniform(5, 13, 16) + g.uniform(0, 6.3, 16)).sum(1) / 4; rid = 1 - np.abs(np.clip(f, -1, 1)); rid = rid ** 2; seam = np.exp(-(V[:, 0] / .07) ** 2); groove = np.exp(-((np.abs(V[:, 0]) - .13) / .05) ** 2)
+        R = 1 - .085 * rid + .055 * seam - .035 * groove + .10 * np.exp(-((1 - V[:, 1]) / .05)); p = V * R[:, None] * np.array([.95, 1.10, .95]) * r * g.uniform(.94, 1.05); A_, B_, C_ = g.uniform(0, 6.3, 3); c, s_ = np.cos, np.sin; M = np.array([[c(A_), 0, s_(A_)], [0, 1, 0], [-s_(A_), 0, c(A_)]]) @ np.array([[1, 0, 0], [0, c(B_), -s_(B_)], [0, s_(B_), c(B_)]]) @ np.array([[c(C_), -s_(C_), 0], [s_(C_), c(C_), 0], [0, 0, 1]]); w = p @ M.T + X[k]
+        me = bpy.data.meshes.new("walnut"); me.from_pydata(np.stack([w[:, 0], -w[:, 2], w[:, 1]], 1).tolist(), [], Fc); me.update(); me.shade_smooth(); o = bpy.data.objects.new("walnut", me); bpy.context.collection.objects.link(o); o.matrix_world = Matrix.Translation(P(at[0], F + at[1], at[2])); me.uv_layers.new(name="UVMap")
+        near = np.zeros(len(w))
+        for j in range(n):
+            if j != k: near = np.maximum(near, np.exp(-np.maximum(np.linalg.norm(w - X[j], axis=1) - r, 0) / .0045))      # dark where another nut is close
+        base = np.array(C(("c69a66", "b98956", "d2aa78", "ad7c4a")[k % 4])); col = base * (1 - .58 * rid - .25 * groove + .10 * seam)[:, None] * (1 - .62 * near)[:, None] * (.55 + .45 * np.clip((w[:, 1] - bowl(w)) / .045, 0, 1))[:, None]; col = np.clip(col, 0, 1); col = np.where(col <= .0031308, 12.92 * col, 1.055 * col ** (1 / 2.4) - .055)
+        li = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", li); me.color_attributes.new("Col", "BYTE_COLOR", "CORNER").data.foreach_set("color_srgb", np.concatenate([col[li], np.ones((len(li), 1))], 1).astype(np.float32).ravel()); setm(o, flat); mod(o, "DECIMATE", ratio=.30); out.append(o)
+    return out
+walnuts((-2.86, T, 3.83))
+o = lathe("nutbowl", [(0, .0), (.052, 0), (.058, .003), (.085, .020), (.108, .044), (.116, .058), (.1145, .0615), (.111, .060), (.102, .042), (.080, .022), (.050, .011), (0, .009)], (-2.86, F + T, 3.83), butch, 48)
+o = cell(box("tq", .16, .012, .22, (-3.05, F + T, 3.86), decor, ry=-24, bevel=.004, seg=3), 8, True)
 # black ridged grill tray at the north end
 bx(-2.93, -2.73, T, T + .010, 2.03, 2.21, iron, None, .004, 2); [bx(-2.925 + .024 * k, -2.916 + .024 * k, T + .009, T + .018, 2.04, 2.20, iron, None, .002) for k in range(8)]; [bx(*q, iron, None, .004, 2) for q in ((-2.94, -2.93, T, T + .024, 2.02, 2.22), (-2.73, -2.72, T, T + .024, 2.02, 2.22), (-2.94, -2.72, T, T + .024, 2.02, 2.03), (-2.94, -2.72, T, T + .024, 2.21, 2.22))]
 
@@ -507,24 +537,8 @@ for k in range(46):
     for j in range(9): n = rng.normal(0, 1, 3); n /= np.linalg.norm(n); s = np.cross(n, rng.normal(0, 1, 3)); s /= np.linalg.norm(s); q = tip + n * .004; i = len(V); r = rng.uniform(.010, .022); V += [P(*q), P(*(q + n * r * .6 + s * .0045)), P(*(q + n * r)), P(*(q + n * r * .6 - s * .0045))]; Fc.append((i, i + 1, i + 2, i + 3)); K += [col] * 4
 me = bpy.data.meshes.new("dry"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("dry", me); bpy.context.collection.objects.link(o); K = np.array(K); paint(o, lambda p: K, fl2); o = cell(box("tbx", .22, .11, .30, (WX + .36, F + fh, .70), decor, ry=4, bevel=.004), 15, True)
 
-def pack(f):
-    """normals to 16 bit, vertex colours to 8 bit (KHR_mesh_quantization); the picture stays the same, the file gets a third smaller"""
-    import struct
-    b = f.read_bytes(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); B = b[28 + n:]; bv, ac = j["bufferViews"], j["accessors"]; parts = [B[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]] for v in bv]
-    N, K = set(), set(); [(N.add(p["attributes"]["NORMAL"]), K.add(p["attributes"].get("COLOR_0"))) for m in j["meshes"] for p in m["primitives"]]
-    for i in N: a = ac[i]; v = np.frombuffer(parts[a["bufferView"]], np.float32).reshape(-1, 3); q = np.zeros((len(v), 4), np.int16); q[:, :3] = np.round(np.clip(v, -1, 1) * 32767); parts[a["bufferView"]] = q.tobytes(); a.update(componentType=5122, normalized=True); bv[a["bufferView"]]["byteStride"] = 8
-    for i in K - {None}:
-        a = ac[i]
-        if a["componentType"] != 5126: continue
-        c = 3 if a["type"] == "VEC3" else 4; v = np.frombuffer(parts[a["bufferView"]], np.float32).reshape(-1, c); q = np.full((len(v), 4), 65535, np.uint16); q[:, :c] = np.round(np.clip(v, 0, 1) * 65535); q = q.astype(np.uint16); parts[a["bufferView"]] = q.tobytes(); a.update(componentType=5123, normalized=True, type="VEC4"); [a.pop(k, None) for k in ("min", "max")]; bv[a["bufferView"]]["byteStride"] = 8
-    out = b""
-    for v, p in zip(bv, parts): out += b"\0" * (-len(out) % 4); v["byteOffset"] = len(out); v["byteLength"] = len(p); out += p
-    out += b"\0" * (-len(out) % 4); j["buffers"][0]["byteLength"] = len(out)
-    for k in ("extensionsUsed", "extensionsRequired"): j[k] = sorted({*j.get(k, []), "KHR_mesh_quantization"})
-    J = json.dumps(j, separators=(",", ":")).encode(); J += b" " * (-len(J) % 4); f.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(J) + len(out)) + struct.pack("<II", len(J), 0x4E4F534A) + J + struct.pack("<II", len(out), 0x004E4942) + out); log("packed", f.name, round(f.stat().st_size / 1e6, 2), "MB")
-
 if __name__ == "__main__":
     for o in bpy.context.scene.objects:                                                    # the vertex-coloured things need no UVs
         if o.type == "MESH" and o.data.materials and all(m.name in ("flat", "gloss", "straw", "bottle", "clear_noshadow", "chrome", "iron", "galv", "bulb", "vinyl", "copper") for m in o.data.materials):
             while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
-    finish(); pack(PLAY / "kitchen.glb")
+    finish()

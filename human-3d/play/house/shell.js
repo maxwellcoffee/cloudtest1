@@ -66,7 +66,7 @@ export default {
     const doorStep = dt => { if (!door) return; const d = min(G.me.pos.distanceTo(dp), mate().pos.distanceTo(dp)), want = d < (open ? 2.5 : 2.1) ? 1 : 0; if (!!want !== open) { open = !!want; play('door', dp, .8); } k += (want - k) * (1 - exp(-(want ? 4 : 2.4) * dt)); if (abs(want - k) < 1e-3) k = want; door.rotation.y = base - 1.52 * k; if (k < .8) leaf.off = true; else if (leaf.off && !G.pair.some(nearLeaf)) leaf.off = false; };
 
     // ---- blinds. The daylight behind them comes through the slats: the sunny south one glows most, a gathered one hardly
-    const blinds = { livN: makeBlind(part, 'livN', 'z', 1, 58), livE: makeBlind(part, 'livE', 'x', 1, 40), livS: makeBlind(part, 'livS', 'z', -1, 34) }, glow = [], si0 = G.world.day?.si || 1, lit0 = G.house.light?.ready ? 1 : 3;
+    const blinds = { livN: makeBlind(part, 'livN', 'z', 1, 58), livE: makeBlind(part, 'livE', 'x', 1, 13), livS: makeBlind(part, 'livS', 'z', -1, 34) }, glow = [], si0 = G.world.day?.si || 1, lit0 = G.house.light?.ready ? 1 : 3;
     const shine = (o, k, b) => { o?.traverse?.(m => { if (!m.isMesh || m.material.name !== 'blind') return; m.material = m.material.clone(); m.material.emissive = new THREE.Color(1, .955, .87); glow.push([m.material, k * lit0, b]); }); };
     shine(part.node('shell_blind'), GLOW.other); for (const id in blinds) { shine(part.node('blind_' + id), GLOW[id], blinds[id]); shine(part.node('cords_' + id), GLOW[id] * .7, blinds[id]); }
     const spot = { livN: V(2.2, 1.5, -4.5), livE: V(6.5, 1.52, -1.0), livS: V(3.3, 1.55, 3.32) };

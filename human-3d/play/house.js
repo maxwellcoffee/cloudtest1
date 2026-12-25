@@ -5,10 +5,9 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { HOME, setFloor } from './world.js';
 import { createLight } from './house/light.js';
 import { createArt } from './house/art.js';
-const { abs, min, max, hypot, sin, cos, PI, sign } = Math, FLOOR = HOME.y + .10;   // world height of the living-room carpet
+const { abs, min, max, hypot, sin, cos, atan2, PI, sign } = Math, FLOOR = HOME.y + .10;   // world height of the living-room carpet
 export const PARTS = ['shell', 'living_n', 'living_s', 'movement', 'dining', 'kitchen', 'hall', 'bathroom', 'office', 'bedroom'];
-const SEE = { living: ['living_n', 'living_s', 'movement', 'dining', 'kitchen', 'hall'], movement: ['movement', 'living_n', 'living_s', 'dining', 'kitchen', 'hall', 'bathroom'], dining: ['dining', 'kitchen', 'movement', 'living_s', 'living_n', 'hall'], kitchen: ['kitchen', 'dining', 'movement', 'living_s', 'hall'],
-  hall: ['hall', 'bathroom', 'office', 'bedroom', 'movement', 'living_n', 'living_s'], bathroom: ['bathroom', 'hall', 'movement'], office: ['office', 'hall', 'bedroom'], bedroom: ['bedroom', 'hall', 'office'] };
+const PART = { living: ['living_n', 'living_s'] }, EDGE = ['movement', 'dining', 'kitchen'];   // which files a room is made of; the long room is one space with three names
 
 export async function createHouse(G) {
   const plan = await (await fetch('./house/plan.json')).json(), group = new THREE.Group(), T = plan.wall; group.position.set(HOME.x, FLOOR, HOME.z); group.name = 'house'; G.scene.add(group);
@@ -45,6 +44,14 @@ export async function createHouse(G) {
   const v = new THREE.Vector3(), look = new THREE.Vector3(), light = await createLight(G, plan, group);   // baked daylight; without its files everything keeps the light of the sky
   function sizeMirrors() { const s = G.renderer.getDrawingBufferSize(new THREE.Vector2()), k = min(1, 1100 / max(s.x, s.y)); for (const m of mirrors) m.r.getRenderTarget().setSize(Math.round(s.x * k), Math.round(s.y * k)); }
 
+  // ---- which rooms can be seen from a point: through every door and opening, through the next one after that, as far as straight lines reach. What hangs in a room is there exactly as long as a line can reach the room
+  const gates = []; for (const w of plan.walls) { const [ax, az] = w.a, L = hypot(w.b[0] - ax, w.b[1] - az), ux = (w.b[0] - ax) / L, uz = (w.b[1] - az) / L; for (const o of w.open) { if (o.kind !== 'open') continue; const m = (o.s + o.e) / 2, x = ax + ux * m, z = az + uz * m, a = roomAt(HOME.x + x - uz * .4, HOME.z + z + ux * .4), b = roomAt(HOME.x + x + uz * .4, HOME.z + z - ux * .4); if (a && b && a !== b) gates.push({ a, b, p: [ax + ux * (o.s - .06), az + uz * (o.s - .06)], q: [ax + ux * (o.e + .06), az + uz * (o.e + .06)] }); } }
+  { const [m, d, k] = EDGE.map(id => plan.rooms[id]); gates.push({ a: 'movement', b: 'dining', p: [d.x0, d.z0], q: [d.x1, d.z0] }, { a: 'movement', b: 'kitchen', p: [k.x0, k.z0], q: [k.x1, k.z0] }, { a: 'dining', b: 'kitchen', p: [d.x0, m.z1], q: [d.x0, d.z1] }); }   // no walls between these
+  const wrap = a => atan2(sin(a), cos(a));
+  function sight(x, z, from) { const got = new Set([from]), go = (room, mid, half, was, depth) => { for (const g of gates) { const to = g.a === room ? g.b : g.b === room ? g.a : null; if (!to || was.includes(to) || depth > 5) continue; const a0 = atan2(g.p[0] - x, g.p[1] - z), a1 = atan2(g.q[0] - x, g.q[1] - z), w = wrap(a1 - a0), ux = g.q[0] - g.p[0], uz = g.q[1] - g.p[1], L2 = ux * ux + uz * uz, k = min(1, max(0, ((x - g.p[0]) * ux + (z - g.p[1]) * uz) / L2)), d = hypot(x - g.p[0] - ux * k, z - g.p[1] - uz * k);
+        if (d < .35) { got.add(to); go(to, mid, half, [...was, to], depth + 1); continue; }   // standing in the opening
+        const c = a0 + w / 2, h = abs(w) / 2 + .02; let lo = -h, hi = h; if (half < PI) { const s = wrap(mid - c); lo = max(lo, s - half); hi = min(hi, s + half); } if (hi - lo < .004) continue; got.add(to); go(to, c + (lo + hi) / 2, (hi - lo) / 2, [...was, to], depth + 1); } }; go(from, 0, PI, [from], 0); return got; }
+
   // ---- parts: <part>.glb holds what you see, <part>.js what it does. Each is optional.
   const parts = {}, ups = [], art = createArt(G);   // real pictures over the painted ones, once a room stands
   let sweepT = 1, sweepI = 0;
@@ -59,8 +66,10 @@ export async function createHouse(G) {
     // house metres -> world
     at: (x, y, z) => new THREE.Vector3(HOME.x + x, FLOOR + y, HOME.z + z),
     update(dt) {
-      const c = G.cam.position, r = roomAt(c.x, c.z), near = hypot(c.x - HOME.x + 1.6, c.z - HOME.z + .7); H.room = r; const see = r ? SEE[r] : null; for (const id in parts) if (id !== 'shell') parts[id].root.visible = see ? see.includes(id) : near < 26;
-      G.cam.getWorldDirection(look); let best = null, bd = 5.5; for (const m of mirrors) { v.copy(c).sub(group.position).sub(m.r.position); const front = v.x * m.n.x + v.z * m.n.z, d = v.length(); if (front > .02 && d < bd && (r === m.room || SEE[m.room].some(q => q.startsWith(r ?? '-'))) && -(v.x * look.x + v.y * look.y + v.z * look.z) > -.3 * d) { bd = d; best = m; } } for (const m of mirrors) { m.r.visible = m === best; m.dull.visible = m !== best; }
+      const c = G.cam.position, r = roomAt(c.x, c.z), near = hypot(c.x - HOME.x + 1.6, c.z - HOME.z + .7); H.room = r;
+      G.cam.getWorldDirection(look); let best = null, bd = 5.5; const seen = r ? sight(c.x - HOME.x, c.z - HOME.z, r) : null; for (const m of mirrors) { v.copy(c).sub(group.position).sub(m.r.position); const front = v.x * m.n.x + v.z * m.n.z, d = v.length(); if (front > .02 && d < bd && (!seen || seen.has(m.room)) && -(v.x * look.x + v.y * look.y + v.z * look.z) > -.3 * d) { bd = d; best = m; } } for (const m of mirrors) { m.r.visible = m === best; m.dull.visible = m !== best; }
+      if (seen && best) for (const k of [-.45, 0, .45]) for (const id of sight(best.r.position.x + best.n.x * .06 + best.n.z * best.w * k, best.r.position.z + best.n.z * .06 - best.n.x * best.w * k, best.room)) seen.add(id);   // what the mirror can show
+      for (const [room] of rooms) for (const id of PART[room] ?? [room]) if (parts[id]) parts[id].root.visible = seen ? seen.has(room) : near < 26;
       for (const [id, f] of ups) if (parts[id].root.visible || id === 'shell') f(dt);
       light.update(dt); if ((sweepT -= dt) < 0) { sweepT = .7; const L = Object.keys(parts), id = L[sweepI++ % L.length]; if (parts[id].root.visible) light.sweep(id, parts[id].root); }   // things the rooms make later
     } };

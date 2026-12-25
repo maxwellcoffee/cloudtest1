@@ -6,10 +6,15 @@
 //   frame  a real moulding round the picture: [width, depth, bevel, colour, back]; `size` is then what the moulding leaves free (strings: the outer size).
 //   size   real width and height in metres. fit: 'cover' (default) crops what the frame cannot show, 'free' gives the picture its real size, 'node' the whole object it sits in, 'fill' stretches.
 import * as THREE from 'three';
+import { pane } from './glass.js';
 const { abs, min, max, hypot, sin, cos, round, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DEG = PI / 180;
 
 // Whole things that stand a little differently than in the .glb. Also done while the light is baked, so their light and shadow lie where they are.
 // The forest is as wide as the back of the desk; the fan stands higher, opens wider and is flatter. The modelled dancer has another outline than the real one: its shadow must not be baked.
+// what the framed pictures mirror: the window across the room for the forest; for the hall print the living-room window at the end of the passage (its height is set so that the patch stays inside the frame)
+const GLASS = { forest: { wins: [{ z: 4.98, a: [-8.6, -6.8], y: [1.35, 2.2], blind: 1.95 }], gain: .92, haze: .12 }, pink_print: { wins: [{ x: 6.6, a: [0, 1], y: [4.3, 5.4] }], gain: .95, haze: .10 } };
+const CABINET = { wins: [{ z: 3.4, a: [2.2, 4.4], y: [1, 2.1] }, { x: 6.6, a: [-2.2, .2], y: [.95, 2.1] }], gain: .30, haze: .14, into: 1 };   // the two glass doors: the same, only a breath of it
+
 const FOREST = new THREE.Matrix4().makeTranslation(-9.4526 + .024, .905, 3.885 + .179).multiply(new THREE.Matrix4().makeScale(1.282, 1.282, 1.282)).multiply(new THREE.Matrix4().makeTranslation(9.4526, -.905, -3.885));
 function stand(id, part, undo) {
   const plain = !undo, keep = n => { const p = n.position.clone(), q = n.quaternion.clone(), s = n.scale.clone(); undo?.push(() => { n.position.copy(p); n.quaternion.copy(q); n.scale.copy(s); }); };
@@ -133,7 +138,7 @@ export function createArt(G) {
   const move = (part, node, mat, box, M, colour, red) => { const n = part.node(node); n?.updateWorldMatrix(true, true); for (const o of meshes(n, mat)) { const L = triangles(o, { box, red }, part.root); if (!L.length) continue; own(o); if (M) bend(o, W2.copy(part.root.matrixWorld).multiply(M).multiply(Q.copy(part.root.matrixWorld).invert()).clone(), L, colour); else without(o, L); } }, W2 = new THREE.Matrix4(), T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), about = (s, x, y, z, dx = 0, dy = 0, dz = 0) => T(x + dx, y + dy, z + dz).scale(V(s, s, s)).multiply(T(-x, -y, -z));
   const TOUCH = {
     office(part) {   // the frame and the two notes go with the forest, the little plants stand in front of its corner
-      const all = [-9.54, .88, 3.24, -9.44, 1.77, 4.53]; move(part, 'office_gloss', 'gloss', all, FOREST); move(part, 'office_gold', 'gold', all, FOREST); move(part, 'office_vcol', 'vcol', [-9.47, 1.07, 3.7, -9.456, 1.18, 4.06], FOREST); move(part, 'office_vcol', 'vcol', [-9.49, .90, 4.67, -9.33, 1.06, 4.85], T(.085, 0, -.02)); move(part, 'office_vcol', 'vcol', [-9.43, .90, 4.14, -9.39, .985, 4.18], T(.03, 0, 0)); },
+      const all = [-9.54, .88, 3.24, -9.44, 1.77, 4.53]; move(part, 'office_gloss', 'gloss', all, FOREST); move(part, 'office_gold', 'gold', all, FOREST); move(part, 'office_vcol', 'vcol', [-9.472, 1.06, 3.7, -9.438, 1.19, 4.06], FOREST); move(part, 'office_vcol', 'vcol', [-9.49, .90, 4.67, -9.33, 1.06, 4.85], T(.085, 0, -.02)); move(part, 'office_vcol', 'vcol', [-9.43, .90, 4.14, -9.39, .985, 4.18], T(.03, 0, 0)); },
     living_s(part) {   // the portrait in the cabinet stands on a low board, clear of the door rail; the big one gets its dark edge with a little gold on top
       const M = about(.90, .11, 1.205, 2.15, 0, .047, 0), b = [.08, 1.2, 2.0, .14, 1.52, 2.3]; move(part, 'living_s_paint', 'paint', b, M); move(part, 'living_s_art', 'art', b, M); const p = [3.77, .05, 3.24, 4.37, .64, 3.335], I4 = new THREE.Matrix4(); move(part, 'living_s_paint', 'paint', p, I4, [.075, .021, .014]); move(part, 'living_s_paint', 'paint', [3.77, .622, 3.24, 4.37, .64, 3.335], I4, [.42, .24, .10]);
       const wood = meshes(part.node('living_s_matte'), 'matte')[0]; if (wood) for (const [a, z] of [[1.775, 2.512], [2.528, 3.265]]) { const g = new THREE.BoxGeometry(.105, .055, z - a), o = add(solid([...g.attributes.position.array], [...g.index.array], [.18, .071, .027]), wood.material, part.root); g.dispose(); o.position.set(.1295, 1.2225, (a + z) / 2); o.castShadow = false; } },
@@ -155,7 +160,7 @@ export function createArt(G) {
   const off = G.addUpdate?.(update);
   return {
     // called with a part of the house that is ready; the pictures come one after the other, whenever there is time
-    hang(id, part) { stand(id, part, undo); queue = queue.then(async () => { try { TOUCH[id]?.(part); } catch (e) { console.warn('art', id, e.message); } for (const p of (await list()).filter(p => p.room === id)) { if (gone) return; try { const pic = await picture(p.file); if (!pic || gone) { missing.push(p.id); continue; } if (await HOW[p.how](p, part, pic)) { done.push(p.id); if (p.how === 'whole') for (const o of meshes(part.node(p.node), p.mat)) o.userData.art = pic; } else { pic.dispose(); missing.push(p.id); } } catch (e) { missing.push(p.id); console.warn('art', p.id, e.message); } } }); return queue; },
+    hang(id, part) { stand(id, part, undo); queue = queue.then(async () => { try { TOUCH[id]?.(part); if (id === 'living_s') for (const k of ['cab_door', 'cab_door2']) for (const o of meshes(part.node(k), 'clear')) { const q = pane(G, o, CABINET); undo.push(() => q.dispose()); } } catch (e) { console.warn('art', id, e.message); } for (const p of (await list()).filter(p => p.room === id)) { if (gone) return; try { const pic = await picture(p.file); if (!pic || gone) { missing.push(p.id); continue; } if (await HOW[p.how](p, part, pic)) { done.push(p.id); if (p.how === 'whole') for (const o of meshes(part.node(p.node), p.mat)) o.userData.art = pic; const gl = GLASS[p.id]; if (gl) { const o = meshes(part.node(p.node), p.mat)[0]; if (o) { const q = pane(G, o, gl); undo.push(() => q.dispose()); } } } else { pic.dispose(); missing.push(p.id); } } catch (e) { missing.push(p.id); console.warn('art', p.id, e.message); } } }); return queue; },
     get idle() { return queue; }, stats: () => ({ done: [...done], missing: [...missing] }),
     dispose() { gone = true; off?.(); for (const f of undo.splice(0).reverse()) f(); follow.length = 0; }
   };

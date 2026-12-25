@@ -18,7 +18,7 @@ export class Walker {
     this.leg = {}; for (const [s, sg] of [['L', 1], ['R', -1]]) { const h = at('upperleg01' + s), k = at('lowerleg01' + s), a = at('foot' + s); const fq = this.mq(this.b['foot' + s], Qn());
       const toe = at('toe2-1' + s), splay = Math.atan2(toe.x - a.x, toe.z - a.z); this.leg[s] = { sg, a: h.distanceTo(k), b: k.distanceTo(a), fq, splay, ankle: a.y, ball: hypot(toe.x - a.x, toe.z - a.z) + .015,
         pos: V(sg * .095, 0, 0), yaw: 0, from: V(), fromYaw: 0, to: V(), toYaw: 0, planted: true, w: 0, t: 0, dur: .4, pitch: 0, contact: false, order: null, heel: 0, hu: 0, ov: { w: 0, p: V(), q: Qn() }, pole: V(0, 0, 1), pw: 0 }; }
-    this.smiles = []; root.traverse(o => { const i = o.morphTargetDictionary?.smile; if (i !== undefined) this.smiles.push([o, i]); }); this.smile = null; this.grin = 0; this.grinT = 6; this.dart = V();   // smile: 0..1 on request, null: now and then by itself in a quiet moment
+    this.smiles = []; root.traverse(o => { const i = o.morphTargetDictionary?.smile; if (i !== undefined) this.smiles.push([o, i, root.userData.lips ? closed_(o, i, root.userData.lips) : -1]); }); this.smile = null; this.grin = 0; this.grinT = 6; this.dart = V();   // smile: 0..1 on request, null: now and then by itself in a quiet moment
     this.rootBase = at('root'); this.pos = V(); this.vel = V(); this.yaw = 0; this.speed = 0; this.phase = 0; this.time = 0; this.turn = 0; this.acc = 0; this.pelY = 0; this.lean = V(); this.look = V(); this.blinkT = 2; this.moving = false; this.m = 0; this.j = 0;
     this.body = [0, 0, 0, 0, 0, 0]; this.go = this.face = this.pin = this.stance = null; this.drive = V(); this.lift = this.air = this.hop = 0; this.steps = false; this.course = 0; this.measure(); this.drape();   // hooks for moves.js, see act() below
     this.k = (this.leg.L.a + this.leg.L.b) / .86; this.phase0 = cfg.phase ?? 0; this.cloths = (cfg.cloths ?? []).map(c => new Cloth(scene, this, c)); this.findHair(); this.reset(0, 0, 0);
@@ -27,11 +27,12 @@ export class Walker {
   home(l, out, yaw = this.yaw) { const st = this.stance?.[l.sg > 0 ? 'L' : 'R'], x = st ? st[0] * this.k : l.sg * .098, z = st ? st[1] * this.k : l.sg * .035; out.set(this.pos.x + cos(yaw) * x + sin(yaw) * z, 0, this.pos.z - sin(yaw) * x + cos(yaw) * z); out.y = height(out.x, out.z); return out; }
   materials(root) {
     root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const n = o.material.name, m = o.material; m.envMap = this.env; m.envMapIntensity = 1.7; for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = 8;
-      if (n.includes('skin')) { skin(m, { env: this.env, mesh: o, outside: () => this.wind ?? 1, lines: !!root.userData.squint }); if (this.black) { m.normalScale.multiplyScalar(.62); const q = m.userData.skin; if (q?.uMicro) q.uMicro = { value: .30 }; if (!n.includes('hands')) this.lidN = steady_(m, o, root); } }   // skin.js: light under the skin, pores, thin parts
-      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: this.eyeEnv }); eye(o.material, { mesh: o, clear: this.black, narrow: root.userData.squint ? () => root.userData.squint * this.grin : null }); if (this.black) { o.material.specularIntensity = .25; window_(o.material); } o.castShadow = false; }
-      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .48; m.envMapIntensity = .13; m.alphaTest = .36; m.transparent = false; m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; if (m.map) { strands(o.geometry); if (this.black) { m.defines = { ...m.defines, BLACK: 1 }; m.envMapIntensity = .07; m.roughness = .95; } m.onBeforeCompile = silk; m.customProgramCacheKey = () => 'silk'; } } if (/brow|lash|beard/.test(o.name)) { o.castShadow = false; if (this.black) { m.envMapIntensity = .3; m.roughness = .9; } } }
+      if (n.includes('skin')) { skin(m, { env: this.env, mesh: o, outside: () => this.wind ?? 1, lines: !!root.userData.squint }); if (this.black) { m.normalScale.multiplyScalar(.62); const q = m.userData.skin; if (q?.uMicro) { m.userData.tune = { ...m.userData.tune, shade: 1.75 }; q.uMicro = { value: .40 }; q.uGrain = { value: .66 }; q.uGloss = { value: .80 }; q.uSpark = { value: .26 }; }   /* a matte skin: a bright room must not lie on her cheeks as white patches */ if (!n.includes('hands')) this.lidN = steady_(m, o, root, this); } }   // skin.js: light under the skin, pores, thin parts
+      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: this.eyeEnv }); eye(o.material, { mesh: o, clear: this.black, narrow: root.userData.squint ? () => Math.max(root.userData.squint * this.grin, .55 * smooth(.2, .7, this.lidC ?? 0)) : null }); if (this.black) { o.material.specularIntensity = .25; o.material.envMapIntensity = .16; window_(o.material, /R/.test(o.name.slice(3)) ? 1 : 0); } o.castShadow = false; }
+      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .48; m.envMapIntensity = .13; m.alphaTest = .36; m.transparent = false; m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; if (m.map) { strands(o.geometry); if (this.black) { m.map = cover_(m.map); m.defines = { ...m.defines, BLACK: 1 }; m.envMapIntensity = .07; m.roughness = .95; } m.onBeforeCompile = silk; m.customProgramCacheKey = () => 'silk'; if (this.black) (this.fringes ??= []).push(o); } } if (/brow|lash|beard/.test(o.name)) { o.castShadow = false; if (this.black) thin_(o, /brow/.test(o.name)); else { m.envMapIntensity = .3; m.roughness = .9; } } if (o.name.startsWith('haircap')) { const c = o.material = m.clone(); c.envMapIntensity = .15; c.roughness = 1; } }
       else if (n.includes('teeth') && m.vertexColors) m.envMapIntensity = .95;   // modelled teeth: little sky gets into the mouth
       else if (n.includes('suit')) { m.side = THREE.DoubleSide; m.envMapIntensity = 1.35; m.roughness = .88; } });
+    for (const o of this.fringes ?? []) soft_(o);
     root.traverse(o => { if (o.isMesh && o.material.name.includes('longhair_curl')) { o.material.onBeforeCompile = s => { silk(s); brown(s); }; o.material.alphaTest = .27; o.material.customProgramCacheKey = () => 'silk-brown'; } if (o.morphTargetDictionary?.shut !== undefined) (this.lids ??= []).push(o); });
   }
   // the skirt of a tunic or robe follows the thighs under it, so sitting and lunging don't push the trousers through the cloth
@@ -145,7 +146,7 @@ export class Walker {
     // trunk: shoulders counter the hips, head stays level and looks where the camera looks
     const tw = pelvisYaw * 1.75; this.add('spine04', Y, tw * .35); this.add('spine03', Y, tw * .35); this.add('spine02', Y, tw * .35); this.add('spine04', Z, -roll * .6 + this.lean.x * -.25); this.add('spine02', Z, -roll * .55);
     this.add('spine03', X, this.lean.z * .5 - .008 * br + .015 * windF * -gust); this.add('spine01', X, .02 * j - .010 * br); this.add('spine03', Z, .022 * windS * gust);
-    const lp = this.lookP = damp(this.lookP ?? 0, lookPitch, 4, dt), ly = clamp(wrap(lookYaw - this.yaw), -1.05, 1.05) * (abs(wrap(lookYaw - this.yaw)) > 2.3 ? 0 : 1); this.look.x = damp(this.look.x, ly * .8 + this.turn * .10, 4.5, dt);
+    const lp = this.lookP = damp(this.lookP ?? 0, lookPitch, 4, dt), ly = clamp(wrap(lookYaw - this.yaw), -1.05, 1.05) * (abs(wrap(lookYaw - this.yaw)) > 2.3 ? 0 : 1); this.look.x = damp(this.look.x, this.black ? clamp(ly * .8 + this.turn * .10, -.62, .48) : ly * .8 + this.turn * .10, 4.5, dt);
     const hy = this.look.x - tw * .05; this.add('neck01', Y, hy * .2); this.add('neck02', Y, hy * .3 - .16); this.add('head', Y, hy * .5 - .02); this.add('neck02', X, -this.lean.z * .5 + .02); this.add('head', X, -this.lean.z * .45 + bob * .6 + .03 + lp); this.add('head', Z, this.lean.x * .6 - .02 * windS * gust);
     for (const s of 'LR') { const l = L[s], k = cos(ph + (l.sg > 0 ? PI : 0)), sw = mix(.40, .66, j) * g * clamp(v / 1.35, .35, 1.1), a = -k * sw + .05 * g - .05 * j; const lag = cos(ph + (l.sg > 0 ? PI : 0) - .45);
       this.add('clavicle' + s, Z, l.sg * (.012 * br + .02 * j)); this.add('clavicle' + s, Y, -k * .05 * g * 1); this.add('upperarm01' + s, X, a * .92 + this.lean.z * -.35); this.add('upperarm01' + s, Z, l.sg * (.05 * g + .10 * j)); this.add('upperarm01' + s, Y, -l.sg * .22 * j);
@@ -153,7 +154,7 @@ export class Walker {
       const cu = (this.black ? .07 : .16) + .10 * g + .42 * j; _a.copy(this.mp(B['finger5-1' + s], _b)).sub(this.mp(B['finger2-1' + s], _c)).normalize(); _e.copy(_a); for (const f of '2345') for (const q of '123') this.add(`finger${f}-${q}${s}`, _e, FIST[s] * cu * (.8 + .1 * f)); }
     this.overlay?.(this, dt, lookYaw, lookPitch);   // moves.js layers sword work, sitting, reaching... on top of the gait
     // blinks
-    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = max(this.shut, bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0); if (this.lidN) this.lidN.value = c; const lb = this.lids ? 0 : c; for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, this.lid[0] * lb + (this.lids ? 0 : .015)), this.add('orbicularis04' + s, _a, -this.lid[1] * lb); this.beam(dt, c);
+    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = max(this.shut, bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0); if (this.lidN) { this.lidN.value = c; const a = this.wind ?? 1; this.airN.value.set(1 - smooth(0, .4, a), smooth(.5, 1, a)); } const lb = this.lids ? 0 : c; for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, this.lid[0] * lb + (this.lids ? 0 : .015)), this.add('orbicularis04' + s, _a, -this.lid[1] * lb); this.beam(dt, c);
     if (this.black && B.eyeL) { const d = this.dart; if ((d.z -= dt) < 0) { d.z = .7 + Math.random() * 2.6; d.x = (Math.random() - .5) * .07; d.y = (Math.random() - .5) * .035; }   // level gaze with small quick glances
       this.mq(B.head, _q2).multiply(this.hq); _a.set(0, 0, 1).applyQuaternion(_q2); const up = clamp(-Math.asin(clamp(_a.y, -1, 1)) - (this.lookP ?? 0) * .6, -.24, .24); _b.set(1, 0, 0).applyQuaternion(_q2); for (const s of 'LR') { this.add('eye' + s, _b, -up + d.y); this.add('eye' + s, Y, d.x); } }
     this.man.updateMatrixWorld(true);
@@ -162,9 +163,9 @@ export class Walker {
   beam(dt, c) {
     const her = this.black; if (this.smiles.length) {
       this.grinT -= dt; if (her) { if (this.grinT < -4.5 || this.speed > .3) this.grinT = 12 + Math.random() * 16; } else if (this.grinT < -3.2) this.grinT = 14 + Math.random() * 18;
-      const w = this.smile ?? (this.grinT < 0 && !this.shut && (her || (!this.stance && !this.go && this.m < .3)) ? (her ? .42 : .55) : 0), k = this.grin = damp(this.grin, w, her ? 3.4 : w > this.grin ? 4.5 : 2.4, dt); for (const [o, i] of this.smiles) o.morphTargetInfluences[i] = k;
-      if (!this.lids && k > .002) for (const s of 'LR') { this.add('orbicularis04' + s, _a, -this.lid[1] * 1.5 * k * (1 - .8 * c)); this.add('orbicularis03' + s, _a, this.lid[0] * .11 * k * (1 - c)); } }   // the eyes narrow with it
-    if (this.lids) { const w = { shut: c, shutmid: 4 * c * (1 - c), shutsmile: c * this.grin }; for (const o of this.lids) for (const n in w) { const i = o.morphTargetDictionary[n]; if (i !== undefined) o.morphTargetInfluences[i] = w[n]; } }   // sculpted closed eyes: the lid slides over the eyeball, half-way and in a smile it has a shape of its own
+      const w = this.smile ?? (this.grinT < 0 && !this.shut && (her || (!this.stance && !this.go && this.m < .3)) ? (her ? .94 : .55) : 0), k = this.grin = damp(this.grin, w, her ? 4.2 : w > this.grin ? 4.5 : 2.4, dt); if (this.beamN) this.beamN.value = k; if (this.black) { this.bites ??= this.smiles.length ? teeth_(this.man) : []; for (const m of this.bites) m.visible = k > (this.smiles[0]?.[2] >= 0 ? .64 : .10); }   /* behind closed lips the teeth are not drawn: from afar single white pixels of them came through */ for (const [o, i, q] of this.smiles) { const p = q >= 0 ? k * smooth(.62, .90, k) : k; o.morphTargetInfluences[i] = p; if (q >= 0) o.morphTargetInfluences[q] = k - p; }   // a small smile keeps the lips closed
+      if (!this.lids && k > .002) for (const s of 'LR') { this.add('orbicularis04' + s, _a, -this.lid[1] * (her ? 2.8 : 1.5) * k * (1 - .8 * c)); this.add('orbicularis03' + s, _a, this.lid[0] * .11 * k * (1 - c)); } }   // the eyes narrow with it
+    if (this.lids) { this.lidC = c; const w = { shut: c, shutmid: 4 * c * (1 - c), shutsmile: c * this.grin }; for (const o of this.lids) for (const n in w) { const i = o.morphTargetDictionary[n]; if (i !== undefined) o.morphTargetInfluences[i] = w[n]; } }   // sculpted closed eyes: the lid slides over the eyeball, half-way and in a smile it has a shape of its own
   }
   headBase() { let q = this.base.head.q.clone(); for (let p = this.b.head.parent; p && p !== this.man; p = p.parent) q.premultiply(this.base[p.name]?.q ?? p.quaternion); return q.invert(); }
 
@@ -173,12 +174,13 @@ export class Walker {
   // ---- long hair: heavy and settled. Each chain of bones keeps its styled shape, carried by the head at the roots and by the back and shoulders further down;
   //      the only freedom is a small, well damped lag when she speeds up, bounces or turns.
   findHair() {
-    this.chains = []; if (!this.b.hair0_0) return; const inv = b => new THREE.Matrix4().copy(b.matrixWorld).invert(), hi = inv(this.b.head), si = inv(this.b.spine01), cap = this.hairCaps(this.capsules());
+    this.chains = []; if (!this.b.hair0_0) return; const inv = b => new THREE.Matrix4().copy(b.matrixWorld).invert(), hi = inv(this.b.head), si = inv(this.b.spine01), cap = this.hairCaps(this.capsules()), ro = this.black ? this.robe = robe_(this) : null;
     for (let j = 0; this.b[`hair${j}_0`]; j++) {
       const bones = []; for (let k = 0; this.b[`hair${j}_${k}`]; k++) bones.push(this.b[`hair${j}_${k}`]);
       const N = bones.length, rest = bones.map((b, k) => k + 1 < N ? bones[k + 1].position.clone() : V(0, bones[k].position.length() || .07, 0)), w = bones.map(b => b.getWorldPosition(V())); w.push(bones[N - 1].localToWorld(rest[N - 1].clone()));
-      this.chains.push({ bones, rest, dir: rest.map(r => r.clone().normalize()), len: rest.map(r => r.length()), hp: w.map(p => p.clone().applyMatrix4(hi)), sp: w.map(p => p.clone().applyMatrix4(si)), p: w.map(p => p.clone()), t: w.map(() => V()), v: w.map(() => V()), e: w.map(() => V()), u: w.map(() => V()), n: 0,
-        R: cap.map(([a, b, r]) => w.map(p => min(r, segDist(p, a, b) * .96))) });
+      const rel = p => { const q = p.getWorldQuaternion(Qn()).invert(); return bones.map(b => q.clone().multiply(b.getWorldQuaternion(Qn()))); };
+      this.chains.push({ qh: rel(this.b.head), qs: rel(this.b.spine01), bones, rest, dir: rest.map(r => r.clone().normalize()), len: rest.map(r => r.length()), hp: w.map(p => p.clone().applyMatrix4(hi)), sp: w.map(p => p.clone().applyMatrix4(si)), p: w.map(p => p.clone()), t: w.map(() => V()), v: w.map(() => V()), e: w.map(() => V()), u: w.map(() => V()), n: 0,
+        R: cap.map(([a, b, r]) => w.map(p => min(r, segDist(p, a, b) * .96))), D: ro ? w.map(p => { ro.near(_a.copy(p).applyMatrix4(si)); return clamp(ro.d, .014, .045); }) : null });
     }
   }
   hairCaps(c) { return c.slice(0, 3).concat(c.filter((_, i) => i > 2 && i % 3 === 0)); }
@@ -187,18 +189,21 @@ export class Walker {
     for (const c of this.chains) {
       const N = c.bones.length, P = c.p;
       for (let k = 0; k <= N; k++) {
-        const s = k / N, lie = this.black ? .90 * smooth(.05, .72, s) : .88 * smooth(.12, .75, s); _a.copy(c.hp[k]).applyMatrix4(hm); _b.copy(c.sp[k]).applyMatrix4(sm); _a.lerp(_b, lie);   // where this point rests now
+        const s = k / N, lie = this.black ? .95 * smooth(.02, .60, s) : .88 * smooth(.12, .75, s); _a.copy(c.hp[k]).applyMatrix4(hm); _b.copy(c.sp[k]).applyMatrix4(sm); _a.lerp(_b, lie);   // where this point rests now
         const t = c.t[k], v = c.v[k], e = c.e[k], u = c.u[k]; if (!c.n || t.distanceToSquared(_a) > .25) { t.copy(_a); v.set(0, 0, 0); e.set(0, 0, 0); u.set(0, 0, 0); }
         _c.copy(_a).sub(t).divideScalar(dt); _d.copy(_c).sub(v).divideScalar(dt); const g = _d.length(); if (g > 25) _d.multiplyScalar(25 / g); v.copy(_c); t.copy(_a);
         for (let i = 0; i < sub; i++) { u.addScaledVector(_d, -h).addScaledVector(e, -W * W * h).multiplyScalar(1 / (1 + D * h)); e.addScaledVector(u, h); }
         if (!k) { P[0].copy(_a); continue; }
         const L = this.black ? .032 : .045, M = this.black ? .24 : .34, m = M * s * sqrt(s) / (1 + e.length() * M / L), br = (this.black ? 0 : .0022) * gale * (this.wind ?? 1) * s * s * sin(T * .9 + c.hp[0].x * 25); P[k].copy(_a).addScaledVector(e, m); P[k].x += WIND.x * br; P[k].z += WIND.z * br;
         for (let i = 0; i < cap.length; i++) { const [a, b] = cap[i], R = c.R[i][k]; _d.copy(b).sub(a); _e.copy(P[k]).sub(a); _e.addScaledVector(_d, -clamp(_e.dot(_d) / _d.lengthSq(), 0, 1)); const q = _e.length(); if (q < R) P[k].addScaledVector(_e, R / (q || 1e-5) - 1); }
-        _d.copy(P[k]).sub(P[k - 1]); if (this.black) { _e.copy(c.t[k]).sub(c.t[k - 1]).normalize(); _d.addScaledVector(_e, max(0, .8 * c.len[k - 1] - _d.dot(_e))); }   // a lock that has become too long for its place hangs on, it never folds back
+        _d.copy(P[k]).sub(P[k - 1]); if (this.black) { const l = c.len[k - 1]; _e.copy(c.hp[k]).sub(c.hp[k - 1]).transformDirection(hm); _f.copy(c.sp[k]).sub(c.sp[k - 1]).transformDirection(sm); _e.lerp(_f, .97 * smooth(0, .5, s)).normalize(); _d.multiplyScalar(.45).addScaledVector(_e, .8 * l); }   // each piece runs as it was combed, the pull toward its place is soft: turning the head lets a lock slide over the shoulder, never fold
         P[k].copy(P[k - 1]).addScaledVector(_d, c.len[k - 1] / (_d.length() || 1e-5));
+        if (c.D) for (let i = 0; i < 5; i++) { this.robe.near(_e.copy(P[k]).applyMatrix4(_m.copy(sm).invert())); const q = c.D[k] - this.robe.d; if (q < .0005) break; P[k].addScaledVector(_f.copy(this.robe.n).transformDirection(sm), q); _d.copy(P[k]).sub(P[k - 1]); P[k].copy(P[k - 1]).addScaledVector(_d, c.len[k - 1] / (_d.length() || 1e-5)); }   // it slides over shoulder and collar, never through them
       }
       c.n++;
-      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); if (this.black && k && c.len[k] < .012) continue; /* a stub of a bone follows the one before it, else a braid beside it would bend */ _b.copy(P[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(c.dir[k], _b)); b.updateWorldMatrix(false, false); }
+      if (this.black) { this.b.head.getWorldQuaternion(_q3); this.b.spine01.getWorldQuaternion(_q4); for (let k = 0; k < N; k++) { const b = c.bones[k]; if (k && c.len[k] < .012) { b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); continue; }   // each piece is turned about its length as much as the back it lies on: a lock is not wrung by the head, it slides
+        _q.copy(_q3).multiply(c.qh[k]).slerp(_q2.copy(_q4).multiply(c.qs[k]), .97 * smooth(0, .5, (k + .5) / N)); _a.copy(c.dir[k]).applyQuaternion(_q); _b.copy(P[k + 1]).sub(P[k]).normalize(); _q.premultiply(_q2.setFromUnitVectors(_a, _b)); b.quaternion.copy(b.parent.getWorldQuaternion(_q2).invert()).multiply(_q); b.updateWorldMatrix(false, false); } continue; }
+      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); _b.copy(P[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(c.dir[k], _b)); b.updateWorldMatrix(false, false); }
     }
   }
 }
@@ -224,20 +229,78 @@ class Cloth {
     this.mesh.geometry.attributes.position.array.set(p); this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
   }
 }
+// neck, shoulders and chest with the robe on them as a few hundred small patches, fixed to the upper back; the inner side of the cloth does not count, or the lapel would pull the hair under itself. near(p): d = how far p lies outside of them, n = which way is out
+function robe_(me) {
+  const si = me.b.spine01.matrixWorld.clone().invert(), hi = me.at('neck02').y, lo = me.at('upperarm01L').y - .36, cell = new Map(), v = V(), n = V(); me.man.traverse(o => { if (!o.isSkinnedMesh || !/suit|skin|cami/.test(o.material.name) || /hand/.test(o.material.name)) return; const N = o.geometry.attributes.normal, S = o.skeleton.bones.map(b => /lowerarm|wrist|finger|upperarm02/.test(b.name)), J = o.geometry.attributes.skinIndex;
+    for (let i = 0; i < N.count; i++) { o.getVertexPosition(i, v); if (v.y < lo || v.y > hi || S[J.getX(i)]) continue; v.applyMatrix4(o.matrixWorld).applyMatrix4(si); n.fromBufferAttribute(N, i).transformDirection(o.matrixWorld).transformDirection(si); if (n.x * v.x * .6 + n.y * .07 + n.z * (v.z - .025) < 0) continue; const k = v.toArray().map(q => Math.round(q / .016)).join(), c = cell.get(k) ?? cell.set(k, [0, 0, 0, 0, 0, 0, 0]).get(k); c[0] += v.x; c[1] += v.y; c[2] += v.z; c[3] += n.x; c[4] += n.y; c[5] += n.z; c[6]++; } });
+  const l = []; for (const c of cell.values()) { const q = hypot(c[3], c[4], c[5]); if (q > .5 * c[6]) l.push(c[0] / c[6], c[1] / c[6], c[2] / c[6], c[3] / q, c[4] / q, c[5] / q); } const A = new Float32Array(l), out = { d: 9, n: V(), size: l.length / 6 };
+  out.near = p => { let best = 9; for (let i = 0; i < A.length; i += 6) { const x = p.x - A[i], y = p.y - A[i + 1], z = p.z - A[i + 2], q = x * x + y * y + z * z; if (q < best) best = q; } const lim = best * 2.2 + 2e-4; let W = 0, d = 0; out.n.set(0, 0, 0);
+    for (let i = 0; i < A.length; i += 6) { const x = p.x - A[i], y = p.y - A[i + 1], z = p.z - A[i + 2], q = x * x + y * y + z * z; if (q > lim) continue; const w = (1 - q / lim) ** 2; W += w; d += w * (x * A[i + 3] + y * A[i + 4] + z * A[i + 5]); out.n.x += w * A[i + 3]; out.n.y += w * A[i + 4]; out.n.z += w * A[i + 5]; }
+    if (best > .01 || !W) { out.d = 9; return; } out.d = d / W; out.n.normalize(); }; return out;
+}
 const segDist = (p, a, b) => { const d = b.clone().sub(a), q = p.clone().sub(a); return q.addScaledVector(d, -clamp(q.dot(d) / d.lengthSq(), 0, 1)).length(); };
 // closing lids turn a long way; the skin around them keeps catching the light as the face does
-function steady_(m, o, root) {
-  const E = []; root.traverse(e => { if (e.isMesh && /^eye/.test(e.name)) { e.geometry.computeBoundingBox(); E.push(e.geometry.boundingBox.getCenter(V())); } }); const u = { uShut: { value: 0 }, uLids: { value: [E[0] ?? V(), E[1] ?? V()] }, uHead: { value: o.skeleton.bones.findIndex(b => b.name === 'head') } }, f = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => key + 'steady'; m.onBeforeCompile = function (s, r) { f.call(this, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uShut;uniform vec3 uLids[2];uniform int uHead;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+// the same smile with the lips closed: both lips follow one line whose ends rise; cheeks and lids as in the open one
+function closed_(o, i, [hw, st, mc, my, , ]) {
+  const g = o.geometry, P = g.attributes.position, A = g.morphAttributes, D = A.position[i], N = A.normal?.[i], p = new Float32Array(P.count * 3), n = new Float32Array(P.count * 3);
+  for (let v = 0; v < P.count; v++) { const dx = D.getX(v), dy = D.getY(v), dz = D.getZ(v); if (!dx && !dy && !dz) continue; const ax = abs(P.getX(v)), y = P.getY(v), u = min(1, ax / hw), e = abs(y - st - (mc - st) * u ** 1.6), w = exp(-((max(ax - hw, 0) / .015) ** 2)) * (1 - smooth(.005, .019, e)) * smooth(-my - .055, -my - .030, P.getZ(v)), c = .0056 * u * u + .0003;
+    p[v * 3] = dx * .72; p[v * 3 + 1] = w * c + (1 - w) * dy * .8; p[v * 3 + 2] = dz * .72; if (N) { const q = .75 * (1 - .8 * w); n[v * 3] = N.getX(v) * q; n[v * 3 + 1] = N.getY(v) * q; n[v * 3 + 2] = N.getZ(v) * q; } }
+  A.position.push(new THREE.BufferAttribute(p, 3)); if (N) A.normal.push(new THREE.BufferAttribute(n, 3)); const k = A.position.length - 1; o.morphTargetDictionary.smileclosed = k; o.morphTargetInfluences[k] = 0; return k;
+}
+function teeth_(man) { const l = []; man.traverse(o => { if (o.isMesh && /teeth|bite/.test(o.material.name)) l.push(o.material); }); return l; }
+function steady_(m, o, root, this_) {
+  const E = []; root.traverse(e => { if (e.isMesh && /^eye/.test(e.name)) { e.geometry.computeBoundingBox(); E.push(e.geometry.boundingBox.getCenter(V())); } }); const u = { uAir: { value: new THREE.Vector2() }, uShut: { value: 0 }, uBeam: { value: 0 }, uLids: { value: [E[0] ?? V(), E[1] ?? V()] }, uHead: { value: o.skeleton.bones.findIndex(b => b.name === 'head') } }, f = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => key + 'steady'; m.onBeforeCompile = function (s, r) { f.call(this, s, r); Object.assign(s.uniforms, u); for (const k of ['vertexShader', 'fragmentShader']) { const n = `#include <uv_pars_${k.slice(0, -6)}>`; s[k] = s[k].replace(n, THREE.ShaderChunk[n.slice(10, -1)].replace(/varying vec2/g, 'centroid varying vec2')); }   /* where the picture of her skin has a seam, the middle of a pixel can lie outside the triangle and read past the edge of the picture: that left dark dots on face and neck */ s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uShut;uniform vec3 uLids[2];uniform int uHead;varying vec3 vCorner;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvCorner=vec3((abs(position.x)-abs(uLids[0].x))*1e3,(position.y-uLids[0].y)*1e3,(position.z-uLids[0].z)*1e3);').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
 #ifdef USE_SKINNING
 { float q=.85*uShut*smoothstep(.030,.018,min(distance(position,uLids[0]),distance(position,uLids[1])));objectNormal=normalize(mix(objectNormal,mat3(bindMatrixInverse*getBoneMatrix(float(uHead))*bindMatrix)*normal,q));vSkin.z=mix(mix(vSkin.z,1.,.5),.92,min(1.,q*1.15)); }   // the occlusion counts hair cards as solid: half of it is enough on her face
-#endif`); }; return u.uShut;
+#endif`); 
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uBeam;uniform vec2 uAir;varying vec3 vCorner;float ray_(vec2 p,vec2 a,vec2 b){vec2 d=b-a;float t=clamp(dot(p-a,d)/dot(d,d),0.,1.);return exp(-pow(length(p-a-d*t)/(.55+.25*t),2.))*(1.-t*t*.8);}`).replace('#include <clearcoat_normal_fragment_begin>', `{ vec3 e=cross(dFdx(vViewPosition),dFdy(vViewPosition));if(vSkin.z<.86&&(vCorner.y>-20.&&vCorner.z>-26.&&vCorner.x<20.||vCorner.y>-92.&&vCorner.x<4.)&&abs(dot(e,vViewPosition))<mix(.24,.09,smoothstep(.40,.80,vSkin.z))*length(e)*length(vViewPosition))discard; }   // walls of the mouth and the nostrils seen exactly from their edge: their depth is guesswork there and they came through the skin as dark dots
+if(uBeam>.02&&vCorner.x>14.&&vCorner.x<32.&&vCorner.z>-35.){ vec2 p=vCorner.xy;float l=.55*ray_(p,vec2(17.,2.4),vec2(24.5,6.))+.75*ray_(p,vec2(17.5,-.4),vec2(26.,-.6))+.6*ray_(p,vec2(16.6,-3.2),vec2(24.,-6.8));diffuseColor.rgb*=1.-uBeam*l*vec3(.11,.16,.17); }   // three faint lines at the outer corners of the eyes
+{ float a=.18*uAir.x+.16*uAir.y,r=diffuseColor.r;diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.55,.15))*vec3(1.22,.93,.98),a*smoothstep(.05,.2,r)); }   // the tan walls and the low sun must not turn her orange: in a room and outdoors the skin keeps the pink of the photographs
+#include <clearcoat_normal_fragment_begin>`);
+    { const e = 'vec3 ao=skO/(1.-(1.-skO)*min(m.diffuseColor*.95,vec3(.62)));', k = s.fragmentShader; s.fragmentShader = k.replace('void RE_Direct_Skin(', 'uniform vec2 uAir;\nvoid RE_Direct_Skin(').replace(e, 'E=mix(E,dot(E,vec3(.2126,.7152,.0722))*vec3(1.04,.99,1.02),.75*uAir.x+.35*uAir.y)*(1.+.34*uAir.x);' + e).replace('R.directSpecular+=dl.color*(nl*skS*s*(.25+.75*skO));', 'R.directSpecular+=dl.color*(nl*skS*min(s,mix(9.,.055,uAir.y))*(.25+.75*skO));').replace('uniform float uBeam;uniform vec2 uAir;', 'uniform float uBeam;'); }
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=mix(1.,.16+.84*smoothstep(.012,.075,diffuseColor.r),smoothstep(42.,54.,vCorner.y));   // the scalp between the roots stays as dark as the hair: no sheen on it\n#include <opaque_fragment>');
+    s.fragmentShader = s.fragmentShader.replace(/skS = (\( directLight\.visible && receiveShadow \) \? )(getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, (_, a, g) => { const at = d => g.replace(/vDirectionalShadowCoord\[ (\w+) \]/, (c, i) => `( vDirectionalShadowCoord[ ${i} ] + vec4( ${d} * 1.35 / directionalLightShadow.shadowMapSize, -.00006, 0. ) )`); return `skS = ${a}.2 * ( ${['vec2(0.)', 'vec2(1.,.35)', 'vec2(-.35,1.)', 'vec2(-1.,-.35)', 'vec2(.35,-1.)'].map(at).join(' + ')} ) : 1.0;`; }); }; this_.beamN = u.uBeam; this_.airN = u.uAir; return u.uShut;
 }
 // the reflection of a window high on the left of the iris: seen from anywhere, as bright as the light on the face
-function window_(m) {
-  const f = m.onBeforeCompile; m.customProgramCacheKey = () => 'eye-window'; m.onBeforeCompile = function (s) { f.call(this, s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor=textureGrad(map,vMapUv,vec2(0.,dFdx(vMapUv.y)),vec2(0.,dFdy(vMapUv.y)));diffuseColor*=sampledDiffuseColor;   // the picture runs around the pupil: from far away it must not blur the iris into the white').replace('#include <opaque_fragment>', `{ vec3 R=reflect(-normalize(vViewPosition),nonPerturbedNormal);vec2 p=vec2(R.x+.47,R.y-.50)*vec2(1.,.92);p=mat2(.985,.17,-.17,.985)*p;vec2 q=smoothstep(vec2(.150,.190),vec2(.105,.140),abs(p));float bar=smoothstep(.010,.028,abs(p.x));
-float E=dot((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.004)),vec3(.3333));outgoingLight+=min(E,1.5)*2.4*q.x*q.y*(.45+.55*bar)*step(0.,R.z); }
+function window_(m, right) {
+  const f = m.onBeforeCompile; m.customProgramCacheKey = () => 'eye-window'; m.onBeforeCompile = function (s) { f.call(this, s); s.uniforms.uOdd = { value: right }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uOdd;').replace('diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.84,.79),c)*', `float eR=length(vBall.xy),eW=smoothstep(4.7,5.5,eR),eI=smoothstep(6.8,11.,vBall.x*(uOdd*2.-1.)),eO=smoothstep(7.,11.5,-vBall.x*(uOdd*2.-1.)),eP=smoothstep(1.75,2.05,eR);
+  float ev=vBall.y*2.3+sin(vBall.x*1.1+uOdd*2.)*1.3+.5*sin(vBall.x*3.7),eV=pow(1.-abs(sin(ev)),14.)*smoothstep(5.8,9.5,abs(vBall.x));   // a few fine veins toward the corners
+  diffuseColor.rgb*=mix(vec3(1.),vec3(1.30,1.21,1.10)*mix(vec3(1.),vec3(.98,.60,.53),eI)*mix(vec3(1.),vec3(.94,.82,.77),eO)*(1.-eV*vec3(.02,.17,.17)),eW)*mix(.12,1.,eP)*`); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor=textureGrad(map,vMapUv,vec2(0.,dFdx(vMapUv.y)),vec2(0.,dFdy(vMapUv.y)));diffuseColor*=sampledDiffuseColor;diffuseColor.rgb*=mix(vec3(.80,.65,.56),vec3(1.32),smoothstep(.05,.20,sampledDiffuseColor.r));   // the picture runs around the pupil: from far away it must not blur the iris into the white\ndiffuseColor.rgb*=1.-vec3(.56,.61,.63)*smoothstep(.9,4.0,vBall.y+.02*vBall.x*vBall.x);   // the upper lid and its lashes shade the ball under them').replace('#include <opaque_fragment>', `outgoingLight*=mix(.4,1.,smoothstep(1.75,2.05,length(vBall.xy)));
+{ vec3 R=reflect(-normalize(vViewPosition),nonPerturbedNormal);vec2 p=vec2(R.x+.45+.05*uOdd,R.y-.50+.03*uOdd);p+=.022*sin(p.yx*vec2(23.,17.)+vec2(1.+2.*uOdd,2.4*uOdd));   // a soft, not quite square light, a little different in each eye
+float e=.045+.8*fwidth(R.x);vec2 q=smoothstep(vec2(.160-.02*uOdd,.185)+e,vec2(.160-.02*uOdd,.185)-e,abs(p));float bar=mix(1.,smoothstep(.004,.05,abs(p.x+.02)),.35);
+float E=dot((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.004)),vec3(.3333));outgoingLight+=min(E,1.5)*(1.7+3.2*smoothstep(.02,.16,fwidth(R.x)))*q.x*q.y*bar*(1.-.45*smoothstep(.05,-.15,p.y))*step(0.,R.z); }
 #include <opaque_fragment>`); };
+}
+// smaller pictures of the hair that hide as much as the large one: with plain averaging the tips and thin locks grow transparent with distance and break into a pale mosaic against a bright window. What is see-through is black
+function cover_(tex) {
+  const im = tex.image; if (!im || !globalThis.OffscreenCanvas) return tex; try {
+    let W = im.width, H = im.height; const x = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); let d = new Uint8Array(x.getImageData(0, 0, W, H).data.buffer), base = null; const mips = [], N = 10;
+    const share = (q, w, h, k) => { const n = new Array(N).fill(0); for (let i = 0; i < w; i++) { const c = min(N - 1, Math.floor((i + .5) / w * N)); for (let j = 0; j < h; j++) if (q[(j * w + i) * 4 + 3] * (k ? k[c] : 1) > 127) n[c]++; } return n.map(v => v * N / (w * h)); };
+    base = share(d, W, H); mips.push({ data: d, width: W, height: H }); let raw = d;
+    while (W > 1 || H > 1) {
+      const w = max(1, W >> 1), h = max(1, H >> 1), sx = W > 1 ? 2 : 1, sy = H > 1 ? 2 : 1, o = new Uint8Array(w * h * 4);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = 0, r = 0, g = 0, b = 0; for (let v = 0; v < sy; v++) for (let u = 0; u < sx; u++) { const p = ((j * sy + v) * W + i * sx + u) * 4, t = raw[p + 3]; a += t; r += raw[p] * t; g += raw[p + 1] * t; b += raw[p + 2] * t; } const p = (j * w + i) * 4, t = max(a, 1); o[p] = r / t; o[p + 1] = g / t; o[p + 2] = b / t; o[p + 3] = Math.round(a / (sx * sy)); }
+      let q = o; if (w >= N * 2) { let lo = new Array(N).fill(.6), hi = new Array(N).fill(5); for (let e = 0; e < 7; e++) { const k = lo.map((v, c) => (v + hi[c]) / 2), s = share(o, w, h, k); for (let c = 0; c < N; c++) if (s[c] < base[c]) lo[c] = k[c]; else hi[c] = k[c]; } q = o.slice(); for (let i = 0; i < w; i++) { const c = min(N - 1, Math.floor((i + .5) / w * N)), k = min(3, max(1, (lo[c] + hi[c]) / 2)); for (let j = 0; j < h; j++) { const p = (j * w + i) * 4 + 3; q[p] = min(255, q[p] * k); } } } else { q = o.slice(); for (let p = 3; p < q.length; p += 4) q[p] = min(255, q[p] * 1.6); }
+      mips.push({ data: q, width: w, height: h }); raw = o; W = w; H = h; }
+    const t = new THREE.DataTexture(d, mips[0].width, mips[0].height, THREE.RGBAFormat); t.mipmaps = mips; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.colorSpace = tex.colorSpace; t.flipY = tex.flipY; t.anisotropy = 8; t.channel = tex.channel; t.name = tex.name; t.needsUpdate = true; return t;
+  } catch (e) { console.warn('hair picture', e); return tex; }
+}
+// her hair is drawn twice: first the closed part, solid, then its edges, tips and single hairs over it, as see-through as they are finer than a pixel. Black over black needs no sorting,
+// and it stays soft with or without multisampling
+function soft_(o) {
+  const m = o.material, f = o.clone(), q = f.material = m.clone(); m.alphaToCoverage = false; m.blending = THREE.NormalBlending; m.alphaTest = .80; m.needsUpdate = true;
+  q.name = m.name + '_soft'; q.envMap = m.envMap; q.defines = { ...m.defines, SOFT: 1 }; q.onBeforeCompile = silk; q.customProgramCacheKey = () => 'silk-soft'; q.alphaToCoverage = false; q.alphaTest = 0; q.transparent = true; q.blending = THREE.NormalBlending; q.forceSinglePass = true; q.polygonOffset = true; q.polygonOffsetFactor = 0; q.polygonOffsetUnits = -2;   /* no slope: strips seen edge-on came through the face as dots */
+  Object.defineProperty(q, 'depthWrite', { get: () => false, set() {} });   // game.js turns it off and on again for the first-person view: here it stays off
+  const d = o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: .55, side: THREE.DoubleSide }); d.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if(vMapUv.x>.9005)discard;diffuseColor*=texture2D(map,vMapUv,3.);'); };   // the shadow of the locks, not of every hair: no dots on cheek and temple
+  f.name = o.name + '_soft'; f.castShadow = false; f.renderOrder = 2; o.parent.add(f);
+}
+// brows and lashes: hairs of a tenth of a millimetre would break into dots from a distance. They fade out as they get finer than the pixels; what is painted on the skin remains
+function thin_(o, brow) {
+  const m = o.material = o.material.clone(); m.envMapIntensity = .3; m.roughness = .9; m.transparent = true; m.forceSinglePass = true; Object.defineProperty(m, 'depthWrite', { get: () => false, set() {} }); o.renderOrder = 1; const c = V(), z = new THREE.Vector2(); o.geometry.computeBoundingSphere();
+  o.onBeforeRender = (R, S, cam) => { const t = R.getRenderTarget(), h = t ? t.height : R.getDrawingBufferSize(z).y, b = o.skeleton.bones[o.geometry.attributes.skinIndex.getX(0)]; c.setFromMatrixPosition(b.matrixWorld); const e = cam.matrixWorld.elements, d = max(.05, hypot(c.x - e[12], c.y - e[13], c.z - e[14])), px = h / 2 * cam.projectionMatrix.elements[5] / d;   // pixels to the metre at her face
+    m.opacity = brow ? .8 * smooth(1900, 4600, px) : .30 + .62 * smooth(900, 4200, px); };
 }
 // black hair: two highlights that run across the strands instead of a plastic sheen. The strand direction is worked out once per vertex from the texture's long axis.
 function strands(g) {
@@ -247,17 +310,29 @@ function strands(g) {
   g.setAttribute('strand', new THREE.BufferAttribute(t, 3));
 }
 function silk(s) {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 strand;varying vec3 vStrand;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+  for (const k of ['vertexShader', 'fragmentShader']) { const n = `#include <uv_pars_${k.slice(0, -6)}>`; s[k] = s[k].replace(n, THREE.ShaderChunk[n.slice(10, -1)].replace('varying vec2 vMapUv', '\n#ifdef BLACK\ncentroid\n#endif\nvarying vec2 vMapUv')); }   // at the rim of a narrow strip the picture must not reach into the next column: that left black dots
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 strand;varying vec3 vStrand;varying float vOne;\n#ifdef BLACK\nflat varying vec3 vFlat;\n#endif').replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef BLACK\nvFlat=vec3(mvPosition.z,projectionMatrix[2][2],abs(projectionMatrix[0][2])+abs(projectionMatrix[1][2])>1e-5?0.:projectionMatrix[3][2]);\n#endif').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+#ifdef BLACK
+vOne=step(.9005,uv.x);
+#else
+vOne=0.;
+#endif
 #ifdef USE_SKINNING
 vStrand=normalMatrix*(skinMatrix*vec4(strand,0.)).xyz;
 #else
 vStrand=normalMatrix*strand;
 #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStrand;vec3 hT;float hJ,hB=1.,hE=1.;').replace('#include <lights_fragment_begin>', `hT=normalize(vStrand-normal*dot(vStrand,normal)+vec3(0.,1e-5,0.));hJ=clamp(sampledDiffuseColor.r/.0148-.5,-.5,.5);
+  // one step softer than usual: from across a room the locks then end in a gradient of two or three pixels, not in steps
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n\n#ifdef BLACK\n#define SOFTER .7\n#else\n#define SOFTER 0.\n#endif\nvarying vec3 vStrand;varying float vOne;float hSun=0.;\n#ifdef BLACK\nflat varying vec3 vFlat;\n#endif\nvec3 hT;float hJ,hB=1.,hE=1.;').replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, SOFTER )')).replace('#include <alphatest_fragment>', `
 #ifdef BLACK
-hB=vMapUv.x>.8889?1.15:.34;   // black in every light: little shine, and that without colour
+if(vFlat.z!=0.&&abs(-vFlat.z/(gl_FragCoord.z*2.-1.+vFlat.y)-vFlat.x)>.055)discard;   // a strip seen exactly from its edge has no depth to rely on: from behind the head it came through the face as black dots
+#endif
+{float one=step(.5,vOne),px=min(.0052/max(length(vec2(dFdx(vMapUv.x),dFdy(vMapUv.x))),1e-6),.00021/max(length(dFdy(vViewPosition)),1e-7));   // hairs that lie alone: finer than a pixel they would break into dots, so they fade out\n#ifdef SOFT\ndiffuseColor.a*=mix(1.,smoothstep(.30,1.05,px),one);\n#else\nif(one>.5)discard;\n#endif\n}\n#ifdef SOFT\n{ float a=diffuseColor.a,f=smoothstep(.010,.060,fwidth(vMapUv.x)*(1.-vOne));a=mix(min(1.,a*1.12),1.-pow(1.-min(a,1.),2.3),f);diffuseColor.a=a; }if(diffuseColor.a<.02)discard;   // far away in front of something bright: half black counts for more, as in a photograph\n#else\n#include <alphatest_fragment>\n#endif`).replace('#include <lights_fragment_begin>', `hT=normalize(vStrand-normal*dot(vStrand,normal)+vec3(0.,1e-5,0.));hJ=clamp(sampledDiffuseColor.r/.0148-.5,-.5,.5);
+#ifdef BLACK
+float hD=1.-.75*smoothstep(.012,.050,fwidth(vMapUv.x));hB=vMapUv.x>.8&&vMapUv.x<.9?.62*(1.-.9*smoothstep(.003,.022,fwidth(vMapUv.x))):.25;   // black in every light: little shine, and that without colour
 #ifdef USE_COLOR
 hB*=vColor.r*vColor.r;   // none in the hollows between locks and between the strands of a braid
+if(vMapUv.x<.8)hB*=hD;if(vMapUv.x<.8)hB*=.62+.95*pow(.5+.5*sin(vColor.r*88.),2.);   // some locks catch a little more light than others
 #endif
 #endif
 #include <lights_fragment_begin>`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -268,20 +343,39 @@ E+=iblIrradiance*7.7;
 float a=dot(normalize(hT+normal*(.05+.30*hJ)),H),k=pow(max(1.-a*a,0.),34.)*smoothstep(-.2,.7,dot(normal,up));
 
 #ifdef BLACK
-hE=mix(4.,9.,exp(-dot(E,vec3(4.))));   // the soft light of the room still shows the strands where no sun falls
+hE=mix(4.,9.,exp(-dot(E,vec3(4.))));{ float w=hB<1.?hB:0.;reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*hE*w*w*.055*pow(max(1.-a*a,0.),3.)*(.15+1.7*(hJ+.5)*(hJ+.5)); }   // the soft light of the room still shows the strands where no sun falls
 #endif
-reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*(.06+1.9*(hJ+.5)*(hJ+.5))+.024*k*(.3+1.4*(hJ+.5)));}`).replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `{vec3 H=normalize(directLight.direction+geometryViewDir);float w=smoothstep(-.15,.55,dot(geometryNormal,directLight.direction));
+reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*(.06+1.9*(hJ+.5)*(hJ+.5))+.024*k*(.3+1.4*(hJ+.5)));
+#ifdef BLACK
+{ float g=1.-a*a,w=hB<1.&&vMapUv.x<.8?vColor.r*vColor.r:0.,lk=.35+.65*pow(.5+.5*sin(vColor.r*61.+1.),2.);reflectedLight.indirectSpecular+=min(dot(E,vec3(.3333)),2.2)*RECIPROCAL_PI*w*lk*.0135*pow(max(g,0.),9.)*smoothstep(-.1,.6,dot(normal,up)+.35)*(.25+1.5*(hJ+.5)); }   // one broad, soft, broken band over crown and back, without colour
+#endif
+}`).replace('#include <opaque_fragment>', `
+#ifdef BLACK
+{ float l=dot(outgoingLight,vec3(.3,.55,.15));outgoingLight=mix(vec3(l),outgoingLight,.25)/(1.+.12*max(hSun-1.6,0.)); }   // in full sun black hair is still black, not brown
+#endif
+#include <opaque_fragment>`).replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `{vec3 H=normalize(directLight.direction+geometryViewDir);float w=smoothstep(-.15,.55,dot(geometryNormal,directLight.direction));
 float a=dot(normalize(hT+geometryNormal*(.10+.26*hJ)),H),b=dot(normalize(hT-geometryNormal*(.14-.20*hJ)),H);float s1=pow(max(1.-a*a,0.),70.),s2=pow(max(1.-b*b,0.),13.);
-vec3 hC=directLight.color;
+vec3 hC=directLight.color;hSun=max(hSun,dot(hC,vec3(.3,.55,.15)));
 #ifdef BLACK
 hC=mix(vec3(dot(hC,vec3(.3,.55,.15))),hC,.1);
 #endif
 reflectedLight.directSpecular+=hC*w*hB*(vec3(.0135)*s1*(.25+1.5*(hJ+.5))+vec3(.0018)*s2*(.6+.8*(hJ+.5)));}`));
 }
 // dark brown hair, lighter than hers: strand shades read on its own scale, highlights half as strong, warm and broken up from lock to lock
-function brown(s) {
-  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `{vec2 a=dFdx(vMapUv)*vec2(1024.,512.),b=dFdy(vMapUv)*vec2(1024.,512.);diffuseColor.a*=1.+.36*clamp(.5*log2(max(max(dot(a,a),dot(b,b)),1.)),0.,5.);}\n#ifdef ALPHA_TO_COVERAGE\ndiffuseColor.a=smoothstep(alphaTest*.55,alphaTest*.55+max(fwidth(diffuseColor.a),.38),diffuseColor.a);if(diffuseColor.a<.02)discard;\n#else\n#include <alphatest_fragment>\n#endif`);   // single hairs would thin out to dots in the smaller pictures: keep what they cover, and let the tips fade
-  s.fragmentShader = s.fragmentShader.replace('sampledDiffuseColor.r/.0148', 'sampledDiffuseColor.r/.0440').replace('vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*', 'vec3(1.,.78,.64)*(.0170*').replace('.024*k*', '.0085*k*').replace('vec3(.0135)*s1', 'vec3(.0060,.0049,.0040)*s1').replace('vec3(.0018)*s2', 'vec3(.0018,.0014,.0011)*s2');
+function brown(s) {   // strips 6 and 7 are single hairs: drawn as lines never thinner than a pixel, fainter instead of broken; every strip has a number (whole part of v) of its own
+  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `vec2 hU=dFdx(vMapUv)*vec2(1024.,512.),hV=dFdy(vMapUv)*vec2(1024.,512.);float hC=vMapUv.x*8.,hP=max(fwidth(hC),1e-5),hA=diffuseColor.a*(1.+.36*clamp(.5*log2(max(max(dot(hU,hU),dot(hV,hV)),1.)),0.,5.)),hF=fwidth(hA);
+if(hC>6.){ float k=floor(hC),n=k>6.5?2.:4.,W=k>6.5?.17:.105,t=fract(vMapUv.y),id=floor(vMapUv.y)*3.7+k,al=0.,sh=0.,ws=1e-4;hC-=k;
+  for(float i=0.;i<4.;i++){ if(i>=n)break;vec3 r=fract(sin(vec3(12.99,78.23,37.72)*(id+i*1.37+.31))*43758.5);float e=i<.5?1.:1.-.55*r.x*r.x,w=W*(.7+.6*r.y)*smoothstep(0.,.05,t)*(1.-.75*smoothstep(.35*e,e,t))*step(t,e),c=mix(.16+.68*(i+.5)/n,.5,.32*t*r.z)+.055*sin(t*(3.+5.*r.y)+6.3*r.z),q=max(w,hP),
+    l=min(w/hP,1.)*clamp(.5+(q*.5-abs(hC-c))/hP,0.,1.);l=mix(l,w,smoothstep(.45,.9,hP));al=1.-(1.-al)*(1.-l);sh+=l*(.35+.9*r.y);ws+=l; }
+  diffuseColor.a=min(al*1.7,1.)*smoothstep(1.,.93,t);sampledDiffuseColor.r=.044*sh/ws;if(diffuseColor.a<.03)discard; }
+else { diffuseColor.a=hA;   // locks from the texture: keep what single hairs cover in the smaller pictures, and let the tips fade
+#ifdef ALPHA_TO_COVERAGE
+diffuseColor.a=smoothstep(alphaTest*.55,alphaTest*.55+max(hF,.38),hA);if(diffuseColor.a<.02)discard;
+#else
+if(diffuseColor.a<alphaTest)discard;
+#endif
+}`);
+  s.fragmentShader = s.fragmentShader.replace('sampledDiffuseColor.r/.0148', 'sampledDiffuseColor.r/.0540').replace('vec3(1.,.99,.985)*hB*hE*((hE>1.5?.0240:.0130)*', 'vec3(1.,.62,.38)*(.0250*').replace('.024*k*', '.0155*k*').replace('vec3(.0135)*s1', 'vec3(.0060,.0049,.0040)*s1').replace('vec3(.0018)*s2', 'vec3(.0018,.0014,.0011)*s2');
 }
 const _m = new THREE.Matrix4(), _z = V(), _a2 = V(), _h2 = V(), _h3 = V(); function basis(d, s, out) { _z.crossVectors(d, s); return out.setFromRotationMatrix(_m.makeBasis(d, s, _z)); }
 const FIST = { L: 1, R: -1 }, _air = {}, _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _g = V(), _h = V(), _k = V(), _n = V(), _p = Qn(), _q = Qn(), _q2 = Qn(), _q3 = Qn(), _q4 = Qn();

@@ -35,6 +35,9 @@ export default {
     const gaze = (f, s = .8) => { const y0 = G.c.yaw, p0 = G.c.pitch; return tween(s, t => { const k = smooth(t), [y, p] = f(); G.c.yaw = wrap(y0 + wrap(y - y0) * k); G.c.pitch = p0 + (p - p0) * k; }); };
     const head = w => (w.b?.head ? w.b.head.getWorldPosition(V3()) : w.pos.clone().setY(w.pos.y + 1.5)).add(V3(0, .05, 0)), toward = (v, dy = 0) => { const e = G.cam.position; return [Math.atan2(v.x - e.x, v.z - e.z), Math.atan2(e.y - v.y, Math.hypot(v.x - e.x, v.z - e.z)) + dy]; };
 
+    // lemon yellow is stronger than sRGB paint can be once the tone curve has softened it: the vinyl and the table edge get a colour a little outside it (blue below zero)
+    root.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === 'vinyl_yellow') m.color.setRGB(1.05, .735, -.20); else if (m.name === 'edge') m.color.setRGB(1.0, .67, -.15); if (/^vinyl_/.test(m.name)) m.shadowSide = THREE.DoubleSide; });   // the thin shell casts from both faces: with back faces only, sun came through it as a row of bright teeth
+
     // ---- steam: a few soft puffs, shared by the pot and the cups
     const puffs = []; { const m = new THREE.SpriteMaterial({ map: puffTex([[0, .55], [.3, .42], [.65, .14], [1, 0]]), color: 0xe9e4dc, toneMapped: false, transparent: true, opacity: 0, depthWrite: false }); for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(m.clone()); s.visible = false; root.add(s); puffs.push({ s, t: i / 9, src: i % 3 }); } }
     const pot = N('teapot'), cupA = N('cup_a'), cupB = N('cup_b'), src = [cupA, cupB, pot]; let steam = 0, steamT = 0;

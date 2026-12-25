@@ -9,7 +9,7 @@ import { createInteract } from './interact.js';
 import { createHouse, PARTS } from './house.js';
 const { sin, cos, PI, min, max, exp, abs, hypot } = Math, damp = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt)), wrap = a => Math.atan2(sin(a), cos(a)), $ = id => document.getElementById(id);
 const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, TEST = location.hash.startsWith('#test'), fail = t => { $('say').textContent = t; $('bar').parentElement.remove(); };
-const PLUGINS = ['moves', 'arms', 'demons', 'fight', 'story', 'audio', 'dog'];   // ./<name>.js, default export (G) => void | Promise; each is optional
+const PLUGINS = ['moves', 'arms', 'audio', 'demons', 'fight', 'story', 'dog'];   // ./<name>.js, default export (G) => void | Promise; each is optional. The sound listens in on moves and arms, so it follows them
 
 const KEEP = 'two-in-the-desert', kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? undefined; } catch { return undefined; } }, forget = () => { try { localStorage.removeItem(KEEP); } catch { /* private window */ } };   // the day survives a closed tab
 
@@ -183,8 +183,9 @@ async function start(saved, fromKept = false) {
   if (TEST) { await Promise.all([plug(), rest()]); }
   const warm = () => renderer.compileAsync(scene, cam).catch(() => {}); await warm(); renderer.render(scene, cam); const veil = $('load'), again = !TEST && fromKept; let fresh = !TEST && saved?.x === undefined;
   if (TEST) { $('bar').style.width = '100%'; veil.classList.add('done'); canvas.focus(); self.ready = true; return; }
+  const early = plug(PLUGINS.slice(1, 3)); if (again || fresh) await Promise.race([early, new Promise(r => setTimeout(r, 60000))]);   // the sound is there before anyone is asked for a touch: a browser may only allow it inside that touch
   if (again) { fresh = await ask(); if (fresh) { forget(); G.saved = undefined; begin(); ui.lids(0); } }
-  const plugged = plug(); if (fresh) { await Promise.race([plugged, new Promise(r => setTimeout(r, 20000))]); await warm(); rest(); if (!again) await wake(); } else rest();   // the sound and their magic are there before the eyes open; the other rooms arrive meanwhile
+  const plugged = early.then(() => plug(PLUGINS.slice(3))); if (fresh) { await Promise.race([plugged, new Promise(r => setTimeout(r, 20000))]); await warm(); rest(); if (!again) await wake(); } else rest();   // their magic is there before the eyes open; the other rooms arrive meanwhile
   $('bar').style.width = '100%'; veil.classList.add('done'); veil.inert = true; canvas.focus(); input.read(0); if (fresh) intro();
   // eyes closed until somebody touches something: from then on the browser allows sound, so the first breath of the room is heard. That touch belongs to waking up, it skips nothing
   function wake() { $('say').textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to wake up' : 'Click or press a key to wake up'; $('bar').parentElement.style.visibility = 'hidden'; veil.style.cursor = 'pointer';

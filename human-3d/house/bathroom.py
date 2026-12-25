@@ -2,7 +2,7 @@
 Run: bash $S/run.sh v/bin/python -u house/bathroom.py [preview names...]   (no names: build and export only)"""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
-start("bathroom"); F = .16; rng = np.random.default_rng(7); pi = math.pi
+import drape as D; start("bathroom"); F = .16; rng = np.random.default_rng(7); pi = math.pi
 X0, X1, Z0, Z1 = -10.83, -7.67, -1.53, .53          # the inner faces of the walls
 def L(r, g, b): return tuple(((c / 255 + .055) / 1.055) ** 2.4 if c > 10 else c / 3294 for c in (r, g, b))
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1., max(0., (x - a) / (b - a))))
@@ -305,22 +305,12 @@ for z, t, l, w, m, s in ((-.345, 1.735, .62, .30, white_t, 4), (-.125, 1.70, .50
     hung("hung", z, t, l, w, m, s); flange(X1, t + .010, z, (-1, 0, 0), .020, chrome); pipe("hook", [(X1 - .004, t + .010, z), (X1 - .040, t + .002, z), (X1 - .058, t + .012, z), (X1 - .060, t + .032, z)], .0045, chrome, 8)
 
 # ------------------------------------------------------------------ the white mat: a big soft bath cloth, pushed together where feet leave it
-def mat_cloth(m, at=(-9.585, F + .001, -.575), ry=11, W_=.76, D_=.93, nx=64, nz=78, pts=None):
-    """a real cloth pushed together where feet left it, simulated on a floor, so every fold is its own; two corners end up turned over"""
-    R = .06; o = grid("mat", W_, D_, nx, nz, m, (0, 0, 0)); me = o.data; n = len(me.vertices); c = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", c); c = c.reshape(-1, 3); a, b = c[:, 0].copy(), c[:, 1].copy(); hx, hy = W_ / 2, D_ / 2
-    ox, oy = np.maximum(np.abs(a) - hx + R, 0) / R, np.maximum(np.abs(b) - hy + R, 0) / R; k = (ox > 0) & (oy > 0); x = np.where(k, np.sign(a) * (hx - R + R * ox * np.sqrt(1 - oy ** 2 / 2)), a); y = np.where(k, np.sign(b) * (hy - R + R * oy * np.sqrt(1 - ox ** 2 / 2)), b)      # round corners
-    c[:, 0], c[:, 1], c[:, 2] = x, y, .006 + .003 * np.sin(23 * x + 11 * y) * np.sin(17 * y - 13 * x) + .0015 * np.sin(61 * x + 9 * y) * np.sin(53 * y); me.vertices.foreach_set("co", c.ravel()); o.shape_key_add(name="Basis"); mv = o.shape_key_add(name="pushed"); q = c.copy(); w = np.zeros(n)
-    for px, py, dx, dy, r in pts:                     # what a foot holds, and how far it slides
-        d = np.hypot(x - px, y - py); s = d < r; q[s, 0] += dx; q[s, 1] += dy; q[s, 2] = .004; w[s] = 1
-    mv.data.foreach_set("co", q.ravel()); mv.value = 0; mv.keyframe_insert("value", frame=1); mv.value = 1; mv.keyframe_insert("value", frame=34); g = o.vertex_groups.new(name="pin"); g.add([int(i) for i in np.nonzero(w)[0]], 1., "REPLACE")
-    fl = grid("hitfloor", 3, 3, 2, 2, m, (0, 0, 0)); fl.modifiers.new("hit", "COLLISION"); fl.collision.thickness_outer = .002; fl.collision.cloth_friction = 60
-    M = o.modifiers.new("c", "CLOTH"); z = M.settings; z.vertex_group_mass = "pin"; z.quality = 8; z.mass = .20; z.tension_stiffness = z.compression_stiffness = 20; z.shear_stiffness = 8; z.bending_stiffness = 9; z.tension_damping = z.compression_damping = 10; z.shear_damping = 8; z.air_damping = 2
-    M.collision_settings.distance_min = .002; M.collision_settings.use_self_collision = True; M.collision_settings.self_distance_min = .003; M.collision_settings.collision_quality = 3; M.point_cache.frame_start, M.point_cache.frame_end = 1, 46; sc = bpy.context.scene
-    for f in range(1, 47): sc.frame_set(f)
-    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); v = np.empty(n * 3, np.float32); e.data.vertices.foreach_get("co", v); o.modifiers.clear(); o.shape_key_clear(); o.vertex_groups.clear(); o.animation_data_clear(); me.vertices.foreach_set("co", v); me.update(); bpy.data.objects.remove(fl); sc.frame_set(1)
-    o.matrix_world = Matrix.Translation(P(*at)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); return o
-MATP = ((-.20, .25, .055, -.03, .05), (.02, .30, -.01, -.075, .05), (.24, .22, -.06, -.02, .05), (-.06, .06, .03, .01, .05), (.20, -.04, -.05, .035, .05), (-.24, -.12, .06, .02, .05), (-.05, -.30, .02, .07, .05), (.23, -.32, -.055, .04, .05), (-.29, -.37, .05, .035, .04), (.35, .44, -.02, -.035, .03))
-mat_cloth(cotton, pts=MATP)
+def mat_cloth(at=(-9.60, -.56), ry=16, W_=.60, D_=.82, nx=62, nz=84):
+    """an old bath towel used as a mat, let fall and pushed together by feet: long low folds, soft corners, a real hem all round"""
+    U, V_ = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); n1, n2, n3_ = [D.slow(nz + 1, nx + 1, q, k) for q, k in ((9, 3), (9, 4), (5, 5))]; a, b = U * W_ * .80 + .020 * n1, V_ * D_ * .84 + .020 * n2; c_, s_ = math.cos(math.radians(ry)), math.sin(math.radians(ry))
+    t = .8 * U + .6 * V_ * D_ / W_; h = .024 * (1 + np.sin(2 * math.pi * (2.3 * t + .45 * n1))) * np.clip(.6 + .8 * n2, 0, 1.4) + .014 * (1 + np.sin(2 * math.pi * (2.0 * V_ - .6 * U + .4 * n2))) + .003 * n3_
+    V = D.drop(np.stack([at[0] + a * c_ + b * s_, F + .010 + h, at[1] - a * s_ + b * c_], -1), (W_, D_), [D.sd_floor(F)], BUILD.parent / "w_house" / "bathroom", "bathmat", steps=110, bend=.16, thick=.011, dist=.004, mu=.9, damp=.95); return D.sheet("mat", D.B(D.gsmooth(V, 1)), cotton, (0, 0, W_, D_), thick=.009, lip=2, back=.02)
+mat_cloth()
 # ------------------------------------------------------------------ the sill: scents and treasures against the light. South to north as in the pictures
 SX, SYL = -10.845, 1.6045
 def dropper(name, z, col=None, h=.066):
@@ -381,7 +371,7 @@ def inside_out():                                       # every closed piece mus
         bm.free()
     return bad
 bad = inside_out(); log("inside out:", len(bad), bad[:20]); assert not bad
-if "raw" not in sys.argv: finish(quality=80)
+if "raw" not in sys.argv: finish(quality=80, short=False)
 # the curtain and the towels' light comes through them: only the .blend for the light bake knows this, the glb keeps its plain material
 for nm, k in (("curtain", .5), ("cotton", .12)):
     nt = bpy.data.materials[nm].node_tree; b = nt.nodes["Principled BSDF"]; out_ = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"); t = nt.nodes.new("ShaderNodeBsdfTranslucent"); mx = nt.nodes.new("ShaderNodeMixShader"); mx.inputs[0].default_value = k; src = b.inputs["Base Color"]

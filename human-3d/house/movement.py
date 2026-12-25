@@ -4,6 +4,7 @@ from kit import *
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
+import drape as D
 start("movement"); F = room("movement")["y"]; N = -4.93; W = -4.93; rng = np.random.default_rng(7)
 lin = lambda h: tuple(((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)); rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 
@@ -189,14 +190,15 @@ tape((X0 + .54, LEV[1] + .001, ZB + .235), .038, .030, (.80, .47, .07))
 for k in range(9): x, z = X0 + .80 + .034 * k + rng.normal(0, .006), ZB + .245 + rng.normal(0, .009); tint(box("bit", .012 + .02 * rng.random(), .006 + .008 * rng.random(), .012, (x, LEV[1] + .001, z), matte, ry=rng.random() * 180, bevel=.002, seg=1), [(.05, .05, .05), (.45, .43, .40), (.20, .22, .16), (.55, .40, .2)][k % 4])
 tint(cyl("vial", .009, .045, (X0 + .93, LEV[1] + .001, ZB + .235), gloss, n=12), (.05, .06, .04), gloss)
 # the desk in use
-def crumple(name, w, d, at, c, amp, seed, ry=0, m=None, lift=0., n=34):
-    r = np.random.default_rng(seed); fr = r.normal(0, 1, (12, 2)) * r.uniform(12, 60, 12)[:, None]; ph = r.random(12) * 6.28; am = 1 / (1 + np.linalg.norm(fr, axis=1) / 25)
-    def fn(x, z): e = max(abs(x) / (w / 2), abs(z) / (d / 2)); q = float(np.sum(am * np.abs(np.sin(fr @ (x, z) + ph))) / am.sum()); return ((q - .5) * .03 + .05 * w * math.sin(z * 30 + seed), amp * q * (1.15 - .85 * e ** 3) + lift * max(0, 1 - e) ** .5 + .002, (q - .5) * .03 + .04 * d * math.sin(x * 26))
-    return tint(grid(name, w, d, n, n, m or matte, at, ry, fn), c)
-crumple("canvas bag", .26, .16, (X0 + .20, TOP, ZB + .46), (.74, .70, .60), .034, 3, 14); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
-tint(box("patch", .045, .003, .022, (X0 + .245, TOP + .034, ZB + .45), matte, ry=22, rx=4, bevel=0), (.06, .08, .14))
-crumple("silk scrap", .33, .20, (X0 + .53, TOP, ZB + .44), (.62, .46, .10), .026, 8, -16); crumple("scrap2", .20, .13, (X0 + .53, TOP + .012, ZB + .47), (.72, .60, .20), .020, 9, -8, n=20); crumple("leaf", .20, .11, (X0 + .47, TOP + .010, ZB + .35), (.20, .11, .04), .06, 12, 25, lift=.02, n=24)
-tint(sweep("leafstem", [(X0 + .38, TOP + .05, ZB + .38), (X0 + .46, TOP + .085, ZB + .335), (X0 + .57, TOP + .055, ZB + .32)], .008, matte, n=6, flat=.4), (.13, .07, .03)); crumple("clear", .16, .10, (X0 + .78, TOP, ZB + .40), (.40, .34, .33), .012, 14, 12, n=16)
+def fallen(name, w, d, at, c, seed, ry=0, gather=.78, amp=.03, on=(), thick=.004, n=44, under=(), bend=.12):
+    """a piece of cloth or soft leather let go of just above the desk: it falls in its own folds. A real hem all round; its hollows are painted a little darker"""
+    m = max(12, int(round(n * d / w))); U, V_ = np.meshgrid(np.linspace(-.5, .5, n + 1), np.linspace(.5, -.5, m + 1)); q = lambda k: D.slow(m + 1, n + 1, 6, seed + k); a, b = U * w * gather, V_ * d * gather; t = U * np.cos(seed) + V_ * d / w * np.sin(seed); h = amp * (1 + np.sin(2 * math.pi * (3.4 * t + .45 * q(1)))) + amp * .6 * (1 + np.sin(2 * math.pi * (1.9 * (U * np.sin(seed) - V_ * np.cos(seed)) + .3 * q(2)))) * .5
+    ca, sa = math.cos(math.radians(ry)), math.sin(math.radians(ry)); a, b = a + .012 * q(3), b + .012 * q(4); X = np.stack([at[0] + a * ca + b * sa, at[1] + .012 + max([0] + [o[1] for o in on]) + h, at[2] - a * sa + b * ca], -1)
+    desk = D.sd_box((at[0], at[1] - .05, ZB + .32), (1, .05, .32), .004); rr = X[..., 1]; X[..., 1] = rr - .010; V = D.drop(X, (w, d), [desk] + [D.sd_height(o[0], base=at[1] - .01, lift=thick + .006) for o in on] + list(under), BUILD.parent / "w_house" / "movement", name.replace(" ", "_"), steps=36, bend=bend * .15, thick=.008, dist=thick * .9, mu=1., damp=.86)
+    a_, b_ = np.meshgrid(np.linspace(-1, 1, n + 1), np.linspace(-1, 1, m + 1)); L = D.gsmooth(D.sample(V, .5 + a_ / 2 * (1 - .03 * np.abs(b_) ** 7), .5 + b_ / 2 * (1 - .03 * np.abs(a_) ** 7)), 1); L = D.above(L, [o_[0] for o_ in on], thick + .004) if on else L; o = D.sheet(name, D.B(L), matte, thick=thick, lip=1, back=.010); o.data.materials.clear(); tint(o, c); D.hollows(o, L, .7, .009, 8); return L, float(V[..., 1].max() - at[1])
+bagv = fallen("canvas bag", .34, .23, (X0 + .20, TOP, ZB + .45), (.74, .70, .60), 3, 14, .60, .030, thick=.006, n=26); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
+silk1 = fallen("silk scrap", .40, .26, (X0 + .53, TOP, ZB + .45), (.62, .46, .10), 8, -16, .70, .020, thick=.005, n=28); silk2 = fallen("scrap2", .23, .16, (X0 + .54, TOP, ZB + .47), (.72, .60, .20), 9, -8, .70, .016, on=[silk1], thick=.005, n=26)
+fallen("leaf", .27, .17, (X0 + .48, TOP, ZB + .345), (.20, .11, .04), 12, 25, .62, .036, on=[silk1, silk2], thick=.007, n=28, bend=.35); fallen("clear", .20, .13, (X0 + .78, TOP, ZB + .40), (.40, .34, .33), 14, 12, .74, .014, thick=.004, n=16)
 tint(lathe("glue", [(.001, 0), (.021, .001), (.022, .010), (.022, .085), (.017, .102), (.009, .110), (.008, .122), (.0035, .142), (.001, .143)], (X0 + .74, TOP, ZB + .50), gloss, n=20), (.78, .74, .62), gloss); tint(cyl("gluecap", .0225, .016, (X0 + .74, TOP + .004, ZB + .50), gloss, n=20), (.10, .06, .22), gloss)
 q = tape((X0 + .845, TOP, ZB + .475), .055, .038, (.46, .28, .66)); tint(cyl("tapehole", .034, .030, (X0 + .845, TOP + .001, ZB + .475), gloss, n=20), (.62, .50, .72), gloss); tape((X0 + .255, TOP, ZB + .325), .036, .045, (.72, .55, .05))
 wb = lambda w, h, d, at, ry: tint(box("wb", w, h, d, at, gloss, ry=ry, bevel=.004), (.72, .71, .69), gloss); wb(.165, .075, .10, (X0 + .955, TOP, ZB + .345), 3); tint(box("wbin", .10, .002, .055, (X0 + .955, TOP + .0745, ZB + .34), matte, ry=3, bevel=0), (.16, .15, .15))
@@ -208,8 +210,8 @@ mug((X0 + .36, TOP, ZB + .565), (.10, .25, .27), 200)
 # under the desk
 bag = ball("bag", .19, (X0 + .33, F, ZB + .26), matte, 4, (1.15, .72, .9))
 for v in bag.data.vertices: v.co.z = max(v.co.z, -.115) + .115
-soften(bag, .022, 34, 5); tint(bag, (.012, .012, .014)); [tint(sweep("bagh", [(X0 + .22, F + .21, ZB + .26 + s), (X0 + .28, F + .30, ZB + .27 + s), (X0 + .38, F + .30, ZB + .27 + s), (X0 + .44, F + .21, ZB + .26 + s)], .008, matte, n=6, flat=.4), (.015, .015, .018)) for s in (-.03, .05)]
-bs = box("basket", .30, .27, .27, (X1 - .25, F, ZB + .24), weave, bevel=.03, seg=3); sweep("brim", [(X1 - .25 + a * .145, F + .272, ZB + .24 + b * .13) for a, b in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))], .012, weave, n=6, step=.03); tint(box("binside", .25, .004, .22, (X1 - .25, F + .272, ZB + .24), matte, bevel=0), (.02, .015, .012)); crumple("cloth in basket", .24, .20, (X1 - .25, F + .268, ZB + .24), (.10, .09, .16), .06, 21, 0, n=20)
+bag = soften(bag, .022, 34, 5) or bag; bag = mod(bag, "DECIMATE", ratio=.30); tint(bag, (.016, .016, .018)); [tint(sweep("bagh", [(X0 + .22, F + .21, ZB + .26 + s), (X0 + .28, F + .30, ZB + .27 + s), (X0 + .38, F + .30, ZB + .27 + s), (X0 + .44, F + .21, ZB + .26 + s)], .008, matte, n=6, flat=.4), (.015, .015, .018)) for s in (-.03, .05)]
+bs = box("basket", .30, .27, .27, (X1 - .25, F, ZB + .24), weave, bevel=.03, seg=3); sweep("brim", [(X1 - .25 + a * .145, F + .272, ZB + .24 + b * .13) for a, b in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))], .012, weave, n=6, step=.03); tint(box("binside", .25, .004, .22, (X1 - .25, F + .272, ZB + .24), matte, bevel=0), (.02, .015, .012)); D.hollows(tint(D.sheet("cloth in basket", D.B(D.gsmooth(np.stack(np.broadcast_arrays(*(lambda U, V_: (X1 - .25 + U * .24, F + .275 + .016 * np.sin(11 * U * 2 + 5 * V_ * 2 + 1) + .014 * np.sin(17 * V_ - 9 * U) + .035 * np.clip(1 - 4 * (U ** 2 + V_ ** 2), 0, 1), ZB + .24 + V_ * .21))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1), 1)), matte, thick=.006, lip=1, back=.015), (.10, .09, .16)), np.stack(np.broadcast_arrays(*(lambda U, V_: (U, F + .275 + .016 * np.sin(22 * U + 10 * V_ + 1) + .014 * np.sin(17 * V_ - 9 * U), V_))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1))
 
 # ---- the red rope in its pail, spilling over the floor
 px, pz = -4.70, -3.42; tint(lathe("pail", [(.001, .002), (.105, .002), (.110, .01), (.128, .26), (.136, .268), (.136, .280), (.126, .280), (.118, .262), (.100, .02), (.001, .02)], (px, F, pz), gloss, n=36), (.016, .016, .018), gloss); tint(lathe("label", [(.1155, .07), (.1245, .19)], (px, F, pz), matte, n=36), (.52, .52, .53)); RED = (.46, .008, .028)
@@ -396,7 +398,7 @@ def pack(path):   # normals as bytes, colours as shorts: a third of the size, re
 if "draft" not in sys.argv:
     for o in bpy.data.objects:      # texture coordinates only where there is a texture
         if o.type == "MESH" and not any(n.type == "TEX_IMAGE" for m in o.data.materials for n in m.node_tree.nodes): [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]
-    finish(); pack(PLAY / "movement.glb")
+    finish(small=False); pack(PLAY / "movement.glb")
 else:
     for a in list(bpy.data.objects):
         if a.name.startswith("open_book"): a.hide_render = True

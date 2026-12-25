@@ -138,7 +138,29 @@ def join(name, objs):
     if len(objs) > 1: bpy.ops.object.join()
     o = bpy.context.view_layer.objects.active; o.name = o.data.name = name; o["name"] = name; o["ix"] = 1; W = o.matrix_world; c = [W @ Vector(b) for b in o.bound_box]; lo = [min(v[i] for v in c) for i in range(3)]; hi = [max(v[i] for v in c) for i in range(3)]; pivot(o, (lo[0] + hi[0]) / 2, lo[2], -(lo[1] + hi[1]) / 2); return o
 
-def finish(tex=1024, quality=82):
+def pack(path, short=True):
+    """rewrites the glb with small vertex formats (8-bit normals, 16-bit UVs where they fit), without attributes a material never reads and without doubled corners: about a third smaller, same picture.
+       short=False keeps full normals, for rooms whose script reads .normal.array"""
+    import struct
+    b = path.read_bytes(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); d = b[28 + n:]; A, BV = j["accessors"], j["bufferViews"]; T = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}; K = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    def rd(a): v = BV[a["bufferView"]]; k = K[a["type"]]; x = np.frombuffer(d, T[a["componentType"]], a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k); return x.astype(np.float32) / {5121: 255., 5123: 65535.}.get(a["componentType"], 1.) if a.get("normalized") else x
+    out, nv, na = bytearray(), [], []
+    def view(raw_, target=None, stride=None): out.extend(b"\0" * (-len(out) % 4)); nv.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(raw_), **({"target": target} if target else {}), **({"byteStride": stride} if stride else {})}); out.extend(raw_); return len(nv) - 1
+    def acc(x, ct, ty, norm=False, target=34962, **k): na.append({"bufferView": view(x.tobytes(), target, x.shape[1] * x.itemsize if target == 34962 else None), "componentType": ct, "count": len(x), "type": ty, **({"normalized": True} if norm else {}), **k}); return len(na) - 1
+    for m in j["meshes"]:
+        for p in m["primitives"]:
+            a, mt = p["attributes"], j["materials"][p["material"]]; q = {}; pos = rd(A[a["POSITION"]]).astype(np.float32); nr = np.zeros((len(pos), 4), np.int8); nr[:, :3] = np.round(np.clip(rd(A[a["NORMAL"]]), -1, 1) * 127); nr = nr if short else rd(A[a["NORMAL"]]).astype(np.float32); cols = [pos.view(np.uint8).reshape(len(pos), -1), np.ascontiguousarray(nr).view(np.uint8).reshape(len(pos), -1)]; u = c4 = None
+            if "TEXCOORD_0" in a: u = rd(A[a["TEXCOORD_0"]]).astype(np.float32); u = np.round(u * 65535).astype(np.uint16) if u.min() >= 0 and u.max() <= 1 else u; cols.append(np.ascontiguousarray(u).view(np.uint8).reshape(len(pos), -1))
+            if "COLOR_0" in a: c = rd(A[a["COLOR_0"]]); c4 = np.full((len(c), 4), 65535, np.uint16); c4[:, :3] = np.clip(np.round(c[:, :3] * 65535), 0, 65535); cols.append(c4.view(np.uint8).reshape(len(pos), -1))
+            _, first, inv = np.unique(np.concatenate(cols, 1), axis=0, return_index=True, return_inverse=True); order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); first = first[order]; i = rank[inv.ravel()][rd(A[p["indices"]]).ravel()]   # equal corners become one
+            pos, nr = pos[first], nr[first]; q["POSITION"] = acc(pos, 5126, "VEC3", min=pos.min(0).tolist(), max=pos.max(0).tolist()); na.append({"bufferView": view(nr.tobytes(), 34962, 4 if short else 12), "componentType": 5120 if short else 5126, "count": len(pos), "type": "VEC3", **({"normalized": True} if short else {})}); q["NORMAL"] = len(na) - 1
+            if u is not None: q["TEXCOORD_0"] = acc(u[first], 5123, "VEC2", True) if u.dtype == np.uint16 else acc(u[first], 5126, "VEC2")
+            if c4 is not None: q["COLOR_0"] = acc(c4[first], 5123, "VEC4", True)
+            i = i.astype(np.uint16 if len(pos) < 65535 else np.uint32); p["indices"] = acc(i[:, None], 5123 if i.itemsize == 2 else 5125, "SCALAR", target=34963); p["attributes"] = q
+    for im in j.get("images", []): v = BV[im["bufferView"]]; im["bufferView"] = view(d[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]])
+    j["accessors"], j["bufferViews"], j["buffers"] = na, nv, [{"byteLength": len(out)}]; j["extensionsUsed"] = sorted({*j.get("extensionsUsed", []), "KHR_mesh_quantization"}); j["extensionsRequired"] = sorted({*j.get("extensionsRequired", []), "KHR_mesh_quantization"}); out.extend(b"\0" * (-len(out) % 4)); j["buffers"][0]["byteLength"] = len(out); t = json.dumps(j, separators=(",", ":")).encode(); t += b" " * (-len(t) % 4)
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(t) + len(out)) + struct.pack("<I4s", len(t), b"JSON") + t + struct.pack("<I4s", len(out), b"BIN\0") + bytes(out)); log("packed", round(path.stat().st_size / 1e6, 2), "MB")
+def finish(tex=1024, quality=82, small=True, short=True):
     """joins everything static by material, saves the .blend for the light bake, exports the glb"""
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("context")]; groups = {}
     for o in list(objs):
@@ -158,6 +180,7 @@ def finish(tex=1024, quality=82):
     bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / f"{PART}.blend"), compress=True); bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in keep]; dst = PLAY / f"{PART}.glb"
     bpy.ops.export_scene.gltf(filepath=str(dst), export_format="GLB", use_selection=True, export_apply=True, export_animations=False, export_extras=True, export_image_format="WEBP", export_image_quality=quality, export_yup=True)
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in keep); log("exported", dst.name, round(dst.stat().st_size / 1e6, 2), "MB,", tris, "triangles,", len(keep), "objects,", len({m.name for o in keep for m in o.data.materials if m}), "materials")
+    if small: pack(dst, short)
 
 def context(*parts):
     """bring in finished neighbours (the shell above all) for previews; they are never exported"""

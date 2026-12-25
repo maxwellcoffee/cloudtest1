@@ -169,9 +169,13 @@ def plush_mat(w=512, h=768):
 def wood(base, dark, s=(512, 1024), seed=2, rings=9, k=1.):
     """grain runs along u"""
     h, w = s; n = noise(h, w, (90, 700), seed, 3); y = np.arange(h)[:, None] / h; f = .5 + .5 * np.sin(2 * np.pi * (rings * y + 1.1 * n)); g = noise(h, w, (3, 160), seed + 1, 3); p = np.clip(noise(h, w, (2, 40), seed + 2, 1) - 1.4, 0, 1); a = base * (1 - (f ** 3 * .5 * k)[..., None]) + dark * (f ** 3 * .5 * k)[..., None]; a = a * (1 + .07 * g - .3 * p + .05 * noise(h, w, 300, seed + 3, 2))[..., None]; return np.clip(a, 0, 1), g * .4 - p
-def straw(s=512, rows=16, seed=5):
-    """seagrass braid: rows of plump twisted strands, tiling"""
-    y, x = np.mgrid[0:s, 0:s]; p = s / rows; r = (y // p).astype(int); v = (y % p) / p; tw = 2 * np.pi * (x / p * .62 + (v - .5) * .9 * (1 - 2 * (r % 2)) ); st = .5 + .5 * np.sin(tw); round_ = np.sin(np.pi * v); hg = round_ ** .6 * (.55 + .45 * st ** .6); rng = np.random.default_rng(seed); tone = rng.normal(1, .07, rows)[r] * (1 + .13 * noise(s, s, (6, 26), seed) + .06 * noise(s, s, 120, seed + 1)); a = (rgb(98, 70, 44)[None, None] * (1 - hg[..., None]) + rgb(198, 166, 122) * hg[..., None]) * tone[..., None]; fib = noise(s, s, (2, 14), seed + 3, 2); return np.clip(a * (1 + .08 * fib)[..., None], 0, 1), hg * 3 + .3 * fib
+def straw(s=1024, rows=12, seed=5):
+    """seagrass braid: rows of plump twisted cords, tiling. Each cord is a bundle of thin blades that turn round it; the gaps between rows and turns are really dark. Colour, height 0..1"""
+    y, x = np.mgrid[0:s, 0:s]; p = s / rows; r = (y // p).astype(int); v = (y % p) / p; rng = np.random.default_rng(seed); turns = 7; sg = 1 - 2 * (r % 2); ph = rng.random(rows)[r]; t = x / s * turns + (v - .5) * .95 * sg + ph + .10 * noise(s, s, (30, 90), seed + 6); c = t % 1; st = np.sin(np.pi * c); k = (np.floor(t).astype(int) % turns)
+    round_ = np.sin(np.pi * np.clip(v, 0, 1)); hg = np.clip(round_, 0, 1) ** .62 * (.42 + .58 * st ** .55); gap = np.clip(1 - round_ / .42, 0, 1) ** 1.2 * .9 + np.clip(1 - st / .34, 0, 1) ** 1.4 * .62; gap = np.clip(gap, 0, 1)
+    along = (c * 9 + v * 1.5 * sg) ; blade = .5 + .5 * np.cos(2 * np.pi * (along + .25 * noise(s, s, (14, 26), seed + 2))); fib = noise(s, s, (2, 9), seed + 3, 2); lot = rng.normal(0, 1, (rows, turns)); tone = 1 + .10 * lot[r, k] + .09 * noise(s, s, (6, 26), seed) + .05 * noise(s, s, 120, seed + 1)
+    warm = np.clip(.5 + .33 * rng.normal(0, 1, (rows, turns))[r, k] + .22 * noise(s, s, 40, seed + 4), 0, 1)[..., None]; a = rgb(186, 146, 96) * (1 - warm) + rgb(214, 184, 138) * warm; a = a * (tone * (.80 + .20 * blade) * (1 + .09 * fib) * (.66 + .40 * hg))[..., None]; g = gap[..., None]; a = a * (1 - g) + rgb(42, 27, 15) * g
+    return np.clip(a, 0, 1), np.clip(hg + .05 * blade + .02 * fib, 0, 1.1) - .35 * gap
 def leather(s=512, seed=8):
     """pebbled black leather: colour and height"""
     rng = np.random.default_rng(seed); n = 900; p = rng.random((n, 2)) * s; from scipy.spatial import cKDTree; q = np.concatenate([p + np.array([i, j]) * s for i in (-1, 0, 1) for j in (-1, 0, 1)]); y, x = np.mgrid[0:s, 0:s]; d, _ = cKDTree(q).query(np.stack([y.ravel(), x.ravel()], 1), k=2); e = np.clip((d[:, 1] - d[:, 0]).reshape(s, s) / 5, 0, 1) ** .5; b = noise(s, s, 130, seed); return np.clip(rgb(23, 23, 26) * (.72 + .3 * e + .08 * b)[..., None], 0, 1), e * 1.2
@@ -198,6 +202,14 @@ def stripes(w=256, h=256):
     cs = [(236, 40, 120), (250, 120, 170), (60, 60, 130), (150, 190, 170), (232, 60, 90), (40, 30, 60), (246, 200, 210), (150, 60, 140), (230, 40, 120), (100, 140, 190)]; rng = np.random.default_rng(8); a = np.empty((h, w, 3), np.float32); y = 0; k = 0
     while y < h: t = int(rng.integers(6, 20)); a[y:y + t] = rgb(*cs[k % len(cs)]); y += t; k += 1
     return np.clip(a * (1 + .09 * noise(h, w, 3, 3, 2))[..., None], 0, 1)
+def garments(D, w=1024, h=768):
+    """one picture for the two garments on the mat: left the striped summer dress (.58 x 1.02 m), right the plum jersey; with their small folds and hems. Colours, normals."""
+    col, nor = np.zeros((h, w, 3), np.float32), np.zeros((h, w, 3), np.float32) + (.5, .5, 1); k = int(w * .665); size = (.58, 1.02); y, x = np.mgrid[0:h, 0:k]
+    cs = [(228, 62, 128), (240, 146, 178), (74, 72, 132), (150, 186, 176), (236, 226, 218), (214, 74, 96), (70, 60, 96), (238, 204, 208), (146, 84, 148), (232, 100, 142), (112, 146, 186), (236, 226, 218)]; rng = np.random.default_rng(8); ys = (y + 15 * D.slow(h, k, 90, 21) + 4 * D.slow(h, k, 22, 22)) ; e = 0; a = np.empty((h, k, 3)); a[:] = rgb(*cs[0]); i = 0
+    while e < h + 40: t = rng.uniform(9, 34); m = np.clip((ys - e) / 1.6 + .5, 0, 1)[..., None]; a = a * (1 - m) + rgb(*cs[i % len(cs)]) * m; e += t; i += 1
+    H = D.creases(h, k, size, 150, (.05, .26), (.004, .012), .34, 31, bend=4) + D.creases(h, k, size, 420, (.015, .06), (.0016, .004), .30, 32, bend=8) + D.hem(h, k, size, inset=.014, depth=.0016, pucker=.0010); col[:, :k] = D.shade(H, size, a, (.4, -.9), k=.55, tone=.05 * D.slow(h, k, 6, 33)); nor[:, :k] = D.normal(H + D.weave(h, k, size, .003, .00008), size)
+    j = w - k; size = (.60, .56); H = D.creases(h, j, size, 70, (.06, .28), (.007, .016), .34, 41, bend=3) + D.creases(h, j, size, 150, (.02, .08), (.0025, .006), .28, 42, bend=6) + D.hem(h, j, size, inset=.022, depth=.0022, pucker=.0010); yy, xx = np.mgrid[0:h, 0:j]; rib = np.sin(xx * 2 * np.pi / 4.2)
+    col[:, k:] = D.shade(H, size, np.array((112., 64., 84.)), (.4, -.9), k=.5, tone=.05 * rib + .06 * D.slow(h, j, 9, 43)); nor[:, k:] = D.normal(H + .0002 * rib, size); return np.clip(col, 0, 1), np.clip(nor, 0, 1)
 if __name__ == "__main__":
     import sys, time
     out = sys.argv[1]

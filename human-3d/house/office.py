@@ -3,6 +3,7 @@
 import sys, pathlib, hashlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
 import office_art as A
+import drape as D
 DRAFT = "draft" in sys.argv; F = room("office")["y"]; CEIL = room("office")["ceil"]; start("office"); sin, cos, pi = math.sin, math.cos, math.pi
 lin = lambda *c: tuple((v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (q / 255 for q in c))
 
@@ -111,27 +112,39 @@ for x in (bx0 + .03, -6.1, bx1 - .04):
     for z in (bz0 + .03, bz1 - .03): V(box, "leg", .035, BY - F - .03, .035, (x, F, z), col=BLACK, m=gloss)
 V(box, "head", .03, .10, bz1 - bz0, (bx1 + .012, BY - .02, (bz0 + bz1) / 2), col=BLACK, m=gloss)
 place([soft(plump("mattress", 1.93, .17, 1.28, cotton, (20, 6, 16), r=.05, wr=.003, seed=5))], (bx0 + bx1) / 2, BY + .006, (bz0 + bz1) / 2)
-p1, p2 = plump("pillow", .46, .13, .66, cotton, (18, 6, 24), r=.10, wr=.008, seed=8, seam=-.045), plump("pillow", .42, .12, .60, cotton, (18, 6, 24), r=.10, wr=.008, seed=12, seam=-.045); [soft(q, None, .16, (6, 20), (.006, .012)) for q in (p1, p2)]; place([p1], -5.42, BY + .17, 2.42, 6, 0, -7); place([p2], -5.40, BY + .165, 3.05, -9, 0, -5)
 for x, z, w, d, h, c in ((-6.55, 2.45, .52, .40, .17, lin(214, 214, 210)), (-5.95, 2.6, .44, .36, .19, lin(120, 96, 70)), (-6.62, 3.05, .36, .30, .14, lin(66, 74, 92))): V(box, "under_bed", w, h, d, (x, F, z), 6 * (x + 6), bevel=.012, col=c); V(box, "under_bed", w + .015, .022, d + .015, (x, F + h, z), 6 * (x + 6), bevel=.006, col=tuple(.8 * q for q in c))
-def crumple(p, f, seed, n=5):                                         # creases as cotton has them: straight-ish sharp folds in many directions, broken up by a slow warp. -1..1, ridges sharp
-    r = np.random.default_rng(seed); w = p + .045 * np.stack([n3(p, 5, seed + k) for k in range(3)], 1); o = 0
-    for k in range(n): a = r.uniform(0, 2 * pi); d = np.array([cos(a), sin(a), r.uniform(-.5, .5)]) * f * r.uniform(.7, 1.5); t = (w @ d / (2 * pi) + r.random()) % 1; o = o + (1 - 2 * np.abs(2 * t - 1)) * (.5 + .5 * n3(p, 9, seed + 40 + k))
-    return o / n * 1.6
+BED = (1024, 1024); DV = (0, .27, 1, 1); PW = ((0, 0, .5, .265), (.5, 0, 1, .265))        # one picture for the bed linen: the duvet, below it the two pillows
+DW, DD = 1.92, 1.72                                                    # the duvet as sewn (x, z)
+def linen():                                                         # heights of every fold too small for the mesh, then colour and normals of the whole picture
+    W, H = BED; col, nor = np.zeros((H, W, 3), np.float32), np.zeros((H, W, 3), np.float32); base = (250, 245, 237)
+    def put(box, h, size, seed):
+        x0, y0, x1, y1 = [int(round(q * n)) for q, n in zip(box, (W, H, W, H))]; t = .022 * D.slow(*h.shape, 90, seed) + .012 * D.slow(*h.shape, 9, seed + 1); sun = (.35, -.94) if box is DV else (.8, .5)
+        col[y0:y1, x0:x1] = D.shade(h, size, base, sun, k=.50, deep=.17, tone=t); nor[y0:y1, x0:x1] = D.normal(h - D.blur(h, 5) * .35 + D.weave(*h.shape, size), size, 1.)
+    x0, y0, x1, y1 = [int(round(q * n)) for q, n in zip(DV, (W, H, W, H))]; h = duvet_folds(y1 - y0, x1 - x0); put(DV, h, (DW, DD), 3)
+    for k, (box, w, d) in enumerate(((PW[0], .46, .66), (PW[1], .42, .60))):
+        n = int(round((box[3] - box[1]) * H)), int(round((box[2] - box[0]) * W)); size = (d, w); h = D.folds_at_corners(*n, size, seed=20 + k, A=.50) + D.creases(*n, size, 46, (.05, .20), (.003, .009), .32, 30 + k, bend=4) + D.hem(*n, size, inset=.012, depth=.0022, pucker=.0012, seed=5 + k); put(box, h, size, 13 + k)
+    return np.concatenate([col, nor], -1)
+def pull(x, y):                                                      # which way the cloth pulls: along the bed in the middle, straight down at the sides, turning at the thrown-back corner
+    return .5 + 1.1 * sin(2.1 * x + .7) * cos(1.7 * y - .4) + (1.0 if y < .36 else 0) + .5 * cos(3.1 * x + 2.2 * y)
+def duvet_folds(h, w):                                                 # a filled quilt: broad soft puffs, a few long folds from the edge, hardly any small wrinkles
+    return .014 * D.slow(h, w, 150, 51) + .0045 * D.slow(h, w, 70, 52) + D.creases(h, w, (DW, DD), 40, (.30, .95), (.024, .050), .28, 41, pull, .28, 1.0) + D.creases(h, w, (DW, DD), 90, (.10, .36), (.009, .018), .24, 42, pull, .5, 3) + D.creases(h, w, (DW, DD), 260, (.03, .12), (.003, .006), .24, 43, pull, .8, 5) + D.hem(h, w, (DW, DD), inset=.030, depth=.004, pucker=.0022)
 def duvet():
-    n = 104; w, d = 2.02, 1.90; X0, Z0 = -6.60, 2.91
-    def fall(x, z):                                                  # thrown on, not made: ridges, a turned-back corner, a heap towards the wall. Round corners, so none trails on the carpet
-        y = .045 * sin(5 * z + 3 * x + 1) + .050 * sin(8 * x + 4 * z + 1) + .035 * sin(13 * z - 6 * x) + .10 * math.exp(-((x - .55) / .22) ** 2) * (.6 + .4 * sin(4 * z)) + .10 * math.exp(-((x + .35 + .4 * z) / .12) ** 2); q = max(1, ((2 * x / w) ** 4 + (2 * z / d) ** 4) ** .25) - 1
-        y += .018 * sin(31 * x + 9 * z + 3 * sin(4 * z)) + .016 * sin(27 * z - 12 * x + 3 * sin(5 * x))
-        return .04 * sin(6 * z) + .04 * sin(11 * z + 4 * x) - .16 * max(0, x) ** 2 - x * q, max(-.1, y), .04 * sin(9 * x + 2) - z * q
-    o = grid("duvet", w, d, n, n, cotton, (X0, BY + .36, Z0), 0, fall)
-    hit = [box("hit", bx1 - bx0 + .02, .18, bz1 - bz0 + .02, ((bx0 + bx1) / 2, BY, (bz0 + bz1) / 2), None, bevel=.03, seg=2), box("hit", 1.6, 1.2, .1, (-5.8, F, cz1 - .042), None, bevel=0), box("floor", 4, .04, 3, (-6, F - .04, 2.8), None, bevel=0)]
-    q = p1.copy(); q.data = p1.data.copy(); bpy.context.collection.objects.link(q); hit.append(q); cloth("duvet", o, hit, 60, bend=.35, stretch=14, mass=.40, dist=.012, shrink=-.11, ver=8); [bpy.data.objects.remove(h) for h in hit]
-    v = verts(o).reshape(n + 1, n + 1, 3)                               # down inside: the hard kinks of the sheet go soft
-    for _ in range(5): w_ = np.pad(v, ((1, 1), (1, 1), (0, 0)), "edge"); v = .5 * v + .125 * (w_[:-2, 1:-1] + w_[2:, 1:-1] + w_[1:-1, :-2] + w_[1:-1, 2:])
-    v = setv(o, v) and verts(o); me = o.data; N = np.empty(len(v) * 3, np.float32); me.vertices.foreach_get("normal", N); N = N.reshape(-1, 3); amp = .55 + .45 * np.clip(n3(v, 4, 77), -1, 1)
-    v += N * (.012 * n3(v, 10, 6) + amp * (.0075 * crumple(v, 58, 4) + .0042 * crumple(v, 120, 9)) + .016)[:, None]; setv(o, v); soft(o); mod(o, "DECIMATE", ratio=.40); v = verts(o)
-    mod(o, "SOLIDIFY", thickness=.030, offset=-1); bm = bmesh.new(); bm.from_mesh(o.data); half = len(v); kill = [f for f in bm.faces if all(q.index >= half for q in f.verts) and min(q.co.z for q in f.verts) > BY + .10]; bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); return o
-duvet()
+    nx, nz = 118, 108; X0, Z0 = -6.355, 2.775; rx, rz = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1))      # u to the east, v to the north
+    x, z = rx * DW * .915, rz * DD * .915; y = .024 * np.sin(23 * z + 5 * x + 1.2 * np.sin(4 * x)) + .021 * np.sin(19 * x + 9 * z + 1.5 * np.sin(5 * z) + 1) + .010 * np.sin(33 * z - 17 * x) + .05 * np.exp(-((x + .28 + .5 * z) / .13) ** 2) * (.6 + .4 * np.sin(5 * z)) + .012
+    solids = [D.sd_box(((bx0 + bx1) / 2, BY + .09, (bz0 + bz1) / 2), ((bx1 - bx0) / 2 + .01, .09, (bz1 - bz0) / 2 + .01), .045), D.sd_box((-5.8, F + 1, cz1 - .05), (.8, 1, .05), .01), D.sd_floor(F)]
+    v = (D.drop(np.stack([X0 + x, BY + .215 + np.maximum(y, -.015), Z0 + z], -1), (DW, DD), solids, A.CACHE, "duvet", bend=.30, thick=.02, ver=1))
+    lim = F + .285; v[..., 1] = np.where(v[..., 1] < lim, lim - .055 * (1 - np.exp(-(lim - v[..., 1]) / .055)), v[..., 1]); v = D.B(v)      # a stuffed corner does not hang down like a table cloth
+    nx, nz = 88, 80; U, W_ = np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, nz + 1)); a, b = 2 * U - 1, 2 * W_ - 1; U, W_ = .5 + a / 2 * (1 - .13 * np.abs(b) ** 5), .5 + b / 2 * (1 - .13 * np.abs(a) ** 5)      # the stuffing keeps the corners round
+    S = D.gsmooth(D.sample(D.gsmooth(v, 2), U, W_), 1); h = D.blur(duvet_folds(int(1024 * .73), 1024), 4); N = D.gnormal(D.gsmooth(S, 4)); edge = np.minimum(np.minimum(U, 1 - U) * DW, np.minimum(W_, 1 - W_) * DD)
+    puff = .020 + .022 * np.clip(edge / .16, 0, 1) ** .6 + .011 * D.slow(nz + 1, nx + 1, 5, 5); S = S + N * (puff + 1.0 * D.sample(h, U, W_))[..., None]; return D.sheet("duvet", S, bedding, DV, thick=.034, lip=2, back=.07)
+def pillow(w, d, h, box, seed, dent, at, ry, rz):                      # long side along v of the bed: u of its picture runs along z
+    t, l = D.cushion(w, d, h, (22, 30), seed=seed, dent=dent); out = []
+    for q, up in ((t, 1), (l, 0)):
+        q = q[::-1]; B = np.stack([q[..., 0], -q[..., 2], q[..., 1]], -1); B = B if up else B[:, ::-1]; o = D.sheet("pillow", B, bedding, (0, 0, 1, 1), under=False); uv = o.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get("uv", a); a = a.reshape(-1, 2); a = a if up else np.stack([1 - a[:, 0], a[:, 1]], 1)
+        a = np.stack([box[0] + (box[2] - box[0]) * np.clip(a[:, 1], .004, .996), box[1] + (box[3] - box[1]) * np.clip(1 - a[:, 0], .004, .996)], 1); uv.foreach_set("uv", a.astype(np.float32).ravel()); out.append(o)
+    return place(out, *at, ry, 0, rz)
+bl = A.keep("linen", 6, linen); bedding = mat("bedding", rough=.93, image=image("linen_c", bl[..., :3]), normal=image("linen_n", bl[..., 3:], True)); duvet()
+pillow(.46, .66, .15, PW[0], 8, (.02, .04, .028, .13), (-5.42, BY + .245, 2.47), 6, -7); pillow(.42, .60, .14, PW[1], 12, (.0, -.03, .024, .12), (-5.40, BY + .24, 3.08), -9, -5)
 ob = grid("open_l", .15, .21, 6, 4, art, (0, 0, 0), 0, lambda x, z: (0, .012 * sin((x / .15 + .5) * pi) + .004, 0)), grid("open_r", .15, .21, 6, 4, art, (.15, 0, 0), 0, lambda x, z: (0, .014 * sin((x / .15 + .5) * pi) + .004, 0)); cell(ob[0], "book_l"); cell(ob[1], "book_r")
 cv = V(box, "cover", .315, .004, .22, (.075, -.004, 0), bevel=.0015, col=lin(120, 60, 52)); BOOK = [*ob, cv]                                   # someone's place, kept open on the pillow side
 
@@ -251,7 +264,7 @@ PW, PH, lean = 1.17, .775, -4.0; py = DT + .035 + PH / 2 * cos(math.radians(lean
 for sx, sy, a, b in ((0, 1, PW + .10, .034), (0, -1, PW + .10, .034), (1, 0, .034, PH + .03), (-1, 0, .034, PH + .03)): q = V(box, "frame", a, b, .030, (0, 0, 0), bevel=.004, base=False, col=lin(20, 18, 17), m=gloss); q.matrix_world = M @ Matrix.Translation((sx * (PW / 2 + .033), .004, sy * (PH / 2 + .033)))
 for sx, sy, a, b in ((0, 1, PW + .032, .016), (0, -1, PW + .032, .016), (1, 0, .016, PH), (-1, 0, .016, PH)): q = box("fillet", a, b, .012, (0, 0, 0), gold, bevel=.002, seg=1, base=False); q.matrix_world = M @ Matrix.Translation((sx * (PW / 2 + .008), -.004, sy * (PH / 2 + .008)))
 ix("forest", pw_)
-for u, v_, t in ((-.113, -.212, 4), (.097, -.198, -3)): n = tint(grid("note", .076, .076, 4, 4, None, (0, 0, 0), 0, lambda x, z: (0, .002 + .010 * max(0, z + .01) ** 2 * 60, 0)), lin(176, 226, 206)); n.matrix_world = M @ Matrix.Translation((u, -.002, v_)) @ Matrix.Rotation(math.radians(t), 4, "Y") @ Matrix.Rotation(pi / 2, 4, "X")
+for u, v_, t in ((-.113, -.212, 4), (.097, -.198, -3)): n = tint(grid("note", .076, .076, 7, 9, None, (0, 0, 0), 0, lambda x, z: (0, 0 + 3.2 * max(0, z + .014 + .25 * x * (1 if u > 0 else -1)) ** 2, 0)), lin(179, 255, 255)); n.matrix_world = M @ Matrix.Translation((u, -.006, v_)) @ Matrix.Rotation(math.radians(t), 4, "Y") @ Matrix.Rotation(pi / 2, 4, "X")
 
 # globe lamp at the near corner
 G0 = (-9.33, 3.10); V(lathe, "lamp_base", [(0, 0), (.060, 0), (.062, .006), (.050, .018), (.030, .026), (.030, .034), (0, .034)], (G0[0], DT, G0[1]), n=28, col=WHITE, m=gloss)
@@ -309,7 +322,7 @@ CH = (-8.36, 3.78); c = one("chair", *chair()); pivot(c, 0, 0, 0); c.matrix_worl
 place(BOOK, -6.32, F + .117, 4.50, 24)
 for s, (x, z, ry) in enumerate(((-7.36, 4.16, 78), (-7.38, 4.29, 96))): so = plump("slipper", .095, .030, .25, None, (6, 3, 10), r=.014, wr=0); tint(so, lin(196, 164, 140)); up = plump("slipper", .098, .055, .13, None, (8, 4, 7), r=.027, wr=.001, seed=s); tint(up, lin(176, 120, 118)); place([up], 0, .018, .055); place([so, up], x, F, z, ry)
 
-TEXTURED = {m.name for m in (forest, art, oak, pine, pink, cotton, futon, fleece)}
+TEXTURED = {m.name for m in (bedding, forest, art, oak, pine, pink, cotton, futon, fleece)}
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data.uv_layers.active]:      # plain paint needs no picture coordinates; flat zero lets neighbouring faces share their points
     keep_ = [m.name in TEXTURED for m in o.data.materials]
     if all(keep_): continue

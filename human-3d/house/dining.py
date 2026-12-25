@@ -107,7 +107,8 @@ def atlas(n=1024):
     d.polygon([(12, 470), (100, 330), (150, 400), (190, 350), (244, 470)], fill=(110, 60, 82)); d.ellipse([150, 280, 200, 330], fill=(250, 226, 160)); d.ellipse([320, 310, 390, 385], fill=(188, 40, 58)); d.ellipse([378, 310, 448, 385], fill=(188, 40, 58)); d.polygon([(326, 368), (442, 368), (384, 446)], fill=(188, 40, 58)); out[:h, h:] = np.asarray(q, np.float32)[::-1] / 255; return out
 
 # ---------------------------------------------------------------- materials
-yel = mat("vinyl_yellow", (.53, .335, .002), .42, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
+yel = mat("vinyl_yellow", (.86, .585, .0025), .36, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
+for m_, k_ in ((yel, .28), (wht, .30)): [setattr(n.inputs["Strength"], "default_value", k_) for n in m_.node_tree.nodes if n.type == "NORMAL_MAP"]   # smooth vinyl: the grain only just breaks the highlight
 lam = mat("laminate", (.70, .655, .56), .22); edge = mat("edge", (.80, .50, .008), .30); blk = mat("lacquer", (.010, .009, .010), .22); scr = mat("screen", rough=.28, image=image("screen", screen_art()))
 fan = mat("straw", rough=.85, image=image("straw", straw_art())); sil = mat("silk", rough=.48, image=silk_img, two=True); prt = mat("print", rough=.8, image=image("print", atlas()), two=True)
 met = mat("steel", (.62, .60, .57), .25, 1); glass = mat("jar_glass", (.86, .93, .92), .06, alpha=.22); cry = mat("crystal", (.92, .95, 1.), .05, alpha=.62, emit=(1, .82, .55, .0001)); mir = mat("mirror", (.80, .72, .60), .06, 1); gilt = mat("gilt", (.36, .19, .062), .45, .55)
@@ -127,7 +128,7 @@ def frame_(d):
 def stem(S, pts, r, col, n=4, r1=None):
     pts = [np.array(p, float) for p in pts]; V = []
     for i, p in enumerate(pts): d, a, b = frame_(pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]); rr = r + ((r1 if r1 is not None else r) - r) * i / (len(pts) - 1); V += [p + rr * (cos(t) * a + sin(t) * b) for t in np.arange(n) * 2 * pi / n]
-    S.add(V, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(pts) - 1) for k in range(n)], col)
+    S.add(V, [((i + 1) * n + k, (i + 1) * n + (k + 1) % n, i * n + (k + 1) % n, i * n + k) for i in range(len(pts) - 1) for k in range(n)], col)
 def petal(S, p, d, up, L, w, cup, col, tip=.35, lo=False):
     d = np.array(d, float); up = np.array(up, float); s = np.cross(d, up); s /= max(1e-6, np.linalg.norm(s)); V = []
     if lo: q = [np.array(p) + d * L * t + up * L * cup * t * t + s * w * k / 2 for t, k in ((0, 0), (.6, -1), (1, 0), (.6, 1))]; return S.add(q, [(0, 3, 2, 1)], col)
@@ -152,7 +153,7 @@ chair_a, chair_b = [], []
 # ---------------------------------------------------------------- the yellow barrel chairs
 def chair(x, z, ry):
     """local frame: front looks +z; built around the origin on the floor, then moved"""
-    M = Matrix.Translation(P(x, F, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); parts = []; N = 34
+    M = Matrix.Translation(P(x, F, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); parts = []; N = 46
     # plan curve of the shell: straight arms, round back. returns point and outward direction
     def U(s, w=.265, back=.235, front=.235):
         a = abs(s); sg = 1 if s > 0 else -1; k = .36                                      # first k of each half is the round back
@@ -163,16 +164,16 @@ def chair(x, z, ry):
     # cross-section: up the inside, over the padded roll, down the outside
     for i in range(N + 1):
         s = -1 + 2 * i / N; p, n = U(s); p.y *= -1; n = Vector((n.x, -n.y, 0)); h = Hh(s); lean = .16 * (h - .556) + .020; row = []; T = .041 + .021 * crown(s)
-        sec = [(0, lowI, 0), (0, lowI + (h - lowI) * .33, .010), (0, lowI + (h - lowI) * .66, .012), (0, h - .045, .004), (-.004, h - .018, 0)] + [(T / 2 - (T / 2 + .006) * cos(t), h - .012 + .026 * sin(t), 0) for t in (.5, 1.1, 1.75, 2.4)] + [(T + .008, h - .030, 0), (T + .009, h - .058, 0), (T + .004, h - .078, 0), (T - .004, h - .082, 0), (T - .001, h - .092, 0), (T, lowO + (h - lowO) * .55, .004), (T - .010, lowO + (h - lowO) * .25, 0), (T - .022, lowO + .03, -.006), (T - .026, lowO, 0)]
+        sec = [(0, lowI + (h - .045 - lowI) * q_, float(np.interp(q_, (0, .38, .76, 1), (0, .010, .012, .004)))) for q_ in np.linspace(0, 1, 11)] + [(-.004, h - .018, 0)] + [(T / 2 - (T / 2 + .006) * cos(t), h - .012 + .026 * sin(t), 0) for t in (.5, 1.1, 1.75, 2.4)] + [(T + .008, h - .030, 0), (T + .009, h - .058, 0), (T + .004, h - .078, 0), (T - .004, h - .082, 0), (T - .001, h - .092, 0), (T, lowO + (h - lowO) * .55, .004), (T - .010, lowO + (h - lowO) * .25, 0), (T - .022, lowO + .03, -.006), (T - .026, lowO, 0)]
         for o, y, puff in sec: k = (y - lowI) / (h - lowI); q = p + n * (o + (-puff if o < T * .4 else puff) + lean * max(0, k) * (1.0 if abs(s) < .5 else 1 - ss(.5, .95, abs(s)) * .8)); q.x *= 1 - .17 * float(ss(.53, .80, y)); row.append(bm.verts.new((q.x, q.y, y)))
         rows.append(row)
     for i in range(N):
-        for j in range(len(rows[0]) - 1): f = bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])); f.material_index = 1 if j >= 13 else 0; [setattr(l[uv], "uv", (a * .035, l.vert.co.z)) for l, a in zip(f.loops, (i, i + 1, i + 1, i))]
+        for j in range(len(rows[0]) - 1): f = bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])); f.material_index = 1 if j >= 20 else 0; [setattr(l[uv], "uv", (a * .035, l.vert.co.z)) for l, a in zip(f.loops, (i, i + 1, i + 1, i))]
     for row in (rows[0], rows[-1]):                                                        # arm fronts, slightly pillowed
         c = sum((v.co for v in row), Vector()) / len(row); c.z -= .02; cv = bm.verts.new(c + Vector((0, -.012, 0))); mid = [bm.verts.new(v.co.lerp(c, .16) + Vector((0, -.010, 0))) for v in row]; L = len(row)
         for j in range(L): k = (j + 1) % L; f = bm.faces.new((row[j], row[k], mid[k], mid[j])); g = bm.faces.new((mid[j], mid[k], cv)); [setattr(l[uv], "uv", (l.vert.co.x, l.vert.co.z)) for q in (f, g) for l in q.loops]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new("shell"); bm.to_mesh(me); me.shade_smooth(); me.materials.append(yel); me.materials.append(wht); o = bpy.data.objects.new("chair_shell", me); bpy.context.collection.objects.link(o); o = subsurf(o, 1); parts.append(o)
-    piping = lambda pts, closed=False, r=.0045: parts.append(tube("piping", [(q[0], q[2], -q[1]) for q in pts], r, yel, 6, closed, res=2)); lo = [tuple(r[-1].co) for r in rows]; piping([(a, b, c + .004) for a, b, c in lo[::2]], r=.008); piping([tuple(r[13].co) for r in rows[::2]], r=.004)
+    piping = lambda pts, closed=False, r=.0045: parts.append(tube("piping", [(q[0], q[2], -q[1]) for q in pts], r, yel, 6, closed, res=2)); lo = [tuple(r[-1].co) for r in rows]; piping([(a, b, c + .004) for a, b, c in lo[::2]], r=.008); piping([tuple(r[20].co) for r in rows[::2]], r=.004)
     for row in (rows[0], rows[-1]): piping([(v.co.x, v.co.y - .004, v.co.z) for v in row[::2]] + [(row[-1].co.x, row[-1].co.y - .004, row[-1].co.z)])
     bm.free()
     # seat: a boxy cushion that follows the shell
@@ -238,8 +239,8 @@ for i, (x, z, r) in enumerate(((-.36, .24, 12), (-.29, .27, -18), (-.40, .30, 40
 # banana, clementines, two jars, white mug, red mug, the patterned pouch
 S = Soup(); bp = [np.array((tx(.235) + .085 * cos(t), TOP + .021 + .004 * abs(t - 1.57), tz(-.265) + .085 * sin(t) * .8)) for t in np.linspace(.35, 2.55, 11)]; R_ = [.005, .010, .0155, .0175, .018, .018, .0175, .016, .012, .007, .0045]
 V = []
-for i, p in enumerate(bp): d, a, b = frame_(bp[min(i + 1, 10)] - bp[max(i - 1, 0)]); V += [p + R_[i] * (cos(t) * a + sin(t) * b) for t in np.arange(7) * 2 * pi / 7]
-for i in range(10): S.add(V[i * 7:i * 7 + 14], [(k, (k + 1) % 7, 7 + (k + 1) % 7, 7 + k) for k in range(7)], (.72, .44, .03) if 0 < i < 9 else (.12, .08, .03))
+for i, p in enumerate(bp): d, a, b = frame_(bp[min(i + 1, 10)] - bp[max(i - 1, 0)]); V += [p + R_[i] * (cos(t) * a + sin(t) * b) for t in np.arange(12) * 2 * pi / 12]
+for i in range(10): S.add(V[i * 12:i * 12 + 24], [(12 + k, 12 + (k + 1) % 12, (k + 1) % 12, k) for k in range(12)], (.80, .55, .035) if 0 < i < 9 else (.16, .10, .035))
 S.out("banana", sat)
 tint(lathe("bowl", [(0, 0), (.045, 0), (.05, .006), (.085, .035), (.098, .055), (.095, .056), (.080, .038), (.045, .012), (0, .010)], (tx(.42), TOP, tz(.13)), sat, 36), (.52, .60, .58), sat)
 for i, (x, z, y) in enumerate(((-.035, .01, .038), (.032, .028, .038), (.012, -.038, .038), (.002, .004, .078))): tint(ball("clem", .032, (tx(.42) + x, TOP + y, tz(.13) + z), sat, 3, (1, .88, 1)), (.75, .23, .02), sat); tint(ball("clem_b", .004, (tx(.42) + x, TOP + y + .027, tz(.13) + z), vc, 1), (.12, .18, .04))

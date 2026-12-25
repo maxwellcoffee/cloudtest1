@@ -23,13 +23,20 @@ def t_plank(n=1024, N=8):
     ton = (1 + .85 * (np.array([.93, 1.18, .84, 1.03, 1.12, .80, .97, .90, 1.22, .86, 1.05, .95, .82, 1.10, 1.0, 1.15]) - 1))[pid]; warm = r.uniform(-.012, .012, 16)[pid]
     g1, g2, g3 = nse(n, n, 2.2, 14, 12, 1, 16), nse(n, n, 7, 60, 13, 1, 9), nse(n, n, 16, 120, 14, 1, 3); sh = lambda a: np.take_along_axis(a, ((np.arange(n)[:, None] + pid * 173) % n), 0); g1, g2, g3 = sh(g1), sh(g2), sh(g3)
     ring = np.sin(u * 17 + g3 * 2.4 + pid * 1.7); ring = np.sign(ring) * abs(ring) ** .7
-    c = tone((128, 120, 115), ton * (.98 + .028 * g1 + .050 * g2 + .038 * ring)); c = c + warm[..., None] * np.array([1.2, .3, -.9]); e = np.minimum(u, 1 - u) / N * n; d = np.minimum(np.minimum(abs(v - cut), v), 1 - v) * n; gap = np.minimum(S01(0, 1.9, e), S01(.2, 1.3, d)); c *= (.42 + .58 * gap)[..., None]
-    return image("plank_c", c), image("plank_n", nrm(gap * 1.5 + g1 * .05 + g2 * .07 + ring * .04, 1), True)
+    c = tone((85, 75, 67), ton * (.98 + .016 * g1 + .030 * g2 + .020 * ring)); c = c + warm[..., None] * np.array([.8, .2, -.6]); e = np.minimum(u, 1 - u) / N * n; d = np.minimum(np.minimum(abs(v - cut), v), 1 - v) * n; gap = np.minimum(S01(0, 1.9, e), S01(.2, 1.3, d)); c *= (.50 + .50 * gap)[..., None]
+    return image("plank_c", c), image("plank_n", nrm(gap * .55 + g1 * .022 + g2 * .034 + ring * .018, 1), True)
 def t_block(n=512):   # 0.8 m: slump block 40 x 10 cm under thick paint, the joints half filled
     y, x = np.mgrid[0:n, 0:n] / n; row = (y * 8).astype(int); fy = y * 8 - row; fx = (x * 2 + .5 * (row % 2)) % 1; wob = nse(n, n, 18, 80, 21) * .012; dy = np.minimum(fy, 1 - fy) * .1 + wob * .10; dx = np.minimum(fx, 1 - fx) * .4 + wob * .10
     fill = S01(-1.0, .9, nse(n, n, 60, 200, 22)); jy = 1 - S01(.002, .008, dy); jx = 1 - S01(.002, .008, dx); j = np.maximum(jy * (.25 + .75 * fill), jx * (.55 + .45 * fill)); h = -j * 2.4 + nse(n, n, 5, 22, 23) * .22 + nse(n, n, 40, 120, 24) * .5; return nrm(h, .8), 1 - .045 * j + .010 * nse(n, n, 30, 160, 25)
 def t_wood(n=512, seed=31):   # grain along x
     a, b = nse(n, n, 2, 12, seed, 14, 1), nse(n, n, 8, 60, seed + 1, 7, 1); return .97 + .09 * a + .10 * b, nrm(a * .28 + b * .30, 1)
+def t_beam(n=1024, seed=61):   # 1.6 m of painted beam, grain along x. Calm paint: what is left of the wood only shows from close up
+    a, b = nse(n, n, 2.5, 9, seed, 40, 1), nse(n, n, 10, 60, seed + 1, 14, 1); y, x = np.mgrid[0:n, 0:n]; r = np.random.default_rng(seed); h = np.zeros((n, n)); k = 1 + .012 * a + .016 * b; wrap = lambda d: np.minimum(d, n - d)
+    for _ in range(7):   # hairline cracks along the grain, a hand to an arm long, never straight
+        cx, cy, L = r.random() * n, r.random() * n, n * r.uniform(.05, .22); dx = (x - cx + n / 2) % n - n / 2; line = cy + 3 * np.sin(dx / 60 + cx) + 1.5 * np.sin(dx / 23); d = wrap(abs((y - line) % n)); m = np.exp(-(d / 1.1) ** 2) * S01(1, .6, abs(dx) / L); h -= m; k -= .22 * m
+    for _ in range(3):   # a knot under the paint
+        cx, cy, s = r.random() * n, r.random() * n, r.uniform(8, 15); d = np.hypot(wrap(abs(x - cx)) / 1.7, wrap(abs(y - cy))) / s; m = np.exp(-d ** 2); h += .8 * m * np.cos(d * 5); k -= .05 * m
+    return k, nrm(a * .05 + b * .10 + h * .5, 1)
 def t_rock(n=512, s=9, seed=41):   # gravel: rounded cells
     r = np.random.default_rng(seed); m = int(n / s); gy, gx = np.mgrid[0:m, 0:m]; px, py = (gx + r.random((m, m))) * n / m, (gy + r.random((m, m))) * n / m; yy, xx = np.mgrid[0:n, 0:n]; best = np.full((n, n), 1e9); sec = best.copy(); idn = np.zeros((n, n), int); cy, cx = (yy * m // n), (xx * m // n)
     for oy in (-1, 0, 1):
@@ -43,12 +50,12 @@ pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
 coK = nse(n5, n5, 2, 8, 58) * .5 + nse(n5, n5, 60, 240, 59); coC = image("concrete_c", tone((178, 168, 154), 1 + .035 * coK)); wdN = image("wood_n", wN, True)
-bmC = image("beam_c", tone((104, 40, 31), wK)); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
+bmK, bmH = t_beam(); bmC = image("beam_c", tone((132, 62, 51), bmK)); bmN = image("beam_n", bmH, True); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
 wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)
-low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.43, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.40, image=bmC, normal=wdN, scale=1.4)
-stucco = mat("stucco", rough=.95, image=stC, normal=stN, scale=.8); gravel = mat("gravel", rough=.97, image=grC, normal=grN, scale=1.25); conc = mat("concrete", rough=.93, image=coC, normal=stN, scale=.6); strength(conc, .35); steel = mat("steel", (.55, .54, .52), .30, 1.); brass = mat("brass", (.62, .42, .17), .28, 1.); glass = mat("glass", (.80, .88, .90), .04, alpha=.10, two=True); screen = mat("screen", (.05, .055, .06), .9, alpha=.34, two=True); slat = mat("blind", (.80, .79, .765), .50, two=False); props = vcol(rough=.7); wood = mat("bench_wood", (.36, .225, .125), .72, normal=wdN, scale=2)
+low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.43, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.34, image=bmC, normal=bmN, scale=1 / 1.6)
+stucco = mat("stucco", rough=.95, image=stC, normal=stN, scale=.8); gravel = mat("gravel", rough=.97, image=grC, normal=grN, scale=1.25); conc = mat("concrete", rough=.93, image=coC, normal=stN, scale=.6); strength(conc, .35); steel = mat("steel", (.55, .54, .52), .30, 1.); brass = mat("brass", (.62, .42, .17), .28, 1.); glass = mat("glass", (.80, .88, .90), .04, alpha=.10, two=True); screen = mat("screen", (.30, .31, .32), .9, alpha=.04, two=True); slat = mat("blind", (.80, .79, .765), .50, two=False); props = vcol(rough=.7); wood = mat("bench_wood", (.36, .225, .125), .72, normal=wdN, scale=2)
 
 # ------------------------------------------------------------------ the solid house as one clean skin (no doubled or hidden faces)
 def union(name, boxes, cls, extra=((), (), ()), fan=True):
@@ -146,9 +153,10 @@ def bar(o, s0, s1, y0, y1, t0, t1, m, bevel=.004, seg=1, name="bar", ry=0):
     s, t = (s0 + s1) / 2, (t0 + t1) / 2; return box(name, abs(s1 - s0), y1 - y0, abs(t1 - t0), (o["ax"] + o["ux"] * s + o["nx"] * t, y0, o["az"] + o["uz"] * s + o["nz"] * t), m, ry=math.degrees(math.atan2(-o["uz"], o["ux"])) + ry, bevel=bevel, seg=seg)
 def pt(o, s, y, t): return (o["ax"] + o["ux"] * s + o["nx"] * t, y, o["az"] + o["uz"] * s + o["nz"] * t)
 
+# w_livE lets the sun of world.js through in stripes: slats 20 to 25 degrees off its line; with 40 they would lie along it and let it all in
 # ---- windows: white slider in the outer half of the wall, blind in the inner half
 #      (casing width inside, [(from, to, how far down 0..1, tilt in degrees)], which half has the insect screen)
-WIN = {"w_livN": (0, [(0, 1, 1, 58)], 1), "w_livE": (0, [(0, 1, 1, 40)], 0), "w_livS": (0, [(0, 1, 1, 34)], 1), "w_longN": (.075, [(0, .5, .62, 26), (.5, 1, .0, 0)], 0), "w_longS": (.06, [(0, 1, .30, 48)], 1), "w_bedE": (0, [(0, 1, 1, 28)], 0), "w_bedN": (0, [(0, 1, 1, 60)], 1), "w_offS": (0, [(0, 1, .34, 44)], 0), "w_bath": (.045, [], 1)}
+WIN = {"w_livN": (0, [(0, 1, 1, 58)], 1), "w_livE": (0, [(0, 1, 1, 13)], 0), "w_livS": (0, [(0, 1, 1, 34)], 1), "w_longN": (.075, [(0, .5, .62, 26), (.5, 1, .0, 0)], 0), "w_longS": (.06, [(0, 1, .30, 48)], 1), "w_bedE": (0, [(0, 1, 1, 28)], 0), "w_bedN": (0, [(0, 1, 1, 60)], 1), "w_offS": (0, [(0, 1, .34, 44)], 0), "w_bath": (.045, [], 1)}
 PITCH, STACK, RAIL, CURB = .043, .0042, .018, .250
 def slats(o, s0, s1, down, tilt, live):
     d = -o["out"] or 1; tc = d * .041; top, H = o["y1"] - .058, o["y1"] - o["y0"] - .064; N = int((H - RAIL) / PITCH); full = N * PITCH; L = max(down * full, N * STACK); w = s1 - s0 - .012; parts = []; ry = math.degrees(math.atan2(-o["uz"], o["ux"])); a = -math.radians(tilt) * d
@@ -179,8 +187,8 @@ for o in opens:
         if k == net: screens.append(picture("net", b - a, y1 - y0 - 2 * F, screen, pt(o, (a + b) / 2, (y0 + y1) / 2, -d * .050), math.degrees(math.atan2(o["nx"] * d, o["nz"] * d))))
     f = d * H2; bar(o, s0 - (case + .012 if case else -.001), s1 + (case + .012 if case else -.001), y0 - .020, y0 + .004, d * .004, f + d * (.030 if case else .012), trim, .004, 2, name="sill")
     if case:
-        for a, b in ((s0 - case, s0 + .001), (s1 - .001, s1 + case)): bar(o, a, b, y0, y1, f - d * .004, f + d * .016, trim, .004, 2)
-        bar(o, s0 - case - .006, s1 + case + .006, y1 - .001, y1 + case, f - d * .004, f + d * .018, trim, .004, 2); bar(o, s0 - case, s1 + case, y0 - .065, y0 - .018, f - d * .004, f + d * .012, trim, .004, 2)
+        for a, b in ((s0 - case, s0 + .001), (s1 - .001, s1 + case)): bar(o, a, b, y0, y1, f - d * .004, f + d * .016, trim, .003, 2)
+        bar(o, s0 - case - .006, s1 + case + .006, y1 - .001, y1 + case, f - d * .004, f + d * .016, trim, .003, 2); bar(o, s0 - case, s1 + case, y0 - .065, y0 - .018, f - d * .004, f + d * .012, trim, .004, 2)
     g = -d * H2   # a plain raised band around it outside, with a sloping sill
     for a, b, c, e in ((s0 - .09, s0 + .001, y0 - .02, y1 + .09), (s1 - .001, s1 + .09, y0 - .02, y1 + .09), (s0, s1, y1 - .001, y1 + .0895)): bar(o, a, b, c, e, g + d * .004, g - d * .018, trim, 0)
     bar(o, s0 - .11, s1 + .11, y0 - .06, y0 - .001, g + d * .05, g - d * .045, trim, .008, 2)
@@ -198,8 +206,8 @@ def framed(o, top, wa, wb, proud=.018, extra_n=0):
     for sg, w in ((1, wa), (-1, wb)):
         if not w: continue
         lim = 2.95 if o["w"] == "mid" and sg == 1 else 2.5
-        for a, b in ((s0 - w - extra_n, s0 + .0005), (s1 - .0005, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .006, 2)
-        bar(o, s0, s1, top - .001, top + w, sg * (H2 - .003), sg * (H2 + proud - .001), trim, .006, 2)
+        for a, b in ((s0 - w - extra_n, s0 + .0005), (s1 - .0005, s1 + w)): bar(o, a, b, y0 if y0 else 0, top + w * .999, sg * (H2 - .003), sg * (H2 + proud), trim, .003, 2)
+        bar(o, s0, s1, top - .001, top + w, sg * (H2 - .003), sg * (H2 + proud), trim, .003, 2)
 # wall 'mid' runs south, so its +n looks west (the long room) and -n east (the living room)
 framed(O["o_wide"], 2.30, .085, .10, .022, .035); framed(O["o_din"], 2.16, .07, .09)
 for k in ("d_hall", "d_bed", "d_office", "d_bath"): framed(O[k], 2.17 if k != "d_hall" else 2.18, .062, .062)
@@ -236,6 +244,10 @@ box("bcdoor", .016, 1.98, .782, (-4.9265, .170, 4.90), trim, bevel=.003); knob((
 bz = [R["movement"]["z0"] + .3 + k * .95 for k in range(6)] + [R["dining"]["z0"] + .3 + k * .95 for k in range(5)]; BB = [(-4.931, -.069, 2.79, 2.96, z - .05, z + .05) for z in bz] + [(-2.56, -2.44, 2.805, 2.96, -4.931, 5.531)]
 BB += [(-4.931, -4.885, 2.815, 2.96, -4.931, 5.531), (-.115, -.069, 2.815, 2.96, -4.931, 5.531), (-4.931, -.069, 2.8255, 2.96, -4.931, -4.89), (-4.931, -.069, 2.8255, 2.96, 5.49, 5.531)]
 bo = union("beams", BB, lambda c, n: None if c[1] > 2.95 else beam, fan=False)
+for p in bo.data.polygons:   # the grain runs along the wood, on the ridge and the plates too
+    v = np.array([tuple(bo.data.vertices[i].co) for i in p.vertices]); d = np.ptp(v, 0)
+    if d[1] > d[0] and d[1] > d[2]:
+        for l in p.loop_indices: u = bo.data.uv_layers.active.data[l]; u.uv = (u.uv[1], u.uv[0]) if abs(p.normal.z) > .5 else u.uv
 mod(bo, "BEVEL", width=.006, segments=1, limit_method="ANGLE")
 for z in bz:   # their tails under the eaves
     for x0, x1 in ((.069, .46), (-5.46, -5.069)): box("tail", x1 - x0, .15, .095, ((x0 + x1) / 2, 2.80, z), beam, bevel=.005, seg=1)
