@@ -159,11 +159,17 @@ class Eye:
         def f(p):
             x = p[0] / s.R; rho = np.sqrt(p[1] ** 2 + p[2] ** 2); a = np.arctan2(p[1], p[2]); return np.maximum(np.maximum(a - s.U(x), s.L(x) - a) * rho, np.maximum((np.abs(x) - s.w) * s.R, np.maximum(-p[2] + .15 * s.R, np.maximum(s.R * .9 - np.sqrt(rho ** 2 + p[0] ** 2), np.sqrt(rho ** 2 + p[0] ** 2) - s.R - s.lid * 1.4))))
         V.local(f, s.c, s.R * 1.6, s.M, k=kc, op='sub')
-    def shut(s, P, amt=1., up=1., low=1.):
-        """Displacement that closes the lids by amt."""
+    def rim(s, V, r=None, k=.0025):
+        """Rolled edge along both lids, so the opening is a smooth cord and the lids overlap a little when shut. After carve()."""
+        r = r or s.lid * .5; q = s.R + s.lid * .5; x = np.linspace(-.985, .985, 19) * s.w
+        for f, sg in ((s.U, 1), (s.L, -1)): a = f(x) + sg * .55 * r / q; h = np.sqrt(1 - x ** 2); V.tube(np.c_[np.c_[x, h * np.sin(a), h * np.cos(a)] * q @ s.M.T + s.c, r * (.62 + .38 * np.sqrt(1 - (x / s.w) ** 2))], k=k, n=40)
+        V.local(lambda p: np.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2) - s.R * 1.005, s.c, s.R, k=0, op='sub')
+    def shut(s, P, amt=1.):
+        """Displacement that closes the lids by amt, a number or (upper, lower)."""
+        up, low = np.broadcast_to(amt, 2)
         p = s.loc(P); r = np.linalg.norm(p, axis=1); x = np.clip(p[:, 0] / s.R, -1.2, 1.2); a = np.arctan2(p[:, 1], p[:, 2]); u, l = s.U(x), s.L(x); c = l + s.close * (u - l) ; e = np.abs(x) > s.w
         near = step(s.R * 1.5, s.R * 1.2, r) * step(s.R * 1.12, s.R * .8, np.abs(p[:, 0]))
-        hi = (c - u) * step(1.15, 0, a - u) * up; lo = (c - l) * step(.9, 0, l - a) * low; da = np.where(a > (u + l) / 2, hi, lo) * near * amt; ca, sa = np.cos(da), np.sin(da)
+        hi = (c - u) * step(1.15, 0, a - u) * up; lo = (c - l) * step(.9, 0, l - a) * low; da = np.where(a > (u + l) / 2, hi, lo) * near; ca, sa = np.cos(da), np.sin(da)
         q = np.c_[p[:, 0], p[:, 1] * ca + p[:, 2] * sa, p[:, 2] * ca - p[:, 1] * sa]; return (q - p) @ s.M.T
 class Frame:
     """Sculpt in a turned local frame: same calls as Vol, coordinates local to origin c and rotation R."""
@@ -200,7 +206,7 @@ class Jaw:
     def close(s, P, k=1.):
         """Skin follows: lips meet, corners stay put, the chin swings fully."""
         a, rho = s.ang(P[:, 1], P[:, 2]); h = s.half(P[:, 0]); m = s.mid(P[:, 0]); al = a - m; al = np.where(al > np.pi, al - 2 * np.pi, al)
-        d = np.where(al >= h, 0, np.where(al > -h, h - al, s.turn - (s.turn - 2 * h) * np.exp(-np.maximum(-h - al, 0) / s.s))); d = d * step(-2.9, -1.9, a) * (1 if s.mask is None else s.mask(P)); th = d * k; return s.rigid(P, th)
+        d = np.where(al >= h, 0, np.where(al > -h, h - al, s.turn - (s.turn - 2 * h) * np.exp(-np.maximum(-h - al, 0) / s.s))); d = d * step(-2.9, -1.9, np.where((a > 0) & (al < 0), -3.1, a)) * (1 if s.mask is None else s.mask(P)); th = d * k; return s.rigid(P, th)
 def lips(V, J, r=.012, n=17, k=.012, out=0., up=1., low=1., inset=.98):
     """Rolls a lip along each edge of the open mouth. Returns the edge points (upper, lower)."""
     x = np.linspace(-1, 1, n) * J.xc * inset; E = []
@@ -224,7 +230,20 @@ def _get(me):
 def _mod(o, kind, **kw):
     m = o.modifiers.new('m', kind); [setattr(m, k, v) for k, v in kw.items()]; me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); old = o.data; o.data = me; bpy.data.meshes.remove(old); return o
 def subdiv(V, F, n):
-    o = _mod(_obj('s', V, F), 'SUBSURF', levels=n, render_levels=n); r = _get(o.data); bpy.data.objects.remove(o); return r
+    """Catmull-Clark, settled on the limit surface. Done here because the modifier needs several GB on these meshes."""
+    V = np.asarray(V, float); F = np.asarray(F, np.int64)
+    for _ in range(n):
+        k = F.shape[1]; q = len(V); a = F.ravel(); b = np.roll(F, -1, 1).ravel(); h = np.minimum(a, b) * q + np.maximum(a, b); u, e, c = np.unique(h, return_inverse=True, return_counts=True); del h; e0, e1 = u // q, u % q; f = V[F].mean(1); mid = (V[e0] + V[e1]) / 2; add = lambda i, x, m: np.stack([np.bincount(i, x[:, d], m) for d in range(3)], 1)
+        ep = (mid * 2 + add(e, np.repeat(f, k, 0), len(u))) / (2 + c)[:, None]; bd = c == 1; ep[bd] = mid[bd]; val = np.bincount(a, minlength=q)[:, None] + 1e-9; R = (add(a, mid[e], q) + add(b, mid[e], q)) / (2 * val); vp = (add(a, np.repeat(f, k, 0), q) / val + 2 * R + (val - 3) * V) / val
+        i = np.r_[e0[bd], e1[bd]]
+        if len(i): m = np.r_[mid[bd], mid[bd]]; w = np.bincount(i, minlength=q); z = w > 0; vp[z] = (V[z] + (add(i, m, q) / np.maximum(w, 1)[:, None])[z]) / 2
+        e = e.reshape(F.shape) + q; F = np.stack([F, e, np.repeat(np.arange(len(F))[:, None] + q + len(u), k, 1), np.roll(e, 1, 1)], 2).reshape(-1, 4); V = np.vstack([vp, ep, f])
+    if n:
+        q = len(V); E, D, val = np.zeros((q, 3)), np.zeros((q, 3)), np.bincount(F.ravel(), minlength=q)[:, None]
+        for i in range(4):
+            for d in range(3): E[:, d] += np.bincount(F[:, i], V[F[:, i - 1], d] + V[F[:, i - 3], d], q) / 2; D[:, d] += np.bincount(F[:, i], V[F[:, i - 2], d], q)
+        L = (val ** 2 * V + 4 * E + D) / np.maximum(val * (val + 5), 1); h = np.sort(np.stack([F.ravel(), np.roll(F, -1, 1).ravel()]), 0); h = h[0] * q + h[1]; u, c = np.unique(h, return_counts=True); o = np.zeros(q, bool); o[np.r_[u[c == 1] // q, u[c == 1] % q]] = True; V = np.where(o[:, None], V, L)
+    return V, F.astype(np.int32)
 def normals(V, F):
     F = np.asarray(F); T = F if F.shape[1] == 3 else np.vstack([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]; n = np.cross(b - a, c - a); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-20; N = np.zeros_like(V)
     for i, (p, q, r) in enumerate(((a, b, c), (b, c, a), (c, a, b))):
@@ -233,9 +252,9 @@ def normals(V, F):
     return N / (np.linalg.norm(N, axis=1)[:, None] + 1e-20)
 class Part:
     """paint(P, N) -> dict(d displacement, col rgb linear, rough, metal, glow)."""
-    def __init__(s, name, V, F, paint, tris, uv=1., low=None, sub=2, K=24, soft=3, charts=None, focus=None): s.focus = focus; s.sub, s.K, s.soft, s.charts = sub, K, soft, charts; s.name, s.V, s.F, s.paint, s.tris, s.uv, s.low = name, V, F, paint, tris, uv, low   # low: hand-made (V, triangles) in place of a decimated copy
+    def __init__(s, name, V, F, paint, tris, uv=1., low=None, sub=2, K=24, soft=3, charts=None, focus=None, dense=2.6): s.focus = focus; s.dense = dense; s.sub, s.K, s.soft, s.charts = sub, K, soft, charts; s.name, s.V, s.F, s.paint, s.tris, s.uv, s.low = name, V, F, paint, tris, uv, low   # low: hand-made (V, triangles) in place of a decimated copy
     def level(s, n):
-        V, F = subdiv(s.V, s.F, n) if n else (s.V, s.F); N = normals(V, F); one = np.ones(len(V), F4); global _shape; _shape = s.V.astype(F4); _cells.clear(); a = {}; C = 200000
+        V, F = subdiv(s.V, s.F, n) if n else (s.V, s.F); N = normals(V, F); one = np.ones(len(V), F4); global _shape; _shape = s.V.astype(F4); _cells.clear(); a = {}; C = 80000
         for i in range(0, len(V), C): b = s.paint(V[i:i + C], N[i:i + C]); m = len(V[i:i + C]); [a.setdefault(k, []).append((np.asarray(x) * np.ones((m, 3) if k == 'col' else m)).astype(F4)) for k, x in b.items()]
         a = {k: np.concatenate(x) for k, x in a.items()}; d = a.get('d', 0 * one)
         return V + N * d[:, None], F, dict(col=np.clip(a['col'], 0, 1), orm=np.c_[a['rough'] * one, a.get('metal', 0) * one, a.get('glow', 0) * one].clip(0, 1))
@@ -328,7 +347,7 @@ def thin(V, F, tris, focus=None, dense=2.6):
             o = _mod(o, 'DECIMATE', ratio=n / m, **kw)
         r = _get(o.data); bpy.data.objects.remove(o); return r
     if focus is None: return cut(V, F, tris)
-    V, F = cut(V, F, tris * 5); w = focus(V); goal = min(.7, w.mean() * dense); lo, hi, best = -8., 1., (9, None)
+    V, F = cut(V, F, tris * 5); w = focus(V); goal = min(.7, w.mean() * dense); lo, hi, best = -8., 2., (9, None)
     for _ in range(7):   # find the weight that gives the wanted share
         k = (lo + hi) / 2; r = cut(V, F, tris, w, 10 ** k); s = focus(r[0]).mean(); lo, hi = (k, hi) if s < goal else (lo, k)
         if abs(s - goal) < best[0]: best = (abs(s - goal), r)
@@ -343,18 +362,29 @@ def forge(parts, tex=1024, ao_spp=16, margin=.003, cage=.007):
     for p in parts:
         if p.low: v, f = p.low
         else:
-            V, F, c = p.level(1); v, f = thin(V, F, p.tris, p.focus); V = F = c = None
+            V, F, c = p.level(p.sub - 1); v, f = thin(V, F, p.tris, p.focus, p.dense); V = F = c = None
         lows.append((v, np.asarray(f))); log(p.name, 'low', len(f)); bpy.data.orphans_purge()
     n = np.cumsum([0] + [len(v) for v, _ in lows]); P = np.vstack([v for v, _ in lows]); T = np.vstack([f + n[i] for i, (_, f) in enumerate(lows)]); part = np.concatenate([np.full(len(v), i) for i, (v, _) in enumerate(lows)]); tp = part[T[:, 0]]
     if os.environ.get('UVONLY'): np.savez(f'{WORK}/uv_{parts[0].name}.npz', **{f'v{i}': a for i, (a, _) in enumerate(lows)}, **{f'f{i}': a for i, (_, a) in enumerate(lows)})
     lab, m0 = [], 0
     for p, (v, f) in zip(parts, lows): l = p.charts if p.charts is not None else charts(v, f, p.K, p.soft); lab.append(l + m0); m0 += l.max() + 1
     lab = np.concatenate(lab); log('charts', m0); k = np.array([p.uv for p in parts])[part][:, None]; X = P + np.c_[part * gap, 0 * part, 0 * part]; lo = _obj('low', X * k, T); lo.data.uv_layers.new(name='uv'); vl = bpy.context.view_layer; vl.objects.active = lo; lo.select_set(True)
-    ed = np.empty(len(lo.data.edges) * 2, np.int32); lo.data.edges.foreach_get('vertices', ed); ed = np.sort(ed.reshape(-1, 2), 1); q = len(P); e = np.sort(np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); h = e[:, 0].astype(np.int64) * q + e[:, 1]; l3 = np.tile(lab, 3); o = np.argsort(h); h, l3 = h[o], l3[o]; same = np.r_[h[1:] == h[:-1], False]; cut = np.zeros(len(h), bool); cut[same] = l3[same] != l3[np.flatnonzero(same) + 1]; lo.data.edges.foreach_set('use_seam', np.isin(ed[:, 0].astype(np.int64) * q + ed[:, 1], h[cut]))
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=True, margin=0); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin_method='FRACTION', margin=margin, rotate=True, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
-    uv = np.empty(len(lo.data.loops) * 2, F4); lo.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2); log('unwrapped', round(float(np.abs(np.linalg.det(uv[:, 1:] - uv[:, :1])).sum() / 2), 2), 'filled')
+    ed = np.empty(len(lo.data.edges) * 2, np.int32); lo.data.edges.foreach_get('vertices', ed); ed = np.sort(ed.reshape(-1, 2), 1); q = len(P); e = np.sort(np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); h = e[:, 0].astype(np.int64) * q + e[:, 1]; o = np.argsort(h); h = h[o]; same = np.r_[h[1:] == h[:-1], False]; W = X * k; area = np.linalg.norm(np.cross(W[T[:, 1]] - W[T[:, 0]], W[T[:, 2]] - W[T[:, 0]]), axis=1) / 2
+    for it in range(7):   # unwrap; if charts come out squashed, use the slower solver and split what is still bad
+        l3 = np.tile(lab, 3)[o]; cut = np.zeros(len(h), bool); cut[same] = l3[same] != l3[np.flatnonzero(same) + 1]; lo.data.edges.foreach_set('use_seam', np.isin(ed[:, 0].astype(np.int64) * q + ed[:, 1], h[cut])); lo.data.update()
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='MINIMUM_STRETCH' if it else 'ANGLE_BASED', fill_holes=True, iterations=20, margin=0); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+        uv = np.empty(len(lo.data.loops) * 2, F4); lo.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2).astype(float); m = lab.max() + 1; den = lambda: np.sqrt(np.bincount(lab, np.nan_to_num(np.abs(np.linalg.det(uv[:, 1:] - uv[:, :1])) / 2, nan=0), m) / (np.bincount(lab, area, m) + 1e-15)); dn = den(); ref = np.median(dn[dn > 0]); far = np.zeros(m); wide = np.zeros(m)
+        for c in np.unique(lab): I = lab == c; far[c] = np.ptp(np.nan_to_num(uv[I], nan=9e9).reshape(-1, 2), 0).max(); wide[c] = np.linalg.norm(np.ptp(W[T[I]].reshape(-1, 3), 0))
+        for c in np.flatnonzero((np.bincount(lab, minlength=m) > 0) & ((dn < ref * .4) | (dn > ref * 2.5) | (far > 3 * ref * wide) | (np.bincount(lab, ~np.isfinite(uv).all((1, 2)), m) > 0))):   # a chart the solver could not open: project it flat
+            I = np.flatnonzero(lab == c); q3 = W[T[I]]; nn = np.cross(q3[:, 1] - q3[:, 0], q3[:, 2] - q3[:, 0]).sum(0); _, _, vt = np.linalg.svd(np.r_[nn[None] / (np.linalg.norm(nn) + 1e-15)]); uv[I] = (q3 - q3.mean((0, 1))) @ vt[1:].T * ref
+        lo.data.uv_layers[0].data.foreach_set('uv', uv.astype(F4).ravel()); b = np.abs(np.linalg.det(uv[:, 1:] - uv[:, :1])) / 2; low = np.sqrt(b / (area + 1e-15)) < .5 * ref; tot = np.bincount(lab, area, m); bad = np.flatnonzero((np.bincount(lab, area * low, m) > .04 * tot) & (np.bincount(lab, minlength=m) > 12)); log('squashed charts', len(bad), 'area', round(float((area * low).sum() / area.sum()), 4))
+        if not len(bad) or (area * low).sum() < (.01 if it else .03) * area.sum(): break
+        if not it: continue
+        for c in bad: I = np.flatnonzero(lab == c); lab[I] = lab.max() + 1 + charts(P, T[I], 3, 2)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin_method='FRACTION', margin=margin, rotate=True, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+    uv = np.empty(len(lo.data.loops) * 2, F4); lo.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2); log('unwrapped', round(float(np.abs(np.linalg.det(uv[:, 1:] - uv[:, :1])).sum() / 2), 2), 'filled'); assert np.abs(np.linalg.det(uv[:, 1:] - uv[:, :1])).sum() > .5, 'the unwrap failed'
     if os.environ.get('UVONLY'):
-        from PIL import Image, ImageDraw; im = Image.new('RGB', (900, 900), (20, 20, 20)); dr = ImageDraw.Draw(im); C = np.random.default_rng(1).integers(60, 255, (m0, 3)); [dr.polygon([(float(a) * 900, (1 - float(b)) * 900) for a, b in t], fill=tuple(map(int, C[j]))) for t, j in zip(uv, lab)]; im.save(f'{WORK}/uv.png'); sys.exit()
+        from PIL import Image, ImageDraw; im = Image.new('RGB', (900, 900), (20, 20, 20)); dr = ImageDraw.Draw(im); C = np.random.default_rng(1).integers(60, 255, (lab.max() + 1, 3)); [dr.polygon([(float(a) * 900, (1 - float(b)) * 900) for a, b in t], fill=tuple(map(int, C[j]))) for t, j in zip(uv, lab)]; im.save(f'{WORK}/uv.png'); sys.exit()
     m = bpy.data.materials.new('bake'); m.use_nodes = True; nt = m.node_tree; ti = nt.nodes.new('ShaderNodeTexImage'); nt.nodes.active = ti; hm = bpy.data.materials.new('hi'); hm.use_nodes = True; h = hm.node_tree; h.nodes.clear(); at = h.nodes.new('ShaderNodeAttribute'); em = h.nodes.new('ShaderNodeEmission'); ou = h.nodes.new('ShaderNodeOutputMaterial'); h.links.new(at.outputs['Color'], em.inputs[0]); h.links.new(em.outputs[0], ou.inputs[0]); own = owner(uv, tp, tex)
     bk = sc.render.bake; bk.cage_extrusion = cage; bk.max_ray_distance = cage * 3; bk.margin = 8
     def bake(kind):
@@ -414,18 +444,18 @@ def corners(b, sel, poses):
     T, uv = b['T'][sel], b['uv'][sel]; c = np.c_[T.ravel(), np.round(uv.reshape(-1, 2) * 65535)].astype(np.int64); u, inv = np.unique(c, axis=0, return_inverse=True); vi = u[:, 0]; UV = u[:, 1:] / 65535.; UV = np.c_[UV[:, 0], 1 - UV[:, 1]]; N = {k: normals(p, b['T']) for k, p in poses.items()}
     base = poses['base']; return base[vi], N['base'][vi], UV, inv.reshape(-1, 3), {k: (p[vi], N[k][vi]) for k, p in poses.items() if k != 'base'}
 
-def deliver(name, parts, pose, poses, eyes, iris_tex, eye_at=None, q=(78, 74, 78), extra=None, iris_size=256, **k):
+def deliver(name, parts, pose, poses, eyes, iris_tex, eye_at=None, q=(78, 74, 78), extra=None, ao_min=0., **k):
     """Bake, pose, write play/demons/<name>.glb. Textures: colour, normal, AO/rough/metal, glow mask, eye colour, eye glow."""
     f = f'{WORK}/{name}_bake.npz'
     if os.environ.get('REUSE') and os.path.exists(f): z = np.load(f); b = dict(P=z['P'], T=z['T'], part=z['part'], uv=z['uv'], img={i: z['i_' + i] for i in ('col', 'orm', 'nor', 'ao')})
     else: b = forge(parts, **k); np.savez(f, P=b['P'], T=b['T'], part=b['part'], uv=b['uv'], **{'i_' + i: a.astype(np.float16) for i, a in b['img'].items()})
-    im = b['img']; g = Glb(); sm = lambda a, n: a.reshape(n, len(a) // n, n, len(a) // n, *a.shape[2:]).mean((1, 3)) if n < len(a) else a
+    im = b['img']; im['ao'] = np.maximum(im['ao'], ao_min); g = Glb(); sm = lambda a, n: a.reshape(n, len(a) // n, n, len(a) // n, *a.shape[2:]).mean((1, 3)) if n < len(a) else a
     tc = g.texture(webp(srgb(im['col'].astype(float)), q[0])); tn = g.texture(webp(im['nor'].astype(float), q[1])); to = g.texture(webp(sm(np.dstack([im['ao'], im['orm'][..., 0], im['orm'][..., 1]]).astype(float), 512), q[2])); tg = g.texture(webp(np.repeat(sm(im['orm'][..., 2:].astype(float), 512), 3, 2), 78))
     ei = iris_tex; ec = g.texture(webp(srgb(ei[..., :3]), 85)); eg = g.texture(webp(np.repeat(ei[..., 3:], 3, 2), 80))
     m = g.material(name='skin', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tc), metallicRoughnessTexture=dict(index=to)), normalTexture=dict(index=tn), occlusionTexture=dict(index=to), emissiveTexture=dict(index=tg), emissiveFactor=[1, 1, 1]); me = g.material(name='eye', pbrMetallicRoughness=dict(baseColorTexture=dict(index=ec), metallicFactor=0, roughnessFactor=.12), emissiveTexture=dict(index=eg), emissiveFactor=[1, 1, 1])
     Ps = {i: pose(b['P'], b['part'], **p) for i, p in poses.items()}; [log(i, 'moves up to', round(float(np.abs(p - Ps['base']).max()), 3)) for i, p in Ps.items()]
     P, N, UV, T, M = corners(b, np.ones(len(b['T']), bool), Ps); log('verts', len(P)); g.mesh('head', P, N, UV, T, m, S=.62, morph=M)
-    for i, E in enumerate(eyes): p, t, u = eyeball(E.R); g.mesh(f'eye{i}', p, normals(p, t), u, t, me, S=.08, at=E.c)
+    for i, E in enumerate(eyes): p, t, u = eyeball(E.R, getattr(E, 'cornea', .09)); g.mesh(f'eye{i}', p, normals(p, t), u, t, me, S=.08, at=E.c)
     if extra: extra(g, b, Ps, m)
     if eye_at: g.g['nodes'][0].setdefault('extras', {}).update(keys=list(poses), eyes=[[[round(float(v), 5) for v in eye_at(i, p)] for p in poses.values()] for i in range(len(eyes))])   # eye centres per shape key
     g.save(f'{OUT}/{name}.glb')

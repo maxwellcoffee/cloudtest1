@@ -1,7 +1,8 @@
 // Procedural locomotion: feet lock to the sand where they land, legs are solved with two-bone IK,
 // pelvis, spine and arms follow the gait phase, speed, turning, slope and wind.
 import * as THREE from 'three';
-import { height, normalAt, smooth, WIND } from './world.js';
+import { height, normalAt, smooth } from './world.js';
+import { WIND, windAt } from './wind.js';
 const { sin, cos, PI, abs, min, max, floor, hypot, sqrt, acos, exp } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Qn = () => new THREE.Quaternion();
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => min(b, max(a, x)), wrap = a => Math.atan2(sin(a), cos(a)), damp = (a, b, k, dt) => mix(a, b, 1 - exp(-k * dt));
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
@@ -10,25 +11,39 @@ export class Walker {
   constructor(gltf, scene, world, cfg = {}) {
     this.world = world; this.env = scene.environment; const man = this.man = new THREE.Group(), root = gltf.scene; man.add(root); scene.add(man); this.b = {}; this.base = {};
     root.traverse(o => { if (o.isBone) { this.b[o.name] = o; this.base[o.name] = { q: o.quaternion.clone(), p: o.position.clone() }; } });
+    this.lid = root.userData.lid ?? [.27, .05]; this.eyeEnv = root.userData.eyeEnv ?? 1.3; this.shut = 0;   // how far the lids turn in a blink (per person); shut = 1 holds the eyes closed
     this.materials(root); man.updateMatrixWorld(true);
     const at = n => man.worldToLocal(this.b[n].getWorldPosition(V())); this.at = at;
     this.leg = {}; for (const [s, sg] of [['L', 1], ['R', -1]]) { const h = at('upperleg01' + s), k = at('lowerleg01' + s), a = at('foot' + s); const fq = this.mq(this.b['foot' + s], Qn());
       const toe = at('toe2-1' + s), splay = Math.atan2(toe.x - a.x, toe.z - a.z); this.leg[s] = { sg, a: h.distanceTo(k), b: k.distanceTo(a), fq, splay, ankle: a.y, ball: hypot(toe.x - a.x, toe.z - a.z) + .015,
         pos: V(sg * .095, 0, 0), yaw: 0, from: V(), fromYaw: 0, to: V(), toYaw: 0, planted: true, w: 0, t: 0, dur: .4, pitch: 0, contact: false, order: null, heel: 0, hu: 0, ov: { w: 0, p: V(), q: Qn() }, pole: V(0, 0, 1), pw: 0 }; }
     this.rootBase = at('root'); this.pos = V(); this.vel = V(); this.yaw = 0; this.speed = 0; this.phase = 0; this.time = 0; this.turn = 0; this.acc = 0; this.pelY = 0; this.lean = V(); this.look = V(); this.blinkT = 2; this.moving = false; this.m = 0; this.j = 0;
-    this.body = [0, 0, 0, 0, 0, 0]; this.go = this.face = this.pin = this.stance = null; this.drive = V(); this.lift = this.air = this.hop = 0; this.steps = false; this.course = 0; this.measure();   // hooks for moves.js, see act() below
+    this.body = [0, 0, 0, 0, 0, 0]; this.go = this.face = this.pin = this.stance = null; this.drive = V(); this.lift = this.air = this.hop = 0; this.steps = false; this.course = 0; this.measure(); this.drape();   // hooks for moves.js, see act() below
     this.k = (this.leg.L.a + this.leg.L.b) / .86; this.phase0 = cfg.phase ?? 0; this.cloths = (cfg.cloths ?? []).map(c => new Cloth(scene, this, c)); this.findHair(); this.reset(0, 0, 0);
   }
   reset(x, z, yaw) { this.go = this.face = this.pin = null; this.onReset?.(); this.pos.set(x, height(x, z), z); this.yaw = this.course = yaw; for (const s of 'LR') { const l = this.leg[s]; this.home(l, l.pos); l.yaw = yaw; l.planted = true; l.order = null; } this.pelY = this.pos.y; this.speed = 0; this.vel.set(0, 0, 0); this.moving = false; }
   home(l, out, yaw = this.yaw) { const st = this.stance?.[l.sg > 0 ? 'L' : 'R'], x = st ? st[0] * this.k : l.sg * .098, z = st ? st[1] * this.k : l.sg * .035; out.set(this.pos.x + cos(yaw) * x + sin(yaw) * z, 0, this.pos.z - sin(yaw) * x + cos(yaw) * z); out.y = height(out.x, out.z); return out; }
-  materials(root) {
+  materials(root) { const tints = [];
     root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const n = o.material.name, m = o.material; m.envMap = this.env; m.envMapIntensity = 1.7; for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = 8;
       if (n.includes('skin')) { m.roughness = .50; m.normalScale.set(.9, .9);   // cheap subsurface: light wraps past the terminator, red furthest
-        m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'float dW=dot(geometryNormal,directLight.direction);vec3 wr=vec3(.30,.11,.06);vec3 irradiance=pow(clamp((vec3(dW)+wr)/(1.+wr),0.,1.),vec3(1.15))*directLight.color;')); }; }
-      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: 1.3 }); o.castShadow = false; }
-      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .62; m.envMapIntensity = .8; } if (/brow|lash|beard/.test(o.name)) o.castShadow = false; }
+        m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance=dotNL*directLight.color;float dW=dot(geometryNormal,directLight.direction);vec3 wr=vec3(.30,.11,.06),wrapped=pow(clamp((vec3(dW)+wr)/(1.+wr),0.,1.),vec3(1.15))*directLight.color;').replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += wrapped * BRDF_Lambert( material.diffuseColor );')); }; }
+      else if (n.includes('eye')) { o.material = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: .35, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: this.eyeEnv }); o.castShadow = false; }
+      else if (n.includes('hair')) { m.side = THREE.DoubleSide; m.roughness = .72; m.envMapIntensity = 1; if (n.includes('long')) { m.roughness = .48; m.envMapIntensity = .13; m.alphaTest = .36; m.transparent = false; m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; if (m.map) { strands(o.geometry); m.onBeforeCompile = silk; m.customProgramCacheKey = () => 'silk'; } } if (/brow|lash|beard/.test(o.name)) o.castShadow = false; }
       else if (n.includes('suit')) { m.side = THREE.DoubleSide; m.envMapIntensity = 1.35; m.roughness = .88; }
-      else if (n.includes('lens')) { o.castShadow = false; const a = m.opacity; o.material = new THREE.MeshPhysicalMaterial({ color: m.color, transparent: true, opacity: a, roughness: .06, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: 1.6, side: THREE.DoubleSide }); } });
+      else if (n.includes('lens')) { o.castShadow = false; const a = m.opacity; o.material = new THREE.MeshPhysicalMaterial({ color: m.color, transparent: true, opacity: a, roughness: .06, clearcoat: 1, clearcoatRoughness: .02, envMap: this.env, envMapIntensity: 1.6, side: THREE.DoubleSide });
+        if (m.color.r > 2 * m.color.b + .1) { const t = o.clone(); t.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(.90, .63, .13), transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }); tints.push([o, t]); const g = o.material; g.color.set(0); g.blending = THREE.AdditiveBlending; g.depthWrite = false; g.fog = false; g.envMapIntensity = 1; } } });
+    for (const [o, t] of tints) o.parent.add(t);   // amber glass multiplies what is behind it; the first copy only adds the gloss
+  }
+  // the skirt of a tunic or robe follows the thighs under it, so sitting and lunging don't push the trousers through the cloth
+  drape() {
+    let o = null; this.man.traverse(q => { if (q.isSkinnedMesh && /suit/.test(q.material.name)) o = q; }); if (!o) return; const g = o.geometry, P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, n = P.count, ix = g.index, id = new Map(), par = new Int32Array(n), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 4000)},${Math.round(P.getY(i) * 4000)},${Math.round(P.getZ(i) * 4000)}`; par[i] = i; if (id.has(k)) par[i] = id.get(k); else id.set(k, i); }
+    for (let i = 0; i < ix.count; i += 3) { const a = find(ix.getX(i)), b = find(ix.getX(i + 1)), c = find(ix.getX(i + 2)); par[b] = a; par[find(c)] = a; }
+    const lo = new Map(), hi = new Map(); for (let i = 0; i < n; i++) { const r = find(i), y = P.getY(i); lo.set(r, min(lo.get(r) ?? 9, y)); hi.set(r, max(hi.get(r) ?? -9, y)); }
+    const hip = this.at('upperleg01L').y, sh = this.at('upperarm01L').y, bones = o.skeleton.bones, arm = bones.map(b => /arm|wrist|finger|clav|shoulder|meta/.test(b.name)), legs = [], skirt = []; for (let i = 0; i < n; i++) { const r = find(i), y = P.getY(i); if (hi.get(r) > sh - .1) { if (y < hip + .10 && !arm[J.getX(i)]) skirt.push(i); } else if (lo.get(r) < hip - .3 && y < hip + .12 && y > hip - .36) legs.push(i); } if (!legs.length || !skirt.length) return;
+    const near = (x, y, z, sg) => { let b = -1, bd = 9; for (const j of legs) { const jx = P.getX(j); if (jx * sg < .012) continue; const dx = jx - x, dy = P.getY(j) - y, dz = P.getZ(j) - z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; b = j; } } return b; }, sum = new Map(), put = (j, k) => { if (k > 0) for (let q = 0; q < 4; q++) { const w = W.getComponent(j, q) * k, b = J.getComponent(j, q); if (w > 0) sum.set(b, (sum.get(b) ?? 0) + w); } };
+    const nw = []; for (const i of skirt) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 - smooth(hip - .10, hip + .045, y), l = smooth(-.05, .05, x); sum.clear(); put(i, 1 - k); const a = l > 0 ? near(max(x, .03), y, z, 1) : -1, b = l < 1 ? near(min(x, -.03), y, z, -1) : -1; if (a >= 0) put(a, k * l); if (b >= 0) put(b, k * (1 - l)); const t = [...sum].sort((p, q) => q[1] - p[1]).slice(0, 4), s = t.reduce((p, q) => p + q[1], 0) || 1; nw.push([i, t, s]); }
+    for (const [i, t, s] of nw) for (let q = 0; q < 4; q++) { J.setComponent(i, q, t[q]?.[0] ?? 0); W.setComponent(i, q, (t[q]?.[1] ?? 0) / s); } J.needsUpdate = W.needsUpdate = true;
   }
   // ---- model-space rotations on top of whatever the bone currently has
   mq(b, out) { out.copy(b.quaternion); for (let p = b.parent; p && p !== this.man; p = p.parent) out.premultiply(p.quaternion); return out; }
@@ -42,7 +57,7 @@ export class Walker {
   measure() { const at = this.at, R = this.rest = {}, unit = (a, b) => b.clone().sub(a).normalize(), orth = (v, d) => v.clone().addScaledVector(d, -v.dot(d)).normalize(), put = (n, d, side) => { R[n] = { d, s: side, q: this.mq(this.b[n], Qn()), i: basis(d, side, Qn()).invert() }; };
     for (const s of 'LR') { const S = at('upperarm01' + s), E = at('lowerarm01' + s), W = at('wrist' + s), H = at('upperleg01' + s), K = at('lowerleg01' + s), A = at('foot' + s), u = unit(S, E), f = unit(E, W), t = unit(H, K), c = unit(K, A); for (const n of ['upperarm01', 'upperarm02']) put(n + s, u, orth(Z, u)); for (const n of ['lowerarm01', 'lowerarm02']) put(n + s, f, orth(Z, f)); for (const n of ['upperleg01', 'upperleg02']) put(n + s, t, orth(Z, t)); for (const n of ['lowerleg01', 'lowerleg02']) put(n + s, c, orth(Z, c));
       const k3 = at('finger3-1' + s), h = unit(W, k3), kn = orth(at('finger2-1' + s).sub(at('finger5-1' + s)), h), palm = kn.clone().multiplyScalar(-FIST[s]).cross(h).normalize(); R['hand' + s] = { f: h, k: kn, p: palm, len: W.distanceTo(k3), q: this.mq(this.b['wrist' + s], Qn()), i: basis(h, palm, Qn()).invert() }; }
-    this.arm = { a: at('upperarm01L').distanceTo(at('lowerarm01L')), b: at('lowerarm01L').distanceTo(at('wristL')) }; this.shY = at('upperarm01L').y; this.headY = at('head').y; }
+    this.arm = { a: at('upperarm01L').distanceTo(at('lowerarm01L')), b: at('lowerarm01L').distanceTo(at('wristL')) }; this.shY = at('upperarm01L').y; this.headY = at('head').y; this.hipY = at('upperleg01L').y; }
   // turns a bone so it runs along dir with its hinge side toward side; k is its share of the twist
   aim(n, dir, side, k = 1) { const b = this.b[n], r = this.rest[n]; basis(dir, side, _q4).multiply(r.i).multiply(r.q); if (k < 1) { this.mq(b, _q3); _q2.copy(_q3).multiply(_q.copy(r.q).invert()); _a2.copy(r.d).applyQuaternion(_q2); _q3.premultiply(_q2.setFromUnitVectors(_a2, dir)); _q4.slerp(_q3, 1 - k); } this.setQ(b, _q4); }
 
@@ -78,11 +93,12 @@ export class Walker {
         if (!l.planted) { const w = fp >= duty ? (fp - duty) / (1 - duty) : 1; l.w = max(l.w, w); l.free = (1 - l.w) * (1 - duty) * per;
           const yw = this.yaw + this.turn * l.free * .8, ahead = v * l.free + v * duty * per * mix(.47, .36, j), wd = mix(face !== null ? .13 : .085, .055, j) * l.sg, cw = cr + this.turn * l.free * .8; l.to.set(P.x + sin(cw) * ahead + cos(yw) * wd, 0, P.z + cos(cw) * ahead - sin(yw) * wd); l.toYaw = yw; }
       } else {   // standing: finish the step, then shuffle only when a foot is out of place
+        if (this.steps && l.planted && !l.order && l.ex > .06 && !swinging) { this.home(l, _a); l.order = { x: _a.x, z: _a.z, yaw: this.yaw + this.toe(l), dur: .22, lift: .05 }; }   // left behind by a long lunge: it follows
         if (l.planted && l.order?.wait > 0) l.order.wait -= dt; else if (l.planted && l.order) { l.planted = false; l.from.copy(l.pos); l.fromYaw = l.yaw; l.w = 0; l.lift = l.pitch; } else if (l.planted && !pin && !this.steps) { this.home(l, _a); const e = hypot(l.pos.x - _a.x, l.pos.z - _a.z) + abs(wrap(l.yaw - this.yaw - this.toe(l))) * .13; if (e > .085 && !swinging) { l.planted = false; swinging = 1; l.from.copy(l.pos); l.fromYaw = l.yaw; l.w = 0; l.lift = l.pitch; } }
         if (!l.planted) { const o = l.order; l.w += dt / (o?.dur ?? (this.stance ? .30 : .42)); if (o) { l.to.set(o.x, 0, o.z); l.toYaw = o.yaw; } else { this.home(l, l.to); l.toYaw = this.yaw + this.toe(l); } }
       }
       if (!l.planted) {
-        const w = min(1, l.w), e = clamp(w - sin(2 * PI * w) / (2 * PI) * .72, 0, 1); l.pos.lerpVectors(l.from, l.to, e); const g = height(l.pos.x, l.pos.z), far = hypot(l.to.x - l.from.x, l.to.z - l.from.z), lift = l.order?.lift ?? min(.05 + .05 * far, .14) + .10 * j;
+        const w = min(1, l.w), w1 = l.order ? w ** 1.5 : w, e = clamp(w1 - sin(2 * PI * w1) / (2 * PI) * .72, 0, 1); l.pos.lerpVectors(l.from, l.to, e); const g = height(l.pos.x, l.pos.z), far = hypot(l.to.x - l.from.x, l.to.z - l.from.z), lift = l.order?.lift ?? min(.05 + .05 * far, .14) + .10 * j;
         l.pos.y = g + lift * sin(PI * w ** .8) ** 1.25 * (1 - .25 * w); l.yaw = l.fromYaw + wrap(l.toYaw - l.fromYaw) * smooth(.1, .9, w); const amp = clamp(far / .9, 0, 1.15) * max(0, along);
         const up = mix(l.lift, 1.02 * amp + .35 * j, smooth(0, .22, w)); l.pitch = mix(up, -.36 * amp * (1 - .55 * j), smooth(.18, .86, w));
         if (l.w >= 1) { l.planted = true; l.contact = true; l.pos.copy(l.to); l.pos.y = height(l.to.x, l.to.z); l.yaw = l.toYaw; l.order = null; this.onStep?.(l, s, v); }
@@ -99,7 +115,7 @@ export class Walker {
     const br = sin(T * 2 * PI / mix(3.6, 1.9, m)), mid = duty / 2, g = m;                                        // breathing, mid-stance phase
     const bob = mix(.021 * cos(4 * PI * (this.phase - mid)), -.042 * cos(4 * PI * (this.phase - mid)), j) * g, sway = .026 * cos(2 * PI * (this.phase - mid)) * g * (1 - .5 * j) + (1 - g) * .012 * sin(T * .55);
     this.lean.x = damp(this.lean.x, clamp(this.turn * v * .045, -.13, .13), 5, dt); this.lean.z = damp(this.lean.z, .035 * g + .13 * j + clamp(this.acc * .028, -.09, .11) + clamp(grade * .32, -.12, .2), 5, dt);
-    const calm = this.wind ?? 1, windF = calm * (WIND.x * sin(this.yaw) + WIND.z * cos(this.yaw)), windS = calm * (WIND.x * cos(this.yaw) - WIND.z * sin(this.yaw)), gust = .6 + .4 * sin(T * .5) * sin(T * .23 + 1);
+    const calm = this.wind ?? 1, windF = calm * (WIND.x * sin(this.yaw) + WIND.z * cos(this.yaw)), windS = calm * (WIND.x * cos(this.yaw) - WIND.z * sin(this.yaw)), gust = .35 + .55 * windAt(P.x, P.z, undefined, _air).g;   // the same gust that bows the plants around them
     this.lift = this.man.position.y - this.pelY - this.air;   // someone (a trampoline, a swing) raised the body since the last frame
     this.pelY = this.pin ? damp(this.pelY, P.y, 14, dt) : P.y > this.pelY + .4 || P.y < this.pelY - .4 ? P.y : damp(this.pelY, min(P.y, (L.L.pos.y + L.R.pos.y) / 2 * .5 + P.y * .5), 14, dt);
     this.man.position.set(P.x, this.pelY + (this.air = this.hop), P.z); this.man.rotation.y = this.yaw;
@@ -112,9 +128,9 @@ export class Walker {
     const ankles = () => { for (const s of 'LR') { const l = L[s]; normalAt(l.pos.x, l.pos.z, _n); const pitch = l.pitch + l.hu, pv = pitch >= 0 ? l.ball : -.055, yw = l.yaw - this.yaw + (l.sg * .05); l.q ??= Qn(); l.t3 ??= V();
       _q2.setFromUnitVectors(Y, _n.applyAxisAngle(Y, -this.yaw).lerp(Y, l.planted ? .1 : .6).normalize()); _q3.setFromAxisAngle(Y, yw - 0).premultiply(_q2); _q4.setFromAxisAngle(X, pitch); l.q.copy(_q3).multiply(_q4);
       _a.copy(l.pos).sub(this.man.position).applyAxisAngle(Y, -this.yaw); _b.set(0, 0, pv).applyQuaternion(_q3); _c.set(0, l.ankle - .012, -pv).applyQuaternion(l.q); l.t3.copy(_a).add(_b).add(_c); if (l.ov.w > 0) { l.t3.lerp(l.ov.p, l.ov.w); l.q.slerp(l.ov.q, l.ov.w); } } }; ankles();
-    if (held || this.steps) { setRoot(crouch); for (const s of 'LR') { const l = L[s]; const short = l.planted ? this.mp(B['upperleg01' + s], _a).distanceTo(l.t3) - (l.a + l.b) * .992 : 0; l.hu = clamp(damp(l.hu, max(0, l.hu + short / l.ball * 1.3 - (short < 0 ? .02 : 0)), short > 0 ? 45 : 14, dt), 0, 1.05); } ankles(); } else for (const s of 'LR') L[s].hu = damp(L[s].hu, 0, 12, dt);   // a leg at full stretch first lifts its heel
-    setRoot(crouch); for (let i = 0; i < (this.pin ? 0 : 3); i++) { let ex = 0; for (const s of 'LR') { const l = L[s], d = this.mp(B['upperleg01' + s], _a).distanceTo(l.t3); ex = max(ex, d - (l.a + l.b) * .9965); } if (ex <= 0) break; crouch += ex * 1.12; setRoot(crouch); }
-    this.dropS = damp(this.dropS ?? crouch, crouch, crouch > (this.dropS ?? 0) ? 40 : 10, dt); setRoot(this.dropS);
+    if (held || this.steps) { setRoot(crouch); for (const s of 'LR') { const l = L[s]; const short = l.planted && l.t3.z < this.rootBase.z + O[2] + .16 ? this.mp(B['upperleg01' + s], _a).distanceTo(l.t3) - (l.a + l.b) * .992 : 0; l.hu = clamp(damp(l.hu, max(0, l.hu + short / l.ball * 1.3 - (short < 0 ? .02 : 0)), short > 0 ? 45 : 14, dt), 0, 1.05); } ankles(); } else for (const s of 'LR') L[s].hu = damp(L[s].hu, 0, 12, dt);   // a leg at full stretch first lifts its heel
+    setRoot(crouch); for (let i = 0; i < (this.pin ? 0 : this.steps ? 1 : 3); i++) { let ex = 0; for (const s of 'LR') { const l = L[s]; if (this.steps && !l.planted) continue; const d = this.mp(B['upperleg01' + s], _a).distanceTo(l.t3); ex = max(ex, d - (l.a + l.b) * .9965); } if (ex <= 0) break; crouch += min(ex * 1.12, this.steps ? .09 : 9); setRoot(crouch); }
+    this.dropS = damp(this.dropS ?? crouch, crouch, crouch > (this.dropS ?? 0) ? 40 : 10, dt); setRoot(this.dropS); if (this.steps) for (const s of 'LR') { const l = L[s]; l.ex = l.planted ? this.mp(B['upperleg01' + s], _a).distanceTo(l.t3) - (l.a + l.b) : 0; }
     for (const s of 'LR') { const l = L[s], up = B['upperleg01' + s], lo = B['lowerleg01' + s], ft = B['foot' + s], H = this.mp(up, _h), K = this.mp(lo, _k); _d.copy(l.t3).sub(H); const d = clamp(_d.length(), held ? .16 : .35, (l.a + l.b) * .9985); _d.normalize();
       const ca = clamp((l.a * l.a + d * d - l.b * l.b) / (2 * l.a * d), -1, 1), sa = sqrt(1 - ca * ca), fy = (l.yaw - this.yaw) * .55; _e.set(sin(fy) + l.sg * .07, 0, cos(fy)); if (l.pw > 0) _e.lerp(l.pole, l.pw); _e.addScaledVector(_d, -_e.dot(_d)).normalize();
       _g.copy(H).addScaledVector(_d, l.a * ca).addScaledVector(_e, l.a * sa); this.rotQ(up, _q.setFromUnitVectors(_a.copy(K).sub(H).normalize(), _b.copy(_g).sub(H).normalize()));
@@ -133,23 +149,42 @@ export class Walker {
       const cu = .16 + .10 * g + .42 * j; _a.copy(this.mp(B['finger5-1' + s], _b)).sub(this.mp(B['finger2-1' + s], _c)).normalize(); _e.copy(_a); for (const f of '2345') for (const q of '123') this.add(`finger${f}-${q}${s}`, _e, FIST[s] * cu * (.8 + .1 * f)); }
     this.overlay?.(this, dt, lookYaw, lookPitch);   // moves.js layers sword work, sitting, reaching... on top of the gait
     // blinks
-    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0; for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, .27 * c + .015), this.add('orbicularis04' + s, _a, -.05 * c);
+    this.blinkT -= dt; if (this.blinkT < -.26) this.blinkT = 1.6 + Math.random() * 3.6; const bt = -this.blinkT, c = max(this.shut, bt > 0 ? smooth(0, .07, bt) * (1 - smooth(.1, .26, bt)) : 0); for (const s of 'LR') this.mq(B.head, _q2), _a.set(1, 0, 0).applyQuaternion(_q3.copy(_q2).multiply(this.hq ??= this.headBase())), this.add('orbicularis03' + s, _a, this.lid[0] * c + .015), this.add('orbicularis04' + s, _a, -this.lid[1] * c);
     this.man.updateMatrixWorld(true);
   }
   headBase() { let q = this.base.head.q.clone(); for (let p = this.b.head.parent; p && p !== this.man; p = p.parent) q.premultiply(this.base[p.name]?.q ?? p.quaternion); return q.invert(); }
 
   capsules() { const pt = n => this.b[n].getWorldPosition(V()), k = this.k, cap = [[pt('root'), pt('spine03'), .150 * k], [pt('spine03'), pt('spine01'), .150 * k], [pt('spine01'), pt('neck02'), .075 * k]]; for (const s of 'LR') cap.push([pt('clavicle' + s), pt('upperarm01' + s), .068 * k], [pt('upperarm01' + s), pt('lowerarm01' + s), .062 * k], [pt('upperleg01' + s), pt('lowerleg01' + s), .105 * k]); return cap; }
   soft(dt) { if (dt <= 0 || !(this.cloths.length || this.chains.length)) return; const cap = this.capsules(); for (const c of this.cloths) c.step(dt, this, cap); this.hair(dt, cap.slice(0, 3).concat(cap.filter((_, i) => i > 2 && i % 3 === 0))); }
-  // ---- long hair: chains of bones that swing, catch the wind and slide over the shoulders
-  findHair() { this.chains = []; for (let j = 0; this.b[`hair${j}_0`]; j++) { const bones = []; for (let k = 0; this.b[`hair${j}_${k}`]; k++) bones.push(this.b[`hair${j}_${k}`]); const n = bones.length, rest = bones.map((b, k) => k + 1 < n ? bones[k + 1].position.clone() : V(0, bones[k].position.length() || .07, 0)); this.chains.push({ bones, rest, len: rest.map(r => r.length()), p: null, o: null }); } }
+  // ---- long hair: heavy and settled. Each chain of bones keeps its styled shape, carried by the head at the roots and by the back and shoulders further down;
+  //      the only freedom is a small, well damped lag when she speeds up, bounces or turns.
+  findHair() {
+    this.chains = []; if (!this.b.hair0_0) return; const inv = b => new THREE.Matrix4().copy(b.matrixWorld).invert(), hi = inv(this.b.head), si = inv(this.b.spine01), cap = this.hairCaps(this.capsules());
+    for (let j = 0; this.b[`hair${j}_0`]; j++) {
+      const bones = []; for (let k = 0; this.b[`hair${j}_${k}`]; k++) bones.push(this.b[`hair${j}_${k}`]);
+      const N = bones.length, rest = bones.map((b, k) => k + 1 < N ? bones[k + 1].position.clone() : V(0, bones[k].position.length() || .07, 0)), w = bones.map(b => b.getWorldPosition(V())); w.push(bones[N - 1].localToWorld(rest[N - 1].clone()));
+      this.chains.push({ bones, rest, dir: rest.map(r => r.clone().normalize()), len: rest.map(r => r.length()), hp: w.map(p => p.clone().applyMatrix4(hi)), sp: w.map(p => p.clone().applyMatrix4(si)), p: w.map(p => p.clone()), t: w.map(() => V()), v: w.map(() => V()), e: w.map(() => V()), u: w.map(() => V()), n: 0,
+        R: cap.map(([a, b, r]) => w.map(p => min(r, segDist(p, a, b) * .96))) });
+    }
+  }
+  hairCaps(c) { return c.slice(0, 3).concat(c.filter((_, i) => i > 2 && i % 3 === 0)); }
   hair(dt, cap) {
-    if (!this.chains.length) return; const T = this.time, h = 1 / 90; this.ht = min((this.ht ?? 0) + dt, 4 * h); const n = floor(this.ht / h); this.ht -= n * h; const hq = this.b.head.getWorldQuaternion(Qn()), sq = this.b.spine01.getWorldQuaternion(Qn());
-    for (const c of this.chains) { const N = c.bones.length, root = c.bones[0].getWorldPosition(V()); if (!c.p || c.p[0].distanceTo(root) > 1.5) { c.p = [root.clone()]; for (let k = 0; k < N; k++) c.p.push(c.bones[k].localToWorld(c.rest[k].clone())); c.o = c.p.map(q => q.clone()); c.sh = c.p.slice(1).map((q, k) => q.clone().sub(c.p[k]).applyQuaternion(_q.copy(sq).invert())); }
-      for (let it = 0; it < n; it++) { c.o[0].copy(c.p[0]); c.p[0].lerp(root, 1 / (n - it)); const rd = _e.copy(c.p[0]).sub(c.o[0]); for (let k = 1; k <= N; k++) { const p = c.p[k], o = c.o[k], ph = p.x * 6 + p.y * 5 - T * 6; _a.copy(p).sub(o).sub(rd).multiplyScalar(.95).addScaledVector(rd, .990); o.copy(p); p.add(_a); const g = (.55 + .45 * sin(ph)) * (1.1 + .9 * sin(T * .8)) * (k / N); p.x += WIND.x * g * 1.7 * h * h; p.z += WIND.z * g * 1.7 * h * h; p.y -= 9.8 * h * h;
-            _b.copy(c.sh[k - 1]).applyQuaternion(sq).add(c.p[k - 1]); p.lerp(_b, .055 * (1 - .55 * k / N)); }   // styled shape pulls back gently
-        for (let r = 0; r < 3; r++) { for (let k = 1; k <= N; k++) { const L = c.len[k - 1]; _d.copy(c.p[k]).sub(c.p[k - 1]); const d = _d.length() || 1e-5; c.p[k].addScaledVector(_d, (L - d) / d); }
-          for (const [a, b, R] of cap) { _d.copy(b).sub(a); const L2 = _d.lengthSq(); for (let k = 1; k <= N; k++) { const p = c.p[k], t = clamp(_a.copy(p).sub(a).dot(_d) / L2, 0, 1); _a.addScaledVector(_d, -t); const q = _a.length(); if (q < R) p.addScaledVector(_a, R / (q || 1e-5) - 1); } } } }
-      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); _a.copy(c.rest[k]).normalize(); _b.copy(c.p[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(_a, _b)); b.updateWorldMatrix(false, false); } }
+    if (!this.chains.length) return; dt = max(dt, .001); const T = this.time, hm = this.b.head.matrixWorld, sm = this.b.spine01.matrixWorld, sub = max(1, Math.ceil(dt * 120)), h = dt / sub, W = 8.5, D = 2 * .8 * W, gale = .35 + 1.3 * windAt(this.pos.x, this.pos.z, undefined, _air).g;
+    for (const c of this.chains) {
+      const N = c.bones.length, P = c.p;
+      for (let k = 0; k <= N; k++) {
+        const s = k / N, lie = .88 * smooth(.12, .75, s); _a.copy(c.hp[k]).applyMatrix4(hm); _b.copy(c.sp[k]).applyMatrix4(sm); _a.lerp(_b, lie);   // where this point rests now
+        const t = c.t[k], v = c.v[k], e = c.e[k], u = c.u[k]; if (!c.n || t.distanceToSquared(_a) > .25) { t.copy(_a); v.set(0, 0, 0); e.set(0, 0, 0); u.set(0, 0, 0); }
+        _c.copy(_a).sub(t).divideScalar(dt); _d.copy(_c).sub(v).divideScalar(dt); const g = _d.length(); if (g > 25) _d.multiplyScalar(25 / g); v.copy(_c); t.copy(_a);
+        for (let i = 0; i < sub; i++) { u.addScaledVector(_d, -h).addScaledVector(e, -W * W * h).multiplyScalar(1 / (1 + D * h)); e.addScaledVector(u, h); }
+        if (!k) { P[0].copy(_a); continue; }
+        const L = .045, m = .34 * s * sqrt(s) / (1 + e.length() * .34 / L), br = .0022 * gale * (this.wind ?? 1) * s * s * sin(T * .9 + c.hp[0].x * 25); P[k].copy(_a).addScaledVector(e, m); P[k].x += WIND.x * br; P[k].z += WIND.z * br;
+        for (let i = 0; i < cap.length; i++) { const [a, b] = cap[i], R = c.R[i][k]; _d.copy(b).sub(a); _e.copy(P[k]).sub(a); _e.addScaledVector(_d, -clamp(_e.dot(_d) / _d.lengthSq(), 0, 1)); const q = _e.length(); if (q < R) P[k].addScaledVector(_e, R / (q || 1e-5) - 1); }
+        _d.copy(P[k]).sub(P[k - 1]); P[k].copy(P[k - 1]).addScaledVector(_d, c.len[k - 1] / (_d.length() || 1e-5));
+      }
+      c.n++;
+      for (let k = 0; k < N; k++) { const b = c.bones[k]; b.quaternion.copy(this.base[b.name].q); b.updateWorldMatrix(false, false); _b.copy(P[k + 1]).sub(b.getWorldPosition(_c)).normalize(); b.getWorldQuaternion(_q).invert(); _b.applyQuaternion(_q); b.quaternion.multiply(_q2.setFromUnitVectors(c.dir[k], _b)); b.updateWorldMatrix(false, false); }
+    }
   }
 }
 
@@ -160,11 +195,11 @@ class Cloth {
     const g = new THREE.PlaneGeometry(1, 1, cols - 1, rows - 1), o = this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: .95, envMap: me.env, envMapIntensity: 1.7 })); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o);
   }
   step(dt, me, cap) {
-    const { W, H, sx, sy, bone, pins } = this, N = W * H, h = 1 / 120, T = me.time; bone.localToWorld(_a.copy(pins[0]));
+    const { W, H, sx, sy, bone, pins } = this, N = W * H, h = 1 / 120, T = me.time; bone.localToWorld(_a.copy(pins[0])); const A = windAt(_a.x, _a.z, undefined, _air), gu = this.wind * (me.wind ?? 1), ux = A.x * gu, uz = A.z * gu;
     if (!this.p || hypot(this.p[0] - _a.x, this.p[2] - _a.z) > 1.5) { this.p = new Float32Array(N * 3); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { bone.localToWorld(_a.copy(pins[x])); this.p.set([_a.x, _a.y - y * sy, _a.z], (y * W + x) * 3); } this.o = this.p.slice(); }
     const p = this.p, o = this.o; this.t = min(this.t + dt, 5 * h);
-    while (this.t >= h) { this.t -= h; const gu = this.wind * (me.wind ?? 1) * (.8 + 1.6 * (.5 + .5 * sin(T * .9)) * (.6 + .4 * sin(T * 2.7 + 1)));
-      for (let i = W; i < N; i++) { const k = i * 3, ph = p[k] * 9 + p[k + 1] * 11 + p[k + 2] * 9 - T * 9, tu = 1 + 1.1 * sin(ph), vx = (p[k] - o[k]) / h, vy = (p[k + 1] - o[k + 1]) / h, vz = (p[k + 2] - o[k + 2]) / h; o[k] = p[k]; o[k + 1] = p[k + 1]; o[k + 2] = p[k + 2]; p[k] += vx * h * .994 + (WIND.x * gu * tu - vx) * 1.4 * h * h; p[k + 1] += vy * h * .994 + (-9.8 - vy * 1.2) * h * h; p[k + 2] += vz * h * .994 + (WIND.z * gu * tu - vz) * 1.4 * h * h; }
+    while (this.t >= h) { this.t -= h;
+      for (let i = W; i < N; i++) { const k = i * 3, ph = p[k] * 9 + p[k + 1] * 11 + p[k + 2] * 9 - T * 9, tu = 1 + 1.1 * sin(ph), vx = (p[k] - o[k]) / h, vy = (p[k + 1] - o[k + 1]) / h, vz = (p[k + 2] - o[k + 2]) / h; o[k] = p[k]; o[k + 1] = p[k + 1]; o[k + 2] = p[k + 2]; p[k] += vx * h * .994 + (ux * tu - vx) * 1.4 * h * h; p[k + 1] += vy * h * .994 + (-9.8 - vy * 1.2) * h * h; p[k + 2] += vz * h * .994 + (uz * tu - vz) * 1.4 * h * h; }
       for (let i = 0; i < W; i++) { bone.localToWorld(_a.copy(pins[i])); p[i * 3] = o[i * 3] = _a.x; p[i * 3 + 1] = o[i * 3 + 1] = _a.y; p[i * 3 + 2] = o[i * 3 + 2] = _a.z; }
       const link = (a, b, r, k) => { a *= 3; b *= 3; const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-5, wa = a < W * 3 ? 0 : 1, wb = b < W * 3 ? 0 : 1; if (!(wa + wb)) return; const f = (d - r) / d * k / (wa + wb); p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa; p[b] -= dx * f * wb; p[b + 1] -= dy * f * wb; p[b + 2] -= dz * f * wb; };
       for (let it = 0; it < 6; it++) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (y) link(i - W, i, sy, 1); if (x) link(i - 1, i, sx, .9); if (x && y) { link(i - W - 1, i, hypot(sx, sy), .3); link(i - W, i - 1, hypot(sx, sy), .3); } if (y > 1) link(i - 2 * W, i, 2 * sy, .08); }
@@ -173,5 +208,31 @@ class Cloth {
     this.mesh.geometry.attributes.position.array.set(p); this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
   }
 }
+const segDist = (p, a, b) => { const d = b.clone().sub(a), q = p.clone().sub(a); return q.addScaledVector(d, -clamp(q.dot(d) / d.lengthSq(), 0, 1)).length(); };
+// black hair: two highlights that run across the strands instead of a plastic sheen. The strand direction is worked out once per vertex from the texture's long axis.
+function strands(g) {
+  const p = g.attributes.position, uv = g.attributes.uv, ix = g.index, t = new Float32Array(p.count * 3), a = V(), b = V(), c = V();
+  for (let i = 0; i < ix.count; i += 3) { const A = ix.getX(i), B = ix.getX(i + 1), C = ix.getX(i + 2); a.fromBufferAttribute(p, A); b.fromBufferAttribute(p, B).sub(a); c.fromBufferAttribute(p, C).sub(a); const u1 = uv.getX(B) - uv.getX(A), v1 = uv.getY(B) - uv.getY(A), u2 = uv.getX(C) - uv.getX(A), v2 = uv.getY(C) - uv.getY(A), s = Math.sign(u1 * v2 - u2 * v1) || 1;
+    a.copy(c).multiplyScalar(u1).addScaledVector(b, -u2).multiplyScalar(s).normalize(); for (const k of [A, B, C]) { t[k * 3] += a.x; t[k * 3 + 1] += a.y; t[k * 3 + 2] += a.z; } }
+  g.setAttribute('strand', new THREE.BufferAttribute(t, 3));
+}
+function silk(s) {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 strand;varying vec3 vStrand;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+#ifdef USE_SKINNING
+vStrand=normalMatrix*(skinMatrix*vec4(strand,0.)).xyz;
+#else
+vStrand=normalMatrix*strand;
+#endif`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStrand;vec3 hT;float hJ;').replace('#include <lights_fragment_begin>', `hT=normalize(vStrand-normal*dot(vStrand,normal)+vec3(0.,1e-5,0.));hJ=clamp(sampledDiffuseColor.r/.0148-.5,-.5,.5);
+#include <lights_fragment_begin>`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+{vec3 up=normalize((viewMatrix*vec4(.0,1.,.0,0.)).xyz),H=normalize(up+geometryViewDir*1.2),E=irradiance;   // the same sheen from the open sky, so black hair keeps its strands in the shade
+#if defined(RE_IndirectSpecular)
+E+=iblIrradiance*7.7;
+#endif
+float a=dot(normalize(hT+normal*(.05+.30*hJ)),H),k=pow(max(1.-a*a,0.),34.)*smoothstep(-.2,.7,dot(normal,up));
+reflectedLight.indirectSpecular+=dot(E,vec3(.3333))*RECIPROCAL_PI*vec3(1.,.99,.985)*(.0130*(.06+1.9*(hJ+.5)*(hJ+.5))+.024*k*(.3+1.4*(hJ+.5)));}`).replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `{vec3 H=normalize(directLight.direction+geometryViewDir);float w=smoothstep(-.15,.55,dot(geometryNormal,directLight.direction));
+float a=dot(normalize(hT+geometryNormal*(.10+.26*hJ)),H),b=dot(normalize(hT-geometryNormal*(.14-.20*hJ)),H);float s1=pow(max(1.-a*a,0.),70.),s2=pow(max(1.-b*b,0.),13.);
+reflectedLight.directSpecular+=directLight.color*w*(vec3(.0135)*s1*(.25+1.5*(hJ+.5))+vec3(.0018)*s2*(.6+.8*(hJ+.5)));}`));
+}
 const _m = new THREE.Matrix4(), _z = V(), _a2 = V(), _h2 = V(), _h3 = V(); function basis(d, s, out) { _z.crossVectors(d, s); return out.setFromRotationMatrix(_m.makeBasis(d, s, _z)); }
-const FIST = { L: 1, R: -1 }, _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _g = V(), _h = V(), _k = V(), _n = V(), _p = Qn(), _q = Qn(), _q2 = Qn(), _q3 = Qn(), _q4 = Qn();
+const FIST = { L: 1, R: -1 }, _air = {}, _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _g = V(), _h = V(), _k = V(), _n = V(), _p = Qn(), _q = Qn(), _q2 = Qn(), _q3 = Qn(), _q4 = Qn();

@@ -23,7 +23,7 @@ for k in range(1500):                                # terry: thousands of littl
 terry_n = image("terry_n", nmap(loops, 1.5), True); terry_c = image("terry_c", np.repeat((.62 + .38 * loops)[..., None], 3, 2))
 weave = .5 + .25 * np.sin(xx / T * 2 * pi * 40) * np.where(np.sin(yy / T * 2 * pi * 40) > 0, 1, -1) + .5 * noise(T, T, (6, 40), 5); weave_n = image("weave_n", nmap(weave, .55), True)
 porc = mat("porcelain", L(232, 230, 226), .16); acryl = mat("tub", L(226, 224, 217), .22); cream = mat("counter", L(232, 226, 212), .20)
-panel = mat("surround", L(214, 206, 192), .34); steel = mat("steel", L(172, 168, 162), .30, 1.); chrome = mat("chrome", L(220, 220, 222), .10, 1.)
+panel = mat("surround", L(236, 233, 226), .34); steel = mat("steel", L(172, 168, 162), .30, 1.); chrome = mat("chrome", L(220, 220, 222), .10, 1.)
 W = noise(512, 512, (3, 60), 11, 4); W2 = noise(512, 512, 5, 12); W3 = noise(512, 512, (8, 90), 13, 3); worn = np.clip((W3 - .60) * 6, 0, 1) * np.clip((W2 - .52) * 5, 0, 1)
 wood = np.array([.074, .048, .056]) * (.62 + .75 * W[..., None]) + worn[..., None] * np.array([.15, .075, .06])
 espresso = mat("espresso", (.02, .012, .012), .42, image=image("espresso", wood), scale=1.6)
@@ -33,9 +33,9 @@ def terrycol(name, c):                               # one material per towel co
     im = image(name + "_c", (np.array([((12.92 * q) if q < .0031 else 1.055 * q ** (1 / 2.4) - .055) for q in c])[None, None] * (.80 + .24 * loops[..., None])).astype(np.float32)); return mat(name, c, .95, image=im, normal=terry_n, two=True, scale=9)
 orchid, magenta, white_t = terrycol("t_orchid", L(206, 82, 204)), terrycol("t_magenta", L(190, 12, 126)), terrycol("t_white", L(236, 228, 218))
 cotton = mat("cotton", L(232, 226, 216), .92, normal=weave_n, two=True, scale=7)
-H = 256; v = np.linspace(0, 1, H)[:, None]; ombre = np.array([244, 164, 184]) * (1 - v) + np.array([252, 152, 148]) * v; ombre = np.repeat(ombre[:, None], 64, 1) / 255 * (.96 + .08 * noise(H, 64, (3, 8), 21)[..., None]); hem = np.zeros(H); hem[int(H * .020)] = hem[int(H * .968)] = 1; ombre *= (1 - .20 * hem)[:, None, None]
+H = 256; v = np.linspace(0, 1, H)[:, None]; vk = .12 * v + .88 * v ** 3.2; ombre = np.array([232, 134, 162]) * (1 - vk) + np.array([246, 112, 106]) * vk; ombre = np.repeat(ombre[:, None], 64, 1) / 255 * (.96 + .08 * noise(H, 64, (3, 8), 21)[..., None]); hem = np.zeros(H); hem[int(H * .020)] = hem[int(H * .968)] = 1; ombre *= (1 - .20 * hem)[:, None, None]
 pink = mat("curtain", (.8, .3, .3), .62, image=image("ombre", ombre), two=True)
-amber = mat("amber", L(240, 136, 8), .08, alpha=.66); clear = mat("clear", L(214, 226, 218), .06, alpha=.34); water = mat("water", L(188, 216, 200), .05, alpha=.52)
+amber = mat("amber", L(240, 136, 8), .08, alpha=.82); clear = mat("clear", L(214, 226, 218), .06, alpha=.34); water = mat("water", L(172, 214, 190), .05, alpha=.52)
 matte, gloss = vcol(), vcol("gloss", .22); leafm = vcol("leaf", .5, True); dark = mat("darkglass", L(26, 20, 34), .10)
 ledg, ledr = mat("led_g", (0, 0, 0), .5, emit=(.05, 1, .25, 5)), mat("led_r", (0, 0, 0), .5, emit=(1, .06, .04, 4)); rose = mat("roseglass", L(236, 150, 178), .10)
 flame_m = mat("flame", (1, .55, .15), .5, emit=(1, .50, .12, 14))
@@ -51,6 +51,7 @@ def loft(name, rings, m, cap0=False, cap1=False, deg=48, closed=True, uv=1.):
             except ValueError: pass
     if cap0: bm.faces.new(R[0][::-1])
     if cap1: bm.faces.new(R[-1])
+    if closed and (cap0 and cap1 or math.dist(rings[0][0], rings[-1][0]) < 1e-6) and bm.calc_volume(signed=True) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)     # a closed body always looks outwards
     uvbox(bm, uv); o = from_bm(name, bm, m); sharp(o, deg); return o
 def flip(o): o.data.flip_normals(); return o
 def rrect(x0, x1, z0, z1, r, y, nx=10, nz=40, nc=8):
@@ -86,7 +87,7 @@ def inner(a, y, r, n=0., s=0., b=0.):                                           
         k = smooth(TX1 - .26, TX1 - .10, x) * pad(z) * .062; x -= k; out.append((x, y(x, z) if callable(y) else yy, z))
     return out
 O_ = lambda i, y, r: rrect(TX0 - .0, TX1 - i, TZ0, TZ1, r, y)
-rings = [O_(.040, F + .001, .002), O_(.034, F + .03, .002), O_(.022, RIM - .085, .002), O_(.016, RIM - .058, .002), O_(.003, RIM - .044, .004), O_(.000, RIM - .030, .006), O_(.001, top(-.014), .008), O_(.006, top(-.004), .010), O_(.016, top(0), .012), O_(.030, top(.001), .016),
+rings = [O_(.040, F + .001, .002), O_(.034, F + .03, .002), O_(.032, F + .09, .002), O_(.029, F + .16, .002), O_(.026, F + .23, .002), O_(.024, F + .29, .002), O_(.022, RIM - .085, .002), O_(.016, RIM - .058, .002), O_(.003, RIM - .044, .004), O_(.000, RIM - .030, .006), O_(.001, top(-.014), .008), O_(.006, top(-.004), .010), O_(.016, top(0), .012), O_(.030, top(.001), .016),
          inner(-.016, top(.001), .19), inner(-.006, top(-.001), .185), inner(.004, top(-.008), .18), inner(.012, top(-.022), .175), inner(.020, RIM - .06, .17, .012, .004), inner(.030, RIM - .13, .165, .040, .01), inner(.044, RIM - .22, .155, .085, .018), inner(.058, RIM - .295, .145, .125, .025), inner(.078, RIM - .335, .13, .155, .03), inner(.110, RIM - .355, .11, .175, .035), inner(.150, RIM - .362, .08, .18, .04)]
 tub = loft("tub", rings, acryl, cap1=True, deg=60)
 cyl("drain", .024, .004, (-10.45, RIM - .361, .20), chrome, n=20, bevel=.0015); cyl("overflow", .034, .006, (-10.45, RIM - .115, TZ1 - .127), chrome, n=20, rx=-86, bevel=.002)
@@ -95,12 +96,12 @@ wat = grid("bath_water", .70, 1.96, 28, 78, water, (-10.445, .470, (TZ0 + TZ1) /
 # smooth panels around it, the seams a hand wide below the ceiling
 PT = 1.965
 def pan(x0, x1, z0, z1, y0, y1): return box("pan", x1 - x0, y1 - y0, z1 - z0, ((x0 + x1) / 2, y0, (z0 + z1) / 2), panel, bevel=.0025)
-wz0, wz1, wy = -.90 - .058, .10 + .058, 1.6 - .064                                         # around the window's casing
-pan(X0, X0 + .007, Z0, Z1, RIM - .01, wy); pan(X0, X0 + .007, Z0, wz0, wy + .0015, PT); pan(X0, X0 + .007, wz1, Z1, wy + .0015, PT)
+wz0, wz1, wy = -.90 - .040, .10 + .040, 1.6 - .030                                         # the sheet runs in under the window's casing and sill
+zm_ = (Z0 + Z1) / 2; plate("pan", [(zm_ - z, y) for z, y in ((Z1, RIM - .01), (Z0, RIM - .01), (Z0, PT), (wz0, PT), (wz0, wy), (wz1, wy), (wz1, PT), (Z1, PT))], .007, panel, (X0, 0, zm_), 90, .002)
 pan(X0 + .0075, -10.0, Z0, Z0 + .007, RIM - .01, PT); pan(X0 + .0075, -10.0, Z1 - .007, Z1, RIM - .01, PT)
-for z in (Z0 + .012, Z1 - .012): box("corner", .016, PT - RIM, .010, (X0 + .013, RIM, z), panel, bevel=.004)
-for a, b in ((Z0 + .008, wz0), (wz1, Z1 - .008)): box("strip", .012, .016, b - a, (X0 + .008, PT, (a + b) / 2), acryl, bevel=.004)
-for z in (Z0 + .006, Z1 - .006): box("strip", .81, .016, .012, (-10.415, PT, z), acryl, bevel=.004); box("strip", .016, PT - RIM + .01, .012, (-10.0, RIM, z), acryl, bevel=.004)
+for z in (Z0 + .012, Z1 - .012): box("corner", .012, PT - RIM, .010, (X0 + .011, RIM, z), panel, bevel=.004)
+for a, b in ((Z0 + .008, wz0), (wz1, Z1 - .008)): box("strip", .010, .006, b - a, (X0 + .005, PT - .001, (a + b) / 2), panel, bevel=.002)
+for z in (Z0 + .005, Z1 - .005): box("strip", .81, .006, .010, (-10.415, PT - .001, z), panel, bevel=.002); box("strip", .008, PT - RIM + .01, .010, (-10.0, RIM - .005, z), panel, bevel=.002)
 
 # ------------------------------------------------------------------ steel: grab rails, the little shower valve, the curtain rail, the towel bar
 def flange(x, y, z, axis, r=.040, m=steel):
@@ -111,8 +112,10 @@ def bend(pts, r=.045, k=5):                                                     
         u, w = (a - b) / np.linalg.norm(a - b), (c - b) / np.linalg.norm(c - b); s, e = b + u * r, b + w * r
         for t in np.linspace(0, 1, k): out.append((1 - t) ** 2 * s + 2 * t * (1 - t) * b + t * t * e)
     return [tuple(p) for p in out + [P_[-1]]]
-def pipe(name, pts, r, m, n=14):                                                               # a mitred sweep; keeps straight parts cheap
-    p = [np.array(q, float) for q in pts]; t = [p[1] - p[0]] + [b - a for a, b in zip(p, p[2:])] + [p[-1] - p[-2]]; t = [v / np.linalg.norm(v) for v in t]; up = np.array([0, 1., 0]) if abs(t[0][1]) < .9 else np.array([1., 0, 0]); R = []
+def pipe(name, pts, r, m, n=14, step=.09):                                                     # a mitred sweep; long straight parts get a ring every step, so the light per vertex can change along them
+    p = [np.array(pts[0], float)]
+    for q in pts[1:]: q = np.array(q, float); k = max(1, math.ceil(np.linalg.norm(q - p[-1]) / step)); p += [p[-1] + (q - p[-1]) * i / k for i in range(1, k + 1)]
+    t = [p[1] - p[0]] + [b - a for a, b in zip(p, p[2:])] + [p[-1] - p[-2]]; t = [v / np.linalg.norm(v) for v in t]; up = np.array([0, 1., 0]) if abs(t[0][1]) < .9 else np.array([1., 0, 0]); R = []
     for q, d in zip(p, t): s = np.cross(d, up); s /= np.linalg.norm(s); up = np.cross(s, d); R.append([tuple(q + r * (math.cos(a) * s + math.sin(a) * up)) for a in np.linspace(0, 2 * pi, n, endpoint=False)])
     return loft(name, R, m, True, True, 50)
 wx = X0 + .007; ry_ = 1.085
@@ -125,20 +128,25 @@ BY, BZ = 1.335, -1.462; pipe("tbar", [(-9.50, BY, BZ), (-8.62, BY, BZ)], .009, c
 for x in (-9.49, -8.63): box("post", .022, .030, BZ - Z0 + .012, (x, BY - .015, (BZ + Z0) / 2), chrome, bevel=.006, seg=3); box("rosette", .048, .048, .008, (x, BY - .024, Z0 + .005), chrome, bevel=.003)
 
 # ------------------------------------------------------------------ the curtain: real folds, gathered at the south end and hanging outside the tub
-CZ0, CZ1, CT, CB, NF = Z1 - .035, -.250, RY - .030, .505, 8
-wid = np.array([.9, 1.25, .55, 1.5, .75, 1.15, .6, 1.3]); warp = np.concatenate([[0], np.cumsum(wid) / wid.sum()]); amps = np.array([.8, 1.0, .55, 1.25, .7, 1.1, .6, 1.2, .9, .9]); live = np.array([.1, .5, -.8, .7, -.6, .55, -.75, .5, .2, .2]); ph2 = rng.uniform(0, 6.28, 6)
-def fold(u, v):                                       # some folds open out on the way down, others close up between them
-    t = 1 - v; q = np.interp(u, warp, np.arange(NF + 1) / NF); s_ = math.sin(pi * u); q += (.046 * math.sin(2.6 * u * pi + 1.9 * t + ph2[0]) * t + .022 * math.sin(6.3 * u + 4.3 * t + ph2[1]) * t) * s_
-    a = 2 * pi * NF * q; k = max(0, min(NF, q * NF)); am = np.interp(k, np.arange(NF + 2), amps) * max(.12, 1 + np.interp(k, np.arange(NF + 2), live) * smooth(.05, .95, t)); A = am * (.024 + .040 * smooth(0, .3, t))
-    ub = np.interp(q, np.arange(NF + 1) / NF, .72 * warp + .28 * np.arange(NF + 1) / NF); w = 1 - .06 * smooth(.1, .5, t) * (1 - smooth(.55, 1, t)) + .07 * smooth(.5, 1, t)
-    z = CZ0 + (CZ1 - CZ0) * ub * w - .024 * smooth(0, .2, t) * math.sin(2 * a + .5) * min(1.2, am) + .004 * math.sin(a * 3.3 + 2 * t) * smooth(.1, .5, t)
-    x = RX + .004 + .050 * smooth(.35, .95, t) + A * math.sin(a) + .010 * math.sin(a * .37 + 2.6 * t + ph2[2]) * t + (.006 * math.sin(a * 2.7 + 6 * t + ph2[4]) + .004 * math.sin(a * 4.3 - 3 * t + ph2[5])) * smooth(0, .3, t)
-    y = CT + (CB - CT) * t - .014 * abs(math.sin(pi * NF * q)) * (1 - smooth(0, .06, t)) + .006 * math.sin(9 * u + ph2[3]) * smooth(.8, 1, t); return x, y, z
-cur = surf("curtain", lambda u, v: fold(u, v), 180, 40, pink)
-for lp, l in zip(cur.data.loops, cur.data.uv_layers[0].data): p = P(*fold(0, 0)); co = cur.data.vertices[lp.vertex_index].co; l.uv = (l.uv[0] / .8 % 1 if False else l.uv[0], (co.z - CB) / (CT - CB) * .97 + .015)
+CZ0, CZ1, CT, CB, NF, NR = Z1 - .035, -.250, RY - .030, .505, 7, 9
+wid = np.array([1.05, .66, 1.12, 1.42, .74, 1.20, .81]); wid /= wid.sum(); cumw = np.concatenate([[0], np.cumsum(wid)]); deep = np.array([.052, .078, .058, .094, .066, .084, .050]); lean = np.array([.3, -.5, .6, .1, -.7, .5, .2]); ph2 = rng.uniform(0, 6.28, 6)
+def drape(p, t):                                      # p: which fold (0..NF), t: 0 at the rod, 1 at the hem. Seven soft folds, no two alike; two pairs run together on the way down
+    k = min(NF - 1, int(p)); f = p - k; c = np.arange(NF) + .5; d = np.interp(p, c, deep) * (1 + .30 * np.interp(p, c, lean) * math.sin(2.2 * t + .4)); h = (.5 - .5 * math.cos(2 * pi * f)) ** .82
+    for m_, t0 in ((2, .34), (5, .50)): h += (1 - h) * .90 * math.exp(-((p - m_) / .40) ** 2) * smooth(t0, t0 + .34, t)
+    am = (.22 + .78 * smooth(.02, .42, t)) * (1 - .25 * smooth(.80, 1, t)); e = smooth(0, .25, p) * smooth(0, .3, NF - p)
+    w = 1 - .05 * smooth(.08, .40, t) * (1 - smooth(.45, .9, t)) + .135 * smooth(.45, 1, t)
+    z = CZ0 + (CZ1 - CZ0) * w * (cumw[k] + wid[k] * (f + .062 * smooth(.02, .4, t) * math.sin(4 * pi * f))) + e * t * (.018 * math.sin(1.25 * p + 2.4 * t + ph2[0]) + .010 * math.sin(2.3 * p - 3.1 * t + ph2[1]))
+    x = RX - .012 + .092 * smooth(.22, 1, t) + d * am * h + .012 * math.sin(.9 * p + 2.6 * t + ph2[2]) * t + (.0035 * math.sin(7.3 * p + 9 * t + ph2[4]) + .0030 * math.sin(11.9 * p - 6 * t + ph2[5]) + .0040 * math.sin(3.7 * p + 13 * t + ph2[3])) * smooth(.03, .3, t)
+    return x, CT + (CB - CT) * t, z
+pp = np.linspace(0, NF, 1401); q = np.array([drape(p, .55) for p in pp]); arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]); arc /= arc[-1]      # even cloth: u is the length along the middle of the drape
+def fold(u, v):
+    t = 1 - v; p = float(np.interp(u, arc, pp)); x, y, z = drape(p, t); g = 1 - smooth(0, .095, t); a = 2 * pi * (NR - 1) * u     # small gathers at the rings, gone a hand further down
+    return x + .013 * math.cos(a) * g, y - .013 * math.sin(a / 2) ** 2 * (1 - smooth(0, .05, t)) + .007 * math.sin(9 * u + ph2[3]) * smooth(.8, 1, t) - .004 * math.sin(23 * u) * smooth(.9, 1, t), z + .004 * math.sin(2 * a) * g
+CU, CV = 180, 42; cur = surf("curtain", lambda u, v: fold(u, v), CU, CV, pink)
+for lp, l in zip(cur.data.loops, cur.data.uv_layers[0].data): j, i = divmod(lp.vertex_index, CU + 1); l.uv = (1.9 * i / CU, j / CV * .97 + .015)
 ix("curtain", cur); pivot(cur, RX, RY, CZ0)
 rg = []
-for k in range(NF + 1): z = CZ0 + (CZ1 - CZ0) * (.72 * warp[k] + .28 * k / NF); q = tube("rg", [(RX + .021 * math.cos(a), RY - .010 + .027 * math.sin(a), z + .004 * math.sin(a * 2)) for a in np.linspace(0, 2 * pi, 8, endpoint=False)], .0018, chrome, 6, closed=True, res=3); rg.append(q)
+for k in range(NR): z = fold(k / (NR - 1), 1)[2] + (.006 if k == NR - 1 else -.004 if k == 0 else 0); q = tube("rg", [(RX + .021 * math.cos(a), RY - .010 + .027 * math.sin(a), z + .004 * math.sin(a * 2)) for a in np.linspace(0, 2 * pi, 8, endpoint=False)], .0018, chrome, 6, closed=True, res=3); rg.append(q)
 ix("curtain_rings", *rg); pivot(bpy.data.objects["curtain_rings"], RX, RY, CZ0)
 
 # ------------------------------------------------------------------ the toilet, with its clever seat
@@ -162,7 +170,7 @@ loft("panel", [slab_(SY + .066, .008, .200, .318), slab_(SY + .0722, .010, .206,
 for k, (dx, m) in enumerate(((-.115, ledr), (-.098, ledg), (-.081, ledg))): cyl("led", .0030, .0015, (TX + dx, SY + .0736, .262), m, n=10, bevel=0)
 for k in range(5): tint(box("tick", .016, .0008, .0026, (TX + .02 + k * .026, SY + .0737, .262), matte, bevel=0), L(120, 116, 128))
 lid_ = lambda y, i, zb=.197: [(x, yy + .030 * smooth(-.21, .20, z), z) for x, yy, z in egg(.378 - 2 * i, -.216 + i, zb - i, y, p=6, zm=.05)]
-lid = loft("washlet_lid", [lid_(SY + .031, .010), lid_(SY + .032, .003), lid_(SY + .038, .0), lid_(SY + .050, .001), lid_(SY + .057, .008), lid_(SY + .0600, .030), lid_(SY + .0615, .080), lid_(SY + .0620, .140, .19)], porc, cap0=True, cap1=True, deg=40)
+lid = loft("washlet_lid", [lid_(SY + .031, .010), lid_(SY + .032, .003), lid_(SY + .038, .0), lid_(SY + .050, .001), lid_(SY + .057, .008), lid_(SY + .0600, .030), lid_(SY + .0605, .046), lid_(SY + .0610, .062), lid_(SY + .0615, .080), lid_(SY + .0617, .100, .195), lid_(SY + .0619, .120, .192), lid_(SY + .0620, .140, .19)], porc, cap0=True, cap1=True, deg=40)
 trim_ = tint(loft("lidline", [[(x, y - .0012, z) for x, y, z in lid_(SY + .0600, .026)], [(x, y + .0006, z) for x, y, z in lid_(SY + .0600, .028)], [(x, y - .0012, z) for x, y, z in lid_(SY + .0600, .030)]], gloss), L(150, 140, 186), gloss)
 ix("washlet_lid", lid, trim_); pivot(bpy.data.objects["washlet_lid"], TX, SY + .062, .205)
 tube("cord", [(TX + .17, SY + .02, .30), (TX + .25, F + .30, .40), (TX + .30, F + .55, .50), (TX + .36, F + .72, .522), (TX + .39, F + .80, .52)], .0032, porc, 6)
@@ -205,8 +213,9 @@ CX, CZ, EA, EB = -8.555, .235, .232, .165
 def rtop(i, y): return rrect(VX0 - .014 + i, VX1 + .014 - i, VZ0 - .032 + i, Z1 - .001 - i, .012, y, 24, 12, 4)
 base_ring = rtop(.010, VT)
 def oval(k, y, dz=0): return [(CX + EA * k * math.cos(a), y, CZ + dz + EB * k * math.sin(a)) for a in [math.atan2((z - CZ) / EB, (x - CX) / EA) for x, _, z in base_ring]]
-flipz = [rtop(.004, VT - TH), rtop(.0, VT - TH + .005), rtop(0, VT - .008), rtop(.003, VT - .002), base_ring, oval(1.20, VT + .0002), oval(1.14, VT + .0042), oval(1.09, VT + .0052), oval(1.03, VT + .0025), oval(.985, VT - .006), oval(.94, VT - .024), oval(.86, VT - .056), oval(.74, VT - .088), oval(.56, VT - .112), oval(.34, VT - .124), oval(.12, VT - .127)]
-loft("top", flipz, cream, cap0=True, cap1=True, deg=50); lathe("basin_drain", [(.026, 0), (.026, .002), (.020, .003), (.018, .001), (0, .001)], (CX, VT - .1235, CZ), chrome, 20); cyl("plug", .010, .003, (CX, VT - .1222, CZ), dark, n=12)
+flipz = [oval(1.10, VT - TH), rtop(.004, VT - TH), rtop(.0, VT - TH + .005), rtop(0, VT - .008), rtop(.003, VT - .002), base_ring, oval(1.20, VT + .0002), oval(1.14, VT + .0042), oval(1.09, VT + .0052), oval(1.03, VT + .0025), oval(.985, VT - .006), oval(.94, VT - .024), oval(.86, VT - .056), oval(.74, VT - .088), oval(.56, VT - .112), oval(.34, VT - .124), oval(.12, VT - .127)]
+loft("top", flipz, cream, cap1=True, deg=50)     # open underneath, or the slab would lie across the bowl and keep the light out
+lathe("basin_drain", [(.026, 0), (.026, .002), (.020, .003), (.018, .001), (0, .001)], (CX, VT - .1235, CZ), chrome, 20); cyl("plug", .010, .003, (CX, VT - .1222, CZ), dark, n=12)
 bx(VX0 - .012, VX1 + .012, VT - .002, VT + .085, Z1 - .024, Z1 - .001, cream, .006, seg=3)
 # centre-set tap: a base, a low spout, two levers that turn
 TZ = .432; loft("tapbase", [[(CX + (x - 0), y, z) for x, y, z in rrect(-w / 2, w / 2, TZ - d / 2, TZ + d / 2, .022, yy, 4, 2, 6)] for w, d, yy in ((.168, .052, VT), (.168, .052, VT + .008), (.150, .042, VT + .017), (.120, .034, VT + .020))], chrome, cap1=True)
@@ -266,7 +275,7 @@ for x in (MX - .19, MX + .19): box("gap", .0016, MH, .0012, (x, MY - MH / 2, .49
 box("outlet", .072, .115, .006, (-9.06, 1.055, Z1 - .003), porc, bevel=.002); box("charger", .044, .044, .030, (-9.06, 1.10, Z1 - .021), porc, bevel=.005); tint(box("slot", .003, .010, .001, (-9.067, 1.082, Z1 - .0065), matte, bevel=0), (.02, .02, .02)); tint(box("slot", .003, .010, .001, (-9.053, 1.082, Z1 - .0065), matte, bevel=0), (.02, .02, .02))
 # the red mirror that hangs like a jewel
 HX, HY = -9.515, 1.755; red = L(176, 12, 26); a = np.linspace(0, 2 * pi, 112, endpoint=False); sc = 1 + .070 * np.abs(np.cos(a * 7)) ** .8
-handle = [(s * w, y) for s, ys in ((1, np.linspace(-.105, -.335, 40)), (-1, np.linspace(-.335, -.105, 40))) for y in ys for w in [(.013 + .012 * abs(math.sin((y + .105) / .230 * pi * 3.5)) ** .7) * (1 - .35 * smooth(-.24, -.335, y)) + .002]]
+handle = [(s * w, y) for s, ys in ((1, np.linspace(-.105, -.335, 40)), (-1, np.linspace(-.335, -.105, 40))) for y in ys for w in [(.013 + .012 * abs(math.sin((y + .105) / .230 * pi * 3.5)) ** .7) * (1 - .35 * smooth(-.24, -.335, y)) * (max(0, (y + .3355) / .016) ** .5 if y < -.319 else 1) + .0012]]
 hm = [plate("oval", [(.074 * math.cos(b) * s, .108 * math.sin(b) * s) for b, s in zip(a, sc)], .012, gloss, (HX, HY, Z1 - .001), 180, .003), plate("hand", handle, .0115, gloss, (HX, HY, Z1 - .001), 180, .003)]; [tint(o, red, gloss) for o in hm]
 R = [[(HX + .054 * k * math.cos(b), HY + .084 * k * math.sin(b), Z1 - d) for b in a[::2]] for k, d in ((1.16, .012), (1.10, .0175), (1.02, .0170), (.99, .0125))]; tint(loft("bead", R, gloss), red, gloss); plate("rose", [(.0545 * math.cos(b), .0845 * math.sin(b)) for b in a[::2]], .0010, rose, (HX, HY, Z1 - .0125), 180, 0)
 for k in range(5): tint(ball("bead", .0052, (HX, HY - .135 - .042 * k, Z1 - .0135), gloss, 2), L(214, 40, 48), gloss)
@@ -291,22 +300,29 @@ def hung(name, z, top_, l, w, m, seed, x=X1 - .040):
     def fn(u, v):                                         # hangs from a point: a long corner, a short one, folds that lean
         t = v; k = (u - .5) * 2; sp = .10 + .90 * smooth(-.05, .85, t); a = k * (3.1 + .5 * math.sin(p[1])) * pi + p[0] + .8 * t; A = (.026 - .010 * abs(k)) * (.45 + sp * .55) * (.6 + .4 * math.sin(a * .41 + p[2])); drop = l * (1 - .26 * smooth(0, 1, -k) - .12 * smooth(.3, 1, k) + .10 * math.exp(-((k - .25) / .3) ** 2))
         return min(X1 - .010, x + A * math.sin(a) - .010 * math.sin(pi * t) + .016 * abs(k) * (1 - t)), top_ - drop * t - .035 * abs(k) * (1 - smooth(0, .2, t)), z + (k * w / 2 + .03 * t * math.sin(p[3])) * sp + .012 * math.cos(2 * a) * sp
-    return surf(name, fn, 60, 30, m, .007)
+    return surf(name, fn, 56, 28, m, .007)
 for z, t, l, w, m, s in ((-.345, 1.735, .62, .30, white_t, 4), (-.125, 1.70, .50, .26, magenta, 5)):
     hung("hung", z, t, l, w, m, s); flange(X1, t + .010, z, (-1, 0, 0), .020, chrome); pipe("hook", [(X1 - .004, t + .010, z), (X1 - .040, t + .002, z), (X1 - .058, t + .012, z), (X1 - .060, t + .032, z)], .0045, chrome, 8)
 
-# ------------------------------------------------------------------ the white mat, a little rumpled
-pr = rng.uniform(0, 6.28, 8)
-cr = [(a_, b_, c_, w_, h_) for a_, b_, c_, w_, h_ in ((.80, .55, .06, .020, .016), (.35, -.95, .13, .016, .012), (.92, -.25, -.12, .018, .013), (.62, .78, -.19, .022, .015), (-.55, .85, -.03, .014, .010), (.99, .10, .19, .016, .012), (.15, 1.0, .24, .020, .013))]
-def rum(x, z):                                        # creases wander and fade; one corner has flipped a little
-    wx_, wz_ = x + .020 * math.sin(11 * z + pr[4]), z + .022 * math.sin(9 * x + pr[5]); h = .005 + .014 * max(0, math.sin(8 * wx_ + 5 * wz_ + pr[0])) ** 2 * (.5 + .5 * math.sin(5 * z + pr[1]))
-    for i, (a_, b_, c_, w_, h_) in enumerate(cr): d = (wx_ * a_ + wz_ * b_ + c_) / w_; h += 1.5 * h_ * math.exp(-d * d) * (.35 + .65 * max(0, math.sin(6 * (wx_ * b_ - wz_ * a_) + i * 1.7)))
-    h += .020 * smooth(.20, .28, x) * smooth(.14, .32, z); ed = min(.28 - abs(x), .33 - abs(z)); h *= .30 + .70 * smooth(0, .035, ed); return .016 * math.sin(7 * z + pr[2]) + .10 * z * x, h, .020 * math.sin(6 * x + pr[3]) - .03 * x
-mt = grid("mat", .56, .66, 64, 72, cotton, (-9.60, F + .002, -.70), 7, rum); pass
+# ------------------------------------------------------------------ the white mat: a big soft bath cloth, rumpled where feet leave it, one corner turned over
+pr = rng.uniform(0, 6.28, 8); MA, MB, MR = .34, .425, .065                                    # half its size, and how round the corners are
+def crease(x, z, x0, z0, x1, z1, w, h, bow=0.):                                              # one long soft ridge from here to there, higher in its middle, steeper on one side
+    dx, dz = x1 - x0, z1 - z0; l = math.hypot(dx, dz); s = ((x - x0) * dx + (z - z0) * dz) / l / l; d = ((x - x0) * dz - (z - z0) * dx) / l - bow * math.sin(pi * min(1, max(0, s))); w *= 1.5 if d > 0 else .8; return h * math.exp(-(d / w) ** 2) * smooth(-.10, .25, s) * (1 - smooth(.72, 1.1, s))
+RID = ((-.20, .43, .10, .02, .024, .040, .035), (-.30, .10, .02, -.34, .021, .036, -.030), (.33, .22, .06, -.12, .026, .034, .025), (.02, .36, .34, .30, .017, .027, .012), (-.34, -.16, -.12, -.40, .016, .026, .010), (.10, -.02, .30, -.26, .015, .024, -.014), (-.10, .20, -.33, .30, .014, .022, .010), (.14, .12, -.06, -.10, .013, .020, .012))
+def rum(x, z):
+    X, Z, sx, sz = abs(x), abs(z), math.copysign(1, x), math.copysign(1, z)
+    if X > MA - MR and Z > MB - MR: a, b = (X - MA + MR) / MR, (Z - MB + MR) / MR; X, Z = MA - MR + MR * a * math.sqrt(1 - b * b / 2), MB - MR + MR * b * math.sqrt(1 - a * a / 2)
+    ed = smooth(.5, 1, max(X / MA, Z / MB)); X_, Z_ = sx * X, sz * Z; X_ += (.012 * math.sin(9 * z + pr[0]) + .006 * math.sin(21 * z + pr[1])) * ed; Z_ += (.012 * math.sin(10 * x + pr[2]) + .006 * math.sin(24 * x + pr[3])) * ed
+    h = .004 + sum(crease(X_, Z_, *c) for c in RID) + .0035 * (1 + math.sin(17 * X_ + 6 * Z_ + pr[4]) * math.sin(13 * Z_ - 5 * X_ + pr[5])) + .010 * math.exp(-((X_ + .05) ** 2 + (Z_ - .12) ** 2) / .02)
+    e = min(MA - abs(x), MB - abs(z)); h = h * (.35 + .65 * smooth(0, .05, e)) + .003 * (1 - smooth(0, .018, e))
+    n = (.62, -.785); s = X_ * n[0] + Z_ * n[1] - .425; r_ = .013                                 # the turned corner, rolled over a finger's width
+    if s > 0: a = min(pi, s / r_); q = r_ * math.sin(a) - max(0, s - pi * r_); X_ += (q - s) * n[0]; Z_ += (q - s) * n[1]; h = h * .5 + r_ * (1 - math.cos(a)) - .10 * max(0, s - pi * r_)
+    return X_ - x, h, Z_ - z
+grid("mat", 2 * MA, 2 * MB, 62, 78, cotton, (-9.585, F + .002, -.575), 11, rum)
 # ------------------------------------------------------------------ the sill: scents and treasures against the light. South to north as in the pictures
 SX, SYL = -10.845, 1.6045
 def dropper(name, z, col=None, h=.066):
-    a = lathe("g", [(0, 0), (.0165, 0), (.0175, .003), (.0175, h * .80), (.015, h * .92), (.0085, h), (.0085, h + .008)], (SX, SYL, z), amber, 22); l = tint(lathe("lb", [(.0179, h * .10), (.0179, h * .66)], (SX, SYL, z), gloss, 22), L(58, 34, 24), gloss); c = lathe("t", [(.0098, 0), (.0098, .010), (.0055, .013), (.0045, .030), (.0020, .040), (0, .041)], (SX, SYL + h + .004, z), amber, 14); return ix(name, a, l, c)
+    a = lathe("g", [(0, 0), (.0165, 0), (.0175, .003), (.0175, h * .80), (.015, h * .92), (.0085, h), (.0085, h + .008)], (SX, SYL, z), amber, 22); l = tint(lathe("lb", [(.0179, h * .08), (.0179, h * .40)], (SX, SYL, z), gloss, 22), L(58, 34, 24), gloss); c = lathe("t", [(.0098, 0), (.0098, .010), (.0055, .013), (.0045, .030), (.0020, .040), (0, .041)], (SX, SYL + h + .004, z), amber, 14); return ix(name, a, l, c)
 dropper("scent_a", -.035); dropper("scent_b", -.092)
 gl = lathe("g", [(0, 0), (.0130, 0), (.0140, .003), (.0140, .050), (.011, .058), (.0070, .062), (.0070, .068)], (SX, SYL, -.405), gloss, 20); tint(gl, L(30, 70, 56), gloss); gc = tint(lathe("t", [(.0085, 0), (.0085, .012), (.006, .014), (.005, .026), (0, .030)], (SX, SYL + .066, -.405), gloss, 14), (.012, .016, .014), gloss); ix("scent_c", gl, gc)
 tint(cyl("mist", .0185, .155, (SX + .002, SYL, -.158), gloss, n=22, bevel=.004), L(226, 220, 196), gloss); tint(cyl("mistc", .017, .026, (SX + .002, SYL + .155, -.158), gloss, n=22, bevel=.004), L(206, 200, 178), gloss)
@@ -347,6 +363,22 @@ ix("candle_flame", lathe("fl", [(0, 0), (.0042, .004), (.0056, .009), (.0042, .0
 # ------------------------------------------------------------------ out
 GL = {"porcelain": L(232, 230, 226), "counter": L(232, 226, 212), "roseglass": L(236, 150, 178), "bowlwater": L(150, 170, 176), "darkglass": L(24, 19, 34)}
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("ix") and len(o.data.materials) == 1 and o.data.materials[0].name in GL]: tint(o, GL[o.data.materials[0].name], gloss)
+def inside_out():                                       # every closed piece must hold a positive volume
+    bad = []
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("context")]:
+        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-6); bm.verts.ensure_lookup_table(); seen = set()
+        for v in bm.verts:
+            if v.index in seen: continue
+            st, fs, open_ = [v], set(), False; seen.add(v.index)
+            while st:
+                a = st.pop(); fs.update(a.link_faces)
+                for e in a.link_edges:
+                    open_ |= len(e.link_faces) != 2; b = e.other_vert(a)
+                    if b.index not in seen: seen.add(b.index); st.append(b)
+            if fs and not open_ and sum(f.verts[0].co.dot(f.verts[i].co.cross(f.verts[i + 1].co)) for f in fs for i in range(1, len(f.verts) - 1)) * (1 if o.matrix_world.determinant() > 0 else -1) < -1e-12: bad.append((o.name, tuple(round(c, 2) for c in o.matrix_world @ v.co)))
+        bm.free()
+    return bad
+bad = inside_out(); log("inside out:", len(bad), bad[:20]); assert not bad
 if "raw" not in sys.argv: finish(quality=80)
 # the curtain and the towels' light comes through them: only the .blend for the light bake knows this, the glb keeps its plain material
 for nm, k in (("curtain", .5), ("cotton", .12)):
@@ -354,6 +386,7 @@ for nm, k in (("curtain", .5), ("cotton", .12)):
     if src.is_linked: nt.links.new(src.links[0].from_socket, t.inputs[0])
     else: t.inputs[0].default_value = src.default_value
     nt.links.new(b.outputs[0], mx.inputs[1]); nt.links.new(t.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out_.inputs[0])
+bpy.data.materials["flame"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0     # the candle is only lit in the game
 if "raw" not in sys.argv: bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / "bathroom.blend"), compress=True)
 shots = {"door": ((-7.52, F + 1.50, -1.08), (-10.3, F + .92, -.32), 56), "sink": ((-8.10, F + 1.62, -.62), (-8.62, F + .92, .42), 74), "toilet": ((-8.85, F + 1.45, -.68), (-9.62, F + .62, .28), 66), "tub": ((-9.42, F + 1.42, -.42), (-10.62, F + .72, -.78), 74), "north": ((-8.7, F + 1.55, .1), (-9.3, F + 1.1, -1.5), 74), "sill": ((-10.2, 1.85, -.35), (-10.84, 1.66, -.2), 40)}
 want = [a for a in sys.argv[1:] if a in shots]

@@ -4,7 +4,7 @@ from kit import *
 from PIL import Image, ImageDraw, ImageFilter
 start("dining"); rng = np.random.default_rng(7); F = .16; pi = math.pi; sin, cos = math.sin, math.cos
 T0X, T0Z, TR = -1.80, 3.25, .645                                                         # table centre and corner radius
-CH = {"a": (-1.80, 2.36, 2), "b": (-1.17, 2.80, -152), "c": (-1.16, 3.98, -139)}             # chairs: x, z, turn (0 looks south)
+CH = {"a": (-1.80, 2.36, 2), "b": (-1.20, 2.79, -138), "c": (-1.16, 3.98, -139)}             # chairs: x, z, turn (0 looks south)
 TOP = F + .745
 
 # ---------------------------------------------------------------- textures
@@ -30,20 +30,20 @@ def silk_art(n=512):
     # side: lavender, white and grey swirls
     sw = np.sin(9 * B + 5 * A + 2.6 * w1); put(ss(.35, .6, sw) * ss(.42, .55, A), "9f93cf", .22); put(ss(.75, .95, np.sin(13 * B - 6 * A + 3 * w2)) * ss(.5, .62, A), "8f909c", .2); put(blob(.92, .06, .30, .11), "f3efe8"); put(blob(.78, .27, .15, .055, .5), "8478c4", .2); put(blob(.93, .44, .11, .05, -.4), "7a70ba", .2); put(blob(.90, .56, .10, .06), "e9e4ee")
     # rust arches and pinks
-    put(blob(.30, .28, .21, .27, .25), "a8481d", .22); put(blob(.36, .40, .20, .13, -.35), "b9552a", .25); put(blob(.42, .14, .15, .09, .3), "c96aa3", .2); put(blob(.24, .13, .10, .08), "d8629a", .15); put(blob(.30, .32, .06, .13, .5), "8e3d17", .3); put(blob(.40, .50, .15, .08, .2), "a48fae", .2); put(blob(.36, .46, .065, .05), "e0327c", .1); put(blob(.47, .44, .045, .05), "d6246c", .1); put(blob(.33, .52, .05, .04), "e0367f", .1); put(blob(.14, .40, .03, .06), "d9485a", .1); put(blob(.28, .55, .08, .05, .3), "8d8aa0", .2); put(blob(.22, .47, .05, .045), "e8456f"); put(blob(.45, .28, .05, .08, .8), "d9793f", .2)
+    put(blob(.30, .28, .21, .27, .25), "ab5432", .22); put(blob(.36, .40, .20, .13, -.35), "bd6240", .25); put(blob(.42, .14, .15, .09, .3), "c96aa3", .2); put(blob(.24, .13, .10, .08), "d8629a", .15); put(blob(.30, .32, .06, .13, .5), "8e3d17", .3); put(blob(.40, .50, .15, .08, .2), "a48fae", .2); put(blob(.36, .46, .065, .05), "e0327c", .1); put(blob(.47, .44, .045, .05), "d6246c", .1); put(blob(.33, .52, .05, .04), "e0367f", .1); put(blob(.14, .40, .03, .06), "d9485a", .1); put(blob(.28, .55, .08, .05, .3), "8d8aa0", .2); put(blob(.22, .47, .05, .045), "e8456f"); put(blob(.45, .28, .05, .08, .8), "d9793f", .2)
     # middle column
-    put(blob(0, .26, .155, .36, 0, .06), "a5461d", .2); put(blob(0, .25, .125, .33, 0, .08), "ef9a6a", .15); put(blob(0, .24, .085, .22, 0, .2), "f6d9a0", .1); put(blob(.04, .36, .03, .05), "f7ecc4"); put(blob(.05, .10, .04, .05), "f3b78c"); put(blob(0, .47, .10, .045), "f0c27b"); put(blob(.10, .51, .05, .03), "e5485e")
+    put(blob(0, .26, .145, .36, 0, .06), "b5532f", .2); put(blob(0, .25, .115, .33, 0, .08), "ee9a80", .15); put(blob(0, .24, .070, .22, 0, .3), "f3d8a6", .1); put(blob(.04, .36, .03, .05), "f7ecc4"); put(blob(.05, .10, .04, .05), "f3b78c"); put(blob(0, .47, .10, .045), "f0c27b"); put(blob(.10, .51, .05, .03), "e5485e")
     # crown: slate, mustard, white diamond
-    put(blob(.13, .66, .13, .075, -.5), "7680a0", .14); put(blob(.10, .57, .10, .05), "7d84a6", .2); put(blob(.32, .69, .11, .055, -.35), "d2d162", .1); put(blob(.42, .63, .05, .04), "e3d88b"); put(blob(.24, .62, .04, .05, .4), "b9632f", .2)
+    put(blob(.20, .60, .22, .13, -.2), "bd6243", .2); put(blob(.08, .60, .11, .06), "f0a878", .15); put(blob(.30, .57, .07, .05, .3), "e58a7a", .15); put(blob(.40, .58, .07, .06), "cf7fa6", .15); put(blob(.11, .70, .13, .045, -.40), "7680a0", .14); put(blob(.27, .60, .035, .025), "7d84a6", .2); put(blob(.32, .71, .10, .045, -.35), "d2d162", .1); put(blob(.42, .65, .05, .035), "e3d88b"); put(blob(.22, .65, .04, .035, .4), "b9532f", .2); put(blob(.34, .56, .062, .05), "de3f80", .1); put(blob(.27, .50, .05, .035), "c98a95", .15)
     # the pink-red maze outside
     w4 = fbm(n, n, 26, 2, 6); maze = np.sin(7.5 * w4 + 30 * B + 9 * w1); lim = .74 - .12 * ss(.45, 1, A) + .03 * np.sin(20 * A) + .10 * (1 - ss(0, .2, A)); m = ss(-.02, .02, B - lim); put(m, "cf7389", .16); put(m * ss(.15, .45, maze), "f0dcdc", .08); put(m * ss(.80, .97, np.sin(8 * w4 - 24 * A + 6 * w2)), "ab1f3d", .08)
     d = np.abs(a + .006 * w3) / .062 + np.abs(b - .72) / .17; put(1 - ss(.92, 1.02, d), "f6f3f3", .03)
     # zebra bands falling from the corner to the middle
-    t = ss(.05, .74, b); ax = .43 + .42 * t ** .8 + .035 * np.sin(9 * b + 1); q = (A - ax) / (.085 + .02 * np.sin(14 * b)); st = np.sin(95 * (B * .85 + .35 * A + .10 * q * q) + 3.2 * w1); m = (1 - ss(.85, 1.05, np.abs(q))) * ss(.03, .07, b) * (1 - ss(.72, .78, B)); put(m, "d9d6da", .05); put(m * ss(-.25, .1, st), "26232b", .1)
+    t = ss(.05, .74, b); ax = .45 + .42 * t ** .8 + .035 * np.sin(9 * b + 1); q = (A - ax) / (.105 + .03 * np.sin(14 * b)); st = np.sin(205 * (B * .85 + .35 * A + .10 * q * q) + 5.5 * w1 + 1.6 * w3); m = (1 - ss(.80, 1.05, np.abs(q + .25 * w3))) * ss(.03, .07, b) * (1 - ss(.72, .80, B)); put(m, "8f8c98", .25); put(m * ss(-.75, -.25, st + .55 * w2), "26232b", .16)
     # beads along the mirror line
     m = (1 - ss(.9, 1.1, b / (.022 + .018 * np.abs(np.sin(31 * a))))) * (1 - ss(.50, .56, a)); put(m, "f6f3ec", .02)
     # border
-    e = np.maximum(a, b); im *= (1 - .25 * ss(.03, .0, np.abs(e - .952)))[..., None]; put(ss(.951, .956, e), "b3122c", .06); im *= 1 + .03 * rng.normal(0, 1, (n, n, 1)); q = np.concatenate([im[:, ::-1], im], 1); return np.concatenate([q[::-1], q], 0)
+    e = np.maximum(a, b); im *= (1 - .25 * ss(.03, .0, np.abs(e - .952)))[..., None]; put(ss(.951, .956, e), "b3122c", .06); im *= 1 + .010 * rng.normal(0, 1, (n, n, 1)); q = np.concatenate([im[:, ::-1], im], 1); return np.concatenate([q[::-1], q], 0)
 silk_img = image("silk", silk_art())
 
 def screen_art():
@@ -97,18 +97,17 @@ def atlas(n=1024):
             if (i + j) % 3 == 0: [d.ellipse([cx + R * .8 * cos(t) - R * .7, cy + R * .8 * sin(t) - R * .7, cx + R * .8 * cos(t) + R * .7, cy + R * .8 * sin(t) + R * .7], fill=(214, 200, 92)) for t in np.arange(5) * 1.257]; d.ellipse([cx - R * .4, cy - R * .4, cx + R * .4, cy + R * .4], fill=(150, 90, 40))
             else: d.ellipse([cx - R, cy - R, cx + R, cy + R], fill=(112, 84, 108)); d.ellipse([cx - R * .5, cy - R * .7, cx + R * .2, cy], fill=(160, 126, 148)); d.line([(cx, cy - R), (cx + R * .8, cy - R * 1.6)], fill=(56, 96, 40), width=4)
     out[h:, :h] = np.asarray(q, np.float32)[::-1] / 255
-    a, b = fbm(h, h, 7, 4, 31), fbm(h, h, 7, 4, 32); c = np.ones((h, h, 3), np.float32) * C("a08f92"); c[a > .25] = C("2a2529"); c[b > .75] = C("d9cbc6"); c[(b < -.7)] = C("6f4f5c"); out[h:, h:] = c
-    q = Image.new("RGB", (h, h), (226, 217, 200)); d = ImageDraw.Draw(q)
-    def flower(cx, cy, R, c): [d.ellipse([cx + R * .7 * cos(t) - R * .45, cy + R * .7 * sin(t) - R * .45, cx + R * .7 * cos(t) + R * .45, cy + R * .7 * sin(t) + R * .45], fill=c) for t in np.arange(7) * .8976]; d.ellipse([cx - R * .3, cy - R * .3, cx + R * .3, cy + R * .3], fill=(226, 217, 200))
-    for cx, cy, R in ((250, 270, 62), (165, 335, 40), (340, 200, 44), (330, 330, 30), (190, 210, 26)): flower(cx, cy, R, (36, 38, 52))
-    [d.line([(250, 330), (x, 440)], fill=(36, 38, 52), width=6) for x in (200, 250, 295)]; t = np.asarray(q, np.float32)[::-1] / 255; w = fbm(h, h, 128, 1, 9)[..., None]; out[:h, :h] = t * (1 + .05 * w)
+    a, b = fbm(h, h, 9, 4, 31), fbm(h, h, 8, 4, 32); c = np.ones((h, h, 3), np.float32) * C("9b8e8c"); [c.__setitem__(slice(None), c * (1 - m[..., None]) + C(k) * m[..., None]) for m, k in ((ss(-.55, -.35, -b) * 0 + ss(.35, .55, b), "cfc4bc"), (ss(-.20, -.03, a), "2b272b"), (ss(.62, .80, -b) * ss(-.3, 0, a), "5d4a52"))]; out[h:, h:] = c * (1 + .06 * fbm(h, h, 100, 1, 33)[..., None])
+    q = Image.new("RGB", (h, h), (236, 231, 221)); d = ImageDraw.Draw(q)                # off-white cotton, one dark brush flower running off the corner
+    for t_ in np.arange(9) * .698: d.ellipse([452 + 62 * cos(t_) - 34, 84 + 62 * sin(t_) - 34, 452 + 62 * cos(t_) + 34, 84 + 62 * sin(t_) + 34], fill=(42, 44, 56))
+    d.ellipse([430, 62, 474, 106], fill=(236, 231, 221)); w = fbm(h, h, 128, 1, 9)[..., None]; out[:h, :h] = np.asarray(q.filter(ImageFilter.GaussianBlur(1.2)), np.float32)[::-1] / 255 * (1 + .035 * w)
     q = Image.new("RGB", (h, h), (228, 222, 214)); d = ImageDraw.Draw(q)                # four small painted cards: sun, moon, mountain, heart
     for k, bg in enumerate(((236, 178, 92), (52, 62, 106), (214, 142, 120), (238, 224, 204))): x, y = (k % 2) * h // 2, (k // 2) * h // 2; e = h // 2; d.rectangle([x + 8, y + 8, x + e - 8, y + e - 8], fill=bg)
     [d.line([(128 + 58 * cos(t), 128 + 58 * sin(t)), (128 + 92 * cos(t), 128 + 92 * sin(t))], fill=(196, 74, 40), width=9) for t in np.arange(12) * pi / 6]; d.ellipse([80, 80, 176, 176], fill=(206, 84, 44)); d.ellipse([310, 60, 446, 196], fill=(238, 226, 178)); d.ellipse([350, 46, 474, 170], fill=(52, 62, 106)); [d.ellipse([x, y, x + 9, y + 9], fill=(238, 226, 178)) for x, y in ((300, 60), (440, 200), (460, 120), (420, 90))]
     d.polygon([(12, 470), (100, 330), (150, 400), (190, 350), (244, 470)], fill=(110, 60, 82)); d.ellipse([150, 280, 200, 330], fill=(250, 226, 160)); d.ellipse([320, 310, 390, 385], fill=(188, 40, 58)); d.ellipse([378, 310, 448, 385], fill=(188, 40, 58)); d.polygon([(326, 368), (442, 368), (384, 446)], fill=(188, 40, 58)); out[:h, h:] = np.asarray(q, np.float32)[::-1] / 255; return out
 
 # ---------------------------------------------------------------- materials
-yel = mat("vinyl_yellow", (.70, .47, .012), .33, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
+yel = mat("vinyl_yellow", (.53, .335, .002), .42, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
 lam = mat("laminate", (.70, .655, .56), .22); edge = mat("edge", (.80, .50, .008), .30); blk = mat("lacquer", (.010, .009, .010), .22); scr = mat("screen", rough=.28, image=image("screen", screen_art()))
 fan = mat("straw", rough=.85, image=image("straw", straw_art())); sil = mat("silk", rough=.48, image=silk_img, two=True); prt = mat("print", rough=.8, image=image("print", atlas()), two=True)
 met = mat("steel", (.62, .60, .57), .25, 1); glass = mat("jar_glass", (.86, .93, .92), .06, alpha=.22); cry = mat("crystal", (.92, .95, 1.), .05, alpha=.62, emit=(1, .82, .55, .0001)); mir = mat("mirror", (.80, .72, .60), .06, 1); gilt = mat("gilt", (.36, .19, .062), .45, .55)
@@ -149,7 +148,7 @@ def rumple(o, amp, f, seed=0):
     for v, q in zip(o.data.vertices, n): p = v.co * f + Vector((seed, 2.7 * seed, 0)); v.co += q * amp * (1 - 2.2 * abs(noise.noise(p)) + .5 * noise.noise(p * 2.7))
     o.data.update(); return o
 
-chair_b = []
+chair_a, chair_b = [], []
 # ---------------------------------------------------------------- the yellow barrel chairs
 def chair(x, z, ry):
     """local frame: front looks +z; built around the origin on the floor, then moved"""
@@ -159,13 +158,13 @@ def chair(x, z, ry):
         a = abs(s); sg = 1 if s > 0 else -1; k = .36                                      # first k of each half is the round back
         if a < k: t = a / k * pi / 2; return Vector((sg * w * sin(t) ** .92, -back * cos(t) ** .92 - .02, 0)), Vector((sg * sin(t), -cos(t), 0)).normalized()
         t = (a - k) / (1 - k); return Vector((sg * (w + .012 * sin(pi * t) + .012 * t), -.02 + (front + .02) * t, 0)), Vector((sg, .05 * sg * 0, 0))
-    Hh = lambda s: .592 + .185 * (1 - ss(.10, .74, abs(s))) - .012 * ss(.75, 1, abs(s))
-    bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); rows = []; th = .058; lowI, lowO = .36, .325; colr = []
+    crown = lambda s: 1 - ss(.04, .45, abs(s)); Hh = lambda s: .556 + .222 * crown(s) - .016 * ss(.72, 1, abs(s))   # a rounded crown that sweeps down to low arms
+    bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); rows = []; lowI, lowO = .36, .325; colr = []
     # cross-section: up the inside, over the padded roll, down the outside
     for i in range(N + 1):
-        s = -1 + 2 * i / N; p, n = U(s); p.y *= -1; n = Vector((n.x, -n.y, 0)); h = Hh(s); lean = .12 * (h - .59) + .020; row = []; T = th + .012 * (1 - abs(s))
+        s = -1 + 2 * i / N; p, n = U(s); p.y *= -1; n = Vector((n.x, -n.y, 0)); h = Hh(s); lean = .16 * (h - .556) + .020; row = []; T = .041 + .021 * crown(s)
         sec = [(0, lowI, 0), (0, lowI + (h - lowI) * .33, .010), (0, lowI + (h - lowI) * .66, .012), (0, h - .045, .004), (-.004, h - .018, 0)] + [(T / 2 - (T / 2 + .006) * cos(t), h - .012 + .026 * sin(t), 0) for t in (.5, 1.1, 1.75, 2.4)] + [(T + .008, h - .030, 0), (T + .009, h - .058, 0), (T + .004, h - .078, 0), (T - .004, h - .082, 0), (T - .001, h - .092, 0), (T, lowO + (h - lowO) * .55, .004), (T - .010, lowO + (h - lowO) * .25, 0), (T - .022, lowO + .03, -.006), (T - .026, lowO, 0)]
-        for o, y, puff in sec: k = (y - lowI) / (h - lowI); q = p + n * (o + (-puff if o < T * .4 else puff) + lean * max(0, k) * (1.0 if abs(s) < .5 else 1 - ss(.5, .95, abs(s)) * .8)); row.append(bm.verts.new((q.x, q.y, y)))
+        for o, y, puff in sec: k = (y - lowI) / (h - lowI); q = p + n * (o + (-puff if o < T * .4 else puff) + lean * max(0, k) * (1.0 if abs(s) < .5 else 1 - ss(.5, .95, abs(s)) * .8)); q.x *= 1 - .17 * float(ss(.53, .80, y)); row.append(bm.verts.new((q.x, q.y, y)))
         rows.append(row)
     for i in range(N):
         for j in range(len(rows[0]) - 1): f = bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])); f.material_index = 1 if j >= 13 else 0; [setattr(l[uv], "uv", (a * .035, l.vert.co.z)) for l, a in zip(f.loops, (i, i + 1, i + 1, i))]
@@ -189,7 +188,7 @@ def chair(x, z, ry):
             parts.append(tint(cyl("cast_stem", .010, .022, (b[0], .052, b[2]), vc, n=10, bevel=0), (.03, .03, .03), sat)); parts.append(tint(ball("cast", .025, (b[0] + .006 * sx, .027, b[2] + .004), vc, 2, (.8, 1, 1)), (.025, .024, .024), sat)); parts.append(tint(cyl("cast_hub", .009, .046, (b[0] + .006 * sx - .023, .027, b[2] + .004), vc, n=10, bevel=0, rz=-90), (.45, .40, .30), sat))
     for o in parts: o.matrix_world = M @ o.matrix_world
     return parts
-for k, (x, z, r) in CH.items(): q = chair(x, z, r); k == "b" and chair_b.extend(q)
+for k, (x, z, r) in CH.items(): q = chair(x, z, r); k in "ab" and {"a": chair_a, "b": chair_b}[k].extend(q)
 
 # ---------------------------------------------------------------- the table
 def octa(R, y0, y1, m, name, bev=.004, inset=0):
@@ -207,7 +206,7 @@ def mug(name, x, y, z, m, r=.040, h=.088, ry=0, handle=True, col=None, inside=(.
     if inside: q.append(tint(cyl(name + "_t", r - .006, .002, (x, y + h * .78, z), m, n=24, bevel=0), inside, sat))
     return q
 # tea: pot, two cups on saucers
-px, pz = tx(-.02), tz(.02)
+px, pz = tx(.04), tz(-.10)
 pot = [tint(lathe("pot", [(0, 0), (.045, 0), (.050, .006), (.075, .035), (.082, .062), (.072, .092), (.045, .108), (.036, .110), (.034, .108), (.0, .108)], (px, TOP + .008, pz), sat, 32), (.055, .22, .20), sat), tint(lathe("lid", [(.038, .109), (.036, .116), (.018, .124), (.006, .127), (.006, .132), (.011, .138), (.010, .146), (0, .149)], (px, TOP + .008, pz), sat, 24), (.055, .22, .20), sat), tint(tube("spout", [(px + .066, TOP + .055, pz + .010), (px + .100, TOP + .072, pz + .016), (px + .118, TOP + .105, pz + .019), (px + .134, TOP + .122, pz + .021)], .0105, sat, 10), (.055, .22, .20), sat), tint(tube("pothandle", [(px - .050, TOP + .110, pz - .010), (px - .05, TOP + .165, pz - .008), (px, TOP + .200, pz), (px + .05, TOP + .165, pz + .008), (px + .050, TOP + .110, pz + .010)], .0055, sat, 8), (.34, .17, .06), sat)]
 ix("teapot", *pot); tint(cyl("trivet", .085, .008, (px, TOP, pz), vc, n=32), (.36, .20, .09))
 cups = {"cup_a": (tx(-.02), tz(-.36), (.70, .66, .58)), "cup_b": (tx(.36), tz(-.13), (.60, .28, .22))}
@@ -234,10 +233,10 @@ for s in (-1, 1):
 paper = lambda n, x, z, w, h, ry, c=(.66, .63, .72), y=.0012: tint(grid(n, w, h, 8, 6, vc, (tx(x), TOP + y, tz(z)), ry, lambda a, b: (0, .0035 * abs(a / w) ** 2 * 4 * (1 if b > 0 else .3), 0), .0004), c)
 paper("p1", .28, -.40, .20, .13, 24); paper("p2", .33, -.34, .17, .12, 52, (.56, .53, .70), .0055)
 dr = grid("drawing", .30, .215, 8, 6, mat("sheet", (.86, .85, .80), .85), (tx(-.27), TOP + .0015, tz(-.24)), 38, lambda a, b: (0, .004 * (abs(a / .15) ** 3) * (b > 0), 0)); ix("drawing", dr)
-for i, (x, z, r, c) in enumerate(((-.42, -.05, 70, (.55, .06, .05)), (-.40, -.09, 82, (.05, .13, .40)), (-.385, .01, 40, (.62, .34, .03)))): ry = math.radians(r); a = np.array((tx(x), TOP + .0045, tz(z))); d = np.array((cos(ry), 0, sin(ry))); S = Soup(); stem(S, [a, a + d * .13], .0038, c, 6); stem(S, [a + d * .13, a + d * .146], .0038, (.62, .42, .24), 6, .0012); stem(S, [a + d * .146, a + d * .150], .0012, c, 6, .0003); stem(S, [a, a - d * .008], .0038, (.50, .20, .18), 6, .003); S.out("pencil", vc)
+for i, (x, z, r, c) in enumerate(((-.42, -.05, 70, (.55, .06, .05)), (-.40, -.09, 82, (.045, .045, .055)), (-.385, .01, 40, (.62, .34, .03)))): ry = math.radians(r); a = np.array((tx(x), TOP + .0045, tz(z))); d = np.array((cos(ry), 0, sin(ry))); S = Soup(); stem(S, [a, a + d * .13], .0038, c, 6); stem(S, [a + d * .13, a + d * .146], .0038, (.62, .42, .24), 6, .0012); stem(S, [a + d * .146, a + d * .150], .0012, c, 6, .0003); stem(S, [a, a - d * .008], .0038, (.50, .20, .18), 6, .003); q = S.out("pencil", vc); i < 2 and pivot(ix(f"pencil{i}", q), *(a + d * .150))
 for i, (x, z, r) in enumerate(((-.36, .24, 12), (-.29, .27, -18), (-.40, .30, 40), (-.31, .345, 5))): c = grid("card", .062, .062, 1, 1, prt, (tx(x), TOP + .0015 + .0012 * i, tz(z)), r); sheet_uv(c, .5 + .25 * (i % 2), .25 * (1 - i // 2), .75 + .25 * (i % 2), .25 + .25 * (1 - i // 2))
 # banana, clementines, two jars, white mug, red mug, the patterned pouch
-S = Soup(); bp = [np.array((tx(.17) + .085 * cos(t), TOP + .017 + .004 * abs(t - 1.57), tz(-.20) + .085 * sin(t) * .8)) for t in np.linspace(.35, 2.55, 11)]; R_ = [.005, .010, .0155, .0175, .018, .018, .0175, .016, .012, .007, .0045]
+S = Soup(); bp = [np.array((tx(.235) + .085 * cos(t), TOP + .021 + .004 * abs(t - 1.57), tz(-.265) + .085 * sin(t) * .8)) for t in np.linspace(.35, 2.55, 11)]; R_ = [.005, .010, .0155, .0175, .018, .018, .0175, .016, .012, .007, .0045]
 V = []
 for i, p in enumerate(bp): d, a, b = frame_(bp[min(i + 1, 10)] - bp[max(i - 1, 0)]); V += [p + R_[i] * (cos(t) * a + sin(t) * b) for t in np.arange(7) * 2 * pi / 7]
 for i in range(10): S.add(V[i * 7:i * 7 + 14], [(k, (k + 1) % 7, 7 + (k + 1) % 7, 7 + k) for k in range(7)], (.72, .44, .03) if 0 < i < 9 else (.12, .08, .03))
@@ -246,36 +245,54 @@ tint(lathe("bowl", [(0, 0), (.045, 0), (.05, .006), (.085, .035), (.098, .055), 
 for i, (x, z, y) in enumerate(((-.035, .01, .038), (.032, .028, .038), (.012, -.038, .038), (.002, .004, .078))): tint(ball("clem", .032, (tx(.42) + x, TOP + y, tz(.13) + z), sat, 3, (1, .88, 1)), (.75, .23, .02), sat); tint(ball("clem_b", .004, (tx(.42) + x, TOP + y + .027, tz(.13) + z), vc, 1), (.12, .18, .04))
 for x, z, c in ((-.37, .10, (.10, .02, .035)), (-.445, .17, (.42, .16, .02))):
     lathe("jar", [(0, 0), (.032, 0), (.036, .004), (.037, .02), (.037, .072), (.031, .080), (.031, .088)], (tx(x), TOP, tz(z)), glass, 28); tint(cyl("jam", .0335, .060, (tx(x), TOP + .005, tz(z)), sat, n=24), c, sat); cyl("jarlid", .0335, .014, (tx(x), TOP + .083, tz(z)), met, n=32, bevel=.002)
-mug("wmug", tx(-.20), TOP, tz(-.03), sat, .042, .095, 130, True, (.76, .73, .67)); mug("rmug", tx(-.07), TOP, tz(.44), sat, .038, .085, 200, True, (.44, .035, .035))
-po = ball("pouch", .10, (tx(-.23), TOP + .040, tz(.44)), prt, 4, (1.25, .42, .72), 14); rumple(po, .008, 17, 3); sheet_uv(po, .52, .52, .98, .98); [setattr(v.co, "z", max(v.co.z, -.0395)) for v in po.data.vertices]
-tube("zip", [(tx(-.23) + .118 * t * cos(math.radians(14)), TOP + .078 - .026 * t * t, tz(.44) - .118 * t * sin(math.radians(14))) for t in np.linspace(-1, 1, 7)], .0028, met, 6)
+mug("wmug", tx(-.20), TOP, tz(-.03), sat, .042, .095, 130, True, (.76, .73, .67)); mug("rmug", tx(-.005), TOP, tz(.485), sat, .038, .085, 200, True, (.44, .035, .035))
+def pouch(x, z, ry, L=.30, nu=30, nv=24):
+    """a long soft bag lying open: a sagging tube, slit along the top, with a metal zip on each lip"""
+    n1, n2 = fbm(nv + 1, nu + 1, 3, 3, 51), fbm(nv + 1, nu + 1, 7, 2, 52); bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); R = []; Q = Matrix.Rotation(math.radians(ry), 4, "Z")
+    for i in range(nu + 1):
+        u = 2 * i / nu - 1; e = 1 - abs(u) ** 5 * .45; W, H = .068 * e, .098 * (1 - abs(u) ** 6 * .30) * (1 - .24 * cos(u * pi / 2) ** 2 + .05 * sin(5 * u)); g = .60 * cos(u * pi / 2) ** .8 + .04; row = []
+        for j in range(nv + 1):
+            a = pi / 2 + g + (2 * pi - 2 * g) * j / nv; c, k = cos(a), sin(a); sq = lambda v: math.copysign(abs(v) ** .72, v); f = .5 + .5 * k; px_ = W * sq(c) * (1 + .10 * (1 - f)) + .010 * f * sin(4 * u + 1) + .005 * n1[j, i]; py_ = max(.0015, H * (.5 + .5 * sq(k)) + (.006 * n1[j, i] + .003 * n2[j, i]) * min(1, f * 3)); row.append(bm.verts.new((u * L / 2 + .004 * n2[j, i] * f, px_, py_)))
+        R.append(row)
+    for i in range(nu):
+        for j in range(nv): f = bm.faces.new((R[i][j], R[i + 1][j], R[i + 1][j + 1], R[i][j + 1])); [setattr(l[uv], "uv", (.52 + .46 * a / nu, .52 + .46 * b / nv)) for l, a, b in zip(f.loops, (i, i + 1, i + 1, i), (j, j, j + 1, j + 1))]
+    for row in (R[0], R[-1]): f = bm.faces.new(row); [setattr(l[uv], "uv", (.55 + .3 * k / nv, .55)) for k, l in enumerate(f.loops)]
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); lips = [[tuple(r_[k].co) for r_ in R[::3]] for k in (0, nv)]; o = from_bm("pouch", bm, prt, (x, TOP + .001, z), ry); w = lambda p: (lambda v: (x + v.x, TOP + .003 + v.z, z - v.y))(Q @ Vector(p)); [tube("zip", [w(p) for p in q], .0024, met, 6, res=3) for q in lips]
+    tint(ball("pouch_in", .1, (x, TOP + .030, z), vc, 3, (1.25, .22, .46), ry), (.012, .010, .012)); return o
+pouch(tx(-.25), tz(.43), 16)
 
 # things left on chairs: her canvas tote (settled with a cloth sim) and the folded green quilt
 def tote():
-    cx, cz, ry = CH["b"]; w, h, nx, ny = .30, .34, 26, 28; V, Fc = [], []; tab = {}
+    """a soft bag with something small in it, dropped on the seat; bag and both straps are one cloth"""
+    cx, cz, ry = CH["b"]; w, h, nx, ny, ns = .40, .33, 30, 26, 28; V, Fc, T_ = [], [], []; tab = {}; rg = np.random.default_rng(12); n1 = [fbm(ny + 1, nx + 1, 4, 3, 60 + q) for q in (0, 1)]; dx = w / nx
     for side in (0, 1):
+        sg = 1 if side else -1
         for j in range(ny + 1):
             for i in range(nx + 1):
-                e = i in (0, nx) or j == 0
-                if side and e: tab[side, i, j] = tab[0, i, j]; continue
-                tab[side, i, j] = len(V); V.append(((i / nx - .5) * w, (j / ny - .5) * h, (.030 if side else -.004) * (1 if not e else 0) + .004 * sin(9 * i / nx) * sin(7 * j / ny)))
+                if side and (i in (0, nx) or j == 0): tab[1, i, j] = tab[0, i, j]; continue
+                y = j / ny * h; d = .060 * min(1, y / .07) ** .5 * max(0, sin(pi * i / nx)) ** .6 * (1 - .35 * j / ny); tab[side, i, j] = len(V); V.append(((i / nx - .5) * w * .74, y, sg * d + .020 * sin(17 * i / nx + 2.2 * y / h + .8 * side) * sin(pi * i / nx) ** 2 * min(1, y / .10) + .010 * n1[side][j, i]))
         for j in range(ny):
-            for i in range(nx): q = (tab[side, i, j], tab[side, i + 1, j], tab[side, i + 1, j + 1], tab[side, i, j + 1]); Fc.append(q if side else q[::-1])
+            for i in range(nx): q = (tab[side, i, j], tab[side, i + 1, j], tab[side, i + 1, j + 1], tab[side, i, j + 1]); Fc.append(q if side else q[::-1]); T_.append((side, [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] if side else [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)]))
+        c0, c1 = 8, 22; prev = [tab[side, c0 + k - 1, ny] for k in range(3)]; end = [tab[side, c1 + 1 - k, ny] for k in range(3)]; X0, X1 = (c0 / nx - .5) * w * .74, (c1 / nx - .5) * w * .74; zz = V[prev[1]][2]
+        for q in range(1, ns + 1):                                                            # a strap: three points wide, up and over, sewn to the rim
+            t = pi * q / ns; mx, my, r_ = (X0 + X1) / 2, h, (X1 - X0) / 2; c_, s_ = -cos(t), sin(t); cur = end if q == ns else [len(V) + k for k in range(3)]
+            if q < ns: V.extend([(mx + (r_ + dx * (1 - k)) * c_, my + (.165 + dx * (1 - k)) * s_, zz + sg * (.012 * s_ + .02 * s_ * side)) for k in range(3)])
+            for k in range(2): f = (prev[k], prev[k + 1], cur[k + 1], cur[k]); Fc.append(f if side else f[::-1]); T_.append((side, None))
+            prev = cur
     me = bpy.data.meshes.new("tote"); me.from_pydata(V, [], Fc); uv = me.uv_layers.new(name="UVMap")
-    for f in me.polygons:
-        for li in f.loop_indices: c = me.vertices[me.loops[li].vertex_index].co; uv.data[li].uv = (.01 + .48 * (c.x / w + .5), .01 + .48 * (c.y / h + .5))
-    o = bpy.data.objects.new("tote", me); bpy.context.collection.objects.link(o); o.data.materials.append(prt); o.matrix_world = Matrix.Translation(P(cx, F + .60, cz)) @ Matrix.Rotation(math.radians(ry + 25), 4, "Z") @ Matrix.Rotation(math.radians(28), 4, "X")
-    dg = bpy.context.evaluated_depsgraph_get(); cs = o.modifiers.new("c", "CLOTH"); st = cs.settings; st.quality = 6; st.mass = .25; st.tension_stiffness = 12; st.bending_stiffness = .25; st.use_pressure = True; st.uniform_pressure_force = .18; cs.collision_settings.use_self_collision = True; cs.collision_settings.self_distance_min = .003; cs.collision_settings.distance_min = .004
-    cols = [q for q in bpy.context.scene.objects if q.type == "MESH" and (q.name.startswith("chair_shell") or q.name.startswith("seat")) and (q.matrix_world.translation - P(cx, F, cz)).length < .1]; [q.modifiers.new("col", "COLLISION") for q in cols]; s = bpy.context.scene; s.frame_start = 1; s.frame_end = 46; cs.point_cache.frame_end = 46
-    for f in range(1, 46): s.frame_set(f)
-    dg = bpy.context.evaluated_depsgraph_get(); me2 = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me2; [q.modifiers.clear() for q in cols]; s.frame_set(1); me2.shade_smooth(); W = o.matrix_world; top = [W @ me2.vertices[tab[0, i, ny]].co for i in (6, nx - 6)]; b2 = [W @ me2.vertices[tab[1, i, ny]].co for i in (6, nx - 6)]; hs = []
-    for a, b in (top, b2): a, b = (Vector((v.x, v.z, -v.y)) for v in (a, b)); out = Vector((b - a)).cross(Vector((0, 1, 0))).normalized() * .10; lowy = lambda y: max(y, F + .478); m1, m2 = a.lerp(b, .12) + out, a.lerp(b, .88) + out; hs.append(tint(tube("handle", [tuple(a), (m1.x, lowy(m1.y - .01), m1.z), tuple((m1 + m2) / 2 + out * .35 + Vector((0, lowy((m1.y + m2.y) / 2 - .02) - (m1.y + m2.y) / 2, 0))), (m2.x, lowy(m2.y - .01), m2.z), tuple(b)], .006, vc, 8), (.60, .53, .42)))
-    lo = min((W @ v.co).z for v in me2.vertices); log("tote low", round(lo - F, 3)); return ix("tote", o, *hs)
+    for f, (side, q) in zip(me.polygons, T_):
+        for m, li in enumerate(f.loop_indices): uv.data[li].uv = (.02 + .46 * q[m][0] / nx, .02 + .46 * q[m][1] / ny) if q else (.06 + .02 * (m in (1, 2)), .06 + .02 * (m > 1))
+    o = bpy.data.objects.new("tote", me); bpy.context.collection.objects.link(o); o.data.materials.append(prt); fr_ = np.array((sin(math.radians(ry)), cos(math.radians(ry)))); ox, oz = np.array((cx, cz)) - fr_ * .13; M = Matrix.Translation(P(ox, F + .510, oz)) @ Matrix.Rotation(math.radians(ry - 12), 4, "Z"); o.matrix_world = M @ Matrix.Rotation(math.radians(140), 4, "X")
+    S = bpy.context.scene; W0 = P(cx, F, cz); cols = [q for q in S.objects if q.type == "MESH" and (q.name.startswith("chair_shell") or q.name.startswith("seat")) and (q.matrix_world.translation - W0).length < .1]; inner = ball("inner", .055, (ox + fr_[0] * .085, F + .527, oz + fr_[1] * .085), None, 3, (1.5, .80, .9), ry); cols.append(inner)
+    for q in cols: q.modifiers.new("col", "COLLISION"); q.collision.thickness_outer = .004; q.collision.cloth_friction = 12
+    cs = o.modifiers.new("c", "CLOTH"); st = cs.settings; st.quality = 7; st.mass = .12; st.tension_stiffness = st.compression_stiffness = 9; st.shear_stiffness = 3; st.bending_stiffness = .06; st.air_damping = 1.6; c2 = cs.collision_settings; c2.collision_quality = 3; c2.distance_min = .004; c2.use_self_collision = True; c2.self_distance_min = .0035; c2.self_friction = 6; END = 70; S.frame_start = 1; S.frame_end = END; cs.point_cache.frame_end = END
+    for f in range(1, END + 1): S.frame_set(f)
+    me2 = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); o.data = me2; [q.modifiers.clear() for q in cols]; bpy.data.objects.remove(inner); S.frame_set(1); me2.shade_smooth(); H_ = [(o.matrix_world @ v.co) for v in o.data.vertices]; log("tote low/high above floor", round(min(v.z for v in H_) - F, 3), round(max(v.z for v in H_) - F, 3)); return ix("tote", o)
 tote()
 cx, cz, ry = CH["c"]
 for k in range(3): q = box("quilt", .40 - .012 * k, .034, .33 - .01 * k, (cx + .02 * k * .5, F + .472 + .030 * k, cz + .01), prt, ry=ry + 6 + 2 * k, bevel=.015, seg=2); q = subsurf(q, 1); rumple(q, .004, 14, k); sheet_uv(q, .02, .52, .48, .98)
 
-ix("chair_b", *chair_b); pivot(bpy.data.objects["chair_b"], CH["b"][0], F, CH["b"][1])
+for k, q in (("a", chair_a), ("b", chair_b)): pivot(ix("chair_" + k, *q), CH[k][0], F, CH[k][1])
 
 # ---------------------------------------------------------------- the giant pleated fan on the east wall
 WX = -.07; fy, fz_ = 1.50, 4.66; NP, Rf = 68, .765; a0, a1 = math.radians(-138), math.radians(128); bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); rows = []   # angle from straight up, + towards the south corner
@@ -321,7 +338,7 @@ Q = Matrix.Rotation(math.radians(ry), 4, "Z"); f_ = lambda x, y, z: (lambda v: (
 tint(lathe("fig", [(0, 0), (.020, 0), (.021, .010), (.015, .030), (.0125, .050), (.0145, .062), (.006, .072), (.005, .076), (.0085, .083), (.0088, .091), (.006, .099), (0, .103)], f_(0, 0, .020), sat, 18), (.72, .66, .56), sat); tint(lathe("fig_hood", [(.0095, .070), (.0112, .084), (.0105, .096), (.0060, .1045), (0, .108)], f_(0, 0, .0185), sat, 16), (.46, .27, .07), sat); tint(tube("halo", [f_(.020 * cos(t), .101 + .020 * sin(t), .0125) for t in np.arange(10) * pi / 5], .0014, sat, 5, True, res=2), (.62, .38, .10), sat)
 for q in (bpy.data.objects["fig"], bpy.data.objects["fig_hood"]): q.scale = (1.22, 1.22, 1.16)
 S = Soup(); [bloom(S, f_(x, .004, z), (0, 1, .15), .012, [(.62, .10, .20), (.75, .55, .50)], 6, .5, 2) for x, z in ((-.044, .030), (.044, .030), (-.032, .044), (.034, .043))]; S.out("offering", leafy)
-cdl = (ax - .155, ay, az - .125); tint(lathe("candle_cup", [(0, 0), (.020, 0), (.024, .006), (.026, .030), (.024, .030), (.022, .010), (0, .010)], cdl, sat, 24), (.48, .20, .24), sat); ix("candle", tint(cyl("wax", .0215, .012, (cdl[0], cdl[1] + .010, cdl[2]), sat, n=20, bevel=.002), (.80, .74, .60), sat), tint(cyl("wick", .0012, .010, (cdl[0], cdl[1] + .021, cdl[2]), vc, n=6, bevel=0), (.03, .02, .02), sat))
+cdl = (ax - .140, ay + .046, az - .110); tint(lathe("candle_foot", [(0, 0), (.030, 0), (.031, .004), (.012, .010), (.009, .026), (.014, .036), (.036, .042), (.040, .047), (.038, .048), (.026, .046), (0, .046)], (cdl[0], ay, cdl[2]), sat, 28), (.74, .66, .52), sat); tint(lathe("candle_cup", [(0, 0), (.020, 0), (.024, .006), (.026, .030), (.024, .030), (.022, .010), (0, .010)], cdl, sat, 24), (.48, .20, .24), sat); ix("candle", tint(cyl("wax", .0215, .012, (cdl[0], cdl[1] + .010, cdl[2]), sat, n=20, bevel=.002), (.80, .74, .60), sat), tint(cyl("wick", .0012, .010, (cdl[0], cdl[1] + .021, cdl[2]), vc, n=6, bevel=0), (.03, .02, .02), sat))
 # diamond mirror
 mx, my, sd = -.70, 1.80, .275; q = picture("diamond", sd, sd, mir, (mx, my, 5.53 - .020), 180); q.matrix_world = Matrix.Translation(P(mx, my, 5.53 - .018)) @ Matrix.Rotation(pi, 4, "Z") @ Matrix.Rotation(pi / 4, 4, "Y")
 for k in range(4):
@@ -329,7 +346,7 @@ for k in range(4):
     for j in range(5): t = (j - 2) * .066; tint(ball("bead", .0062, (mx + d * cos(a) - t * sin(a), my + d * sin(a) + t * cos(a), 5.53 - .026), vc, 1), (.42, .24, .09), vc)
 
 # ---------------------------------------------------------------- lacquer screen by the doorway
-pts = [(-.12, 1.50), (-.50, 1.54), (-.215, 1.81), (-.51, 2.045), (-.22, 2.28)]; ph = 1.80
+pts = [(-.10, 1.475), (-.395, 1.665), (-.10, 1.855), (-.395, 2.045), (-.10, 2.235)]; ph = 1.80
 for k in range(4):
     (x0, z0), (x1, z1) = pts[k], pts[k + 1]; L = math.hypot(x1 - x0, z1 - z0); ux, uz = (x1 - x0) / L, (z1 - z0) / L; w = L - .012; y0 = F; bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap")
     out = [(0, 0), (.035, 0), (.045, .035), (.075, .075), (.13, .085), (w / 2 - .045, .062), (w / 2, .048), (w / 2 + .045, .062), (w - .13, .085), (w - .075, .075), (w - .045, .035), (w - .035, 0), (w, 0), (w, ph), (0, ph)]
@@ -367,7 +384,7 @@ for t in (.0, .30, .60, 1.0): c = V0 + d_ * t + n_ * .010; b = box("louvre", .02
 for k in range(6): c = (V0 + V1) / 2 + n_ * .009; b = box("div", .012, np.linalg.norm(d_), .006, (c[0], c[1], z0 + (z1 - z0) * k / 5), sat, bevel=.0015, base=False, rz=-math.degrees(math.atan2(d_[0], d_[1])) * -1); tint(b, (.60, .57, .46), sat)
 tint(box("ac_seam", .004, .003, aw - .01, (WX - .206, ay0 + .150, SZ), sat, bevel=0), (.35, .33, .26), sat); tint(box("ac_eye", .010, .030, .040, (WX - .203, ay0 + .045, SZ + aw / 2 - .045), sat, bevel=.003), (.52, .50, .42), sat)
 tint(box("ac_lamp", .045, .040, .20, (WX - .055, ay0 - .046, SZ + .05), sat, bevel=.010, seg=3), (.80, .80, .78), sat); tint(box("ac_lamp_b", .05, .012, .05, (WX - .045, ay0 - .010, SZ + .05), sat), (.70, .68, .60), sat)
-tint(box("duct", .085, .60, .11, (WX - .045, 2.35, SZ - aw / 2 - .075), vc, bevel=.004), (.72, .70, .66)); tint(box("duct_gap", .05, .05, .024, (WX - .04, ay0 + .02, SZ - aw / 2 - .010), vc, bevel=0), (.02, .02, .02))
+tint(box("duct", .085, .60, .11, (WX - .045, 2.35, SZ - aw / 2 - .075), vc, bevel=.004), (.80, .79, .76)); tint(box("duct_gap", .05, .05, .024, (WX - .04, ay0 + .02, SZ - aw / 2 - .010), vc, bevel=0), (.02, .02, .02))
 tint(box("thermo", .028, .150, .095, (WX - .014, 1.622, .30), sat, bevel=.006), (.50, .50, .48), sat); tint(box("thermo_d", .003, .045, .062, (WX - .029, 1.707, .30), sat, bevel=0), (.06, .075, .065), sat); [tint(box("thermo_b", .004, .010, .016, (WX - .029, 1.662 - .016 * (k // 2), .287 + .026 * (k % 2)), sat, bevel=.001), (.66, .66, .62), sat) for k in range(4)]
 sw = ix("switch", tint(box("toggle", .020, .028, .013, (WX - .015, 1.490, .30), sat, bevel=.002), (.74, .70, .57), sat)); pivot(sw, WX - .006, 1.504, .30)   # sits on the shell's switch plate
 

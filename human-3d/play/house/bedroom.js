@@ -27,7 +27,7 @@ export default {
       try {
         BED.off = true;   // one from each side: whoever is asked walks round the foot of the bed
         const round_ = (async () => { if (own) return walk(b, -7.6, -3.48, PI); for (const [x, z, y] of [[-6.80, -3.75, PI], [-6.80, -5.75, -PI / 2]]) await until(G.moves.walkTo(b, at(x, 0, z).x, at(x, 0, z).z, y), 3.2); snd('cloth', at(HIP, .9, -5)); await lie(b, SLOTS[1]); })();
-        await walk(a, HIP, -3.48, PI); snd('cloth', at(HIP, .9, -4.4)); if (own) ease(.9, k => { a.eyeDrop = drop - .55 * k; }); const mine = lie(a, SLOTS[0]); await G.wait(1.2); view(PI * .80, -.25, 1.6); say(a, pick(['I will warm your side.', 'Last one in switches off the sun.'])); await mine; await until(round_, 5);
+        await walk(a, HIP, -3.48, PI); snd('cloth', at(HIP, .9, -4.4)); if (own) ease(.9, k => { a.eyeDrop = drop - .55 * k; }); const mine = lie(a, SLOTS[0]); await G.wait(1.2); view(PI * 1.13, -.16, 1.6); say(a, pick(['I will warm your side.', 'Last one in switches off the sun.'])); await mine; await until(round_, 5);
         await lid(1, 0, .5); show(cover, false); show(tucked, true); snd('cloth', at(-8, .9, -4.6), .7); await G.wait(.35); await lid(0, .8, .7); await lid(.8, 1, .3); did('bed');
         await say(b, pick(['Careful. This bed does not give people back.', 'Mmm. Five minutes. Desert minutes.', 'You stole the good side again.']));
         const talk = [...TALK].sort(() => Math.random() - .5);
@@ -42,7 +42,7 @@ export default {
 
     // ---- the pencil drawing: it hangs a little crooked in its lean, whoever dusts
     const dr = N('drawing'), dq = dr?.quaternion.clone(), qa = new T.Quaternion(), zl = V(0, 0, 1); let seen = 0; if (dr) { zl.set(sin(78 * PI / 180), 0, cos(78 * PI / 180)); dr.quaternion.premultiply(qa.setFromAxisAngle(zl, .05)); }
-    dr && G.interact.add({ id: 'drawing', object: dr, r: 2.1, label: 'The drawing of you two', use: both(async (a, b) => {
+    dr && G.interact.add({ id: 'bed_drawing', object: dr, r: 2.1, label: 'The drawing of you two', use: both(async (a, b) => {
       const p = dr.localToWorld(V(0, .2, 0)); lookAt(p, .6); did('drawing'); await say(b, seen++ ? pick(['Still us.', 'They never get up before we do.']) : 'All those pencil lines, and not one of them in a hurry.');
       const i = await G.ui.choose(['Set it straight', 'Say what you see', 'Say goodnight to them']); if (i < 0) return; act(a, 'reach', { target: p, secs: 1.4 });
       if (i === 0) { const q0 = dr.quaternion.clone(); snd('tap', p, .5); await ease(1.1, (k, t) => { dr.quaternion.copy(q0).slerp(dq, k); dr.quaternion.premultiply(qa.setFromAxisAngle(zl, .03 * sin(t * 14) * (1 - t))); }); did('drawing', 'straight'); await say(b, 'Straight. For about a day.'); }
@@ -52,16 +52,16 @@ export default {
     // ---- the alarm clock
     const ck = N('clock'), face = N('clock_face'), cp = ck?.position.clone(), fp = face?.position.clone(); let ring = 0, tick = 0, glow = 0; if (face) { const m = face.material = face.material.clone(); m.emissive = new T.Color(0x9fffe8); m.emissiveMap = m.map; m.emissiveIntensity = .8; face.castShadow = false; }
     ck && G.interact.add({ id: 'clock', object: ck, r: 2.0, label: 'Alarm clock', use: both(async (a, b) => {
-      const p = ck.getWorldPosition(V()); act(a, 'reach', { target: p, secs: 1 }); await G.wait(.3); snd('click', p); ring = 1; snd('chime', p); say(b, pick(['Who set that? Who sets that?', 'No. Tell it no.'])); await G.wait(1.7);
+      const p = ck.getWorldPosition(V()); lookAt(p, .5); act(a, 'reach', { target: p, secs: 1 }); await G.wait(.3); snd('click', p); ring = 1; snd('chime', p); say(b, pick(['Who set that? Who sets that?', 'No. Tell it no.'])); await G.wait(1.7);
       const i = await G.ui.choose(['Five more minutes', 'Switch it off for today']); ring = 0; snd('click', p); did('clock', i === 1 ? 'off' : 'snooze'); if (i === 1) { glow = -1; await say(b, 'Look at that. Time is just furniture now.'); } else { glow = 0; await say(b, 'It has been five more minutes since we met.'); } }) });
 
     // ---- glasses come off at the corner mirror, and lie on the table until somebody misses them
-    const wear = w => { let L = w.specs; if (!L) { L = w.specs = []; w.man.traverse(o => { if (/^(frames|lenses)/.test(o.name)) L.push(o); }); } return L; }, specs = new Map([[G.him, N('specs_0')], [G.her, N('specs_1')]]), bare = new Set(); specs.forEach(o => show(o, false));
-    const off = (w, on) => { on ? bare.add(w) : bare.delete(w); wear(w).forEach(o => { o.visible = !on; }); show(specs.get(w), on); snd('tap', at(-5.6, .8, -6.4), .6); };
+    const wear = w => { let L = w.specs; if (!L) { L = w.specs = []; w.man.traverse(o => { if (/^(frames|lenses)/.test(o.name)) L.push(o); }); } return L; }, specs = { him: N('specs_0'), her: N('specs_1') }, bare = new Set(); show(specs.him, false); show(specs.her, false);
+    const off = (w, on) => { on ? bare.add(w) : bare.delete(w); wear(w).forEach(o => { o.visible = !on; }); show(specs[w.id], on); snd('tap', at(-5.6, .8, -6.4), .6); };
     G.interact.add({ id: 'vanity', at: at(-5.62, 1.22, -6.38), r: 1.9, label: 'The arched mirror', use: both(async (a, b) => {
       lookAt(at(-5.4, 1.35, -6.6), .5); const has = wear(a).length > 0, i = await G.ui.choose([...(has ? [bare.has(a) ? 'Put your glasses on' : 'Take your glasses off'] : []), 'Fix your hair', `Call ${b.name} over`]), k = has ? i : i + 1; if (i < 0) return;
       if (k === 0) { const on = !bare.has(a); act(a, 'reach', { target: at(-5.6, .85, -6.35), secs: 1.2 }); await G.wait(.4); off(a, on); did('glasses', on ? 'off' : 'on');
-        if (on) { const c = G.canvas.style, was = c.filter; if (!G.still) await ease(.5, t => { c.filter = `blur(${(2.2 * t).toFixed(1)}px)`; }); await say(a, 'And now everything is a watercolour.'); if (!G.still) await ease(1.2, t => { c.filter = `blur(${(2.2 * (1 - t)).toFixed(1)}px)`; }); c.filter = was; await say(b, 'I am over here, love.'); } else await say(b, pick(['There you are.', 'Now you can see what you married into.'])); }
+        if (on) { const c = G.canvas.style, was = c.filter; if (!G.still) await ease(.5, t => { c.filter = `blur(${(2.2 * t).toFixed(1)}px)`; }); await say(a, 'And now everything is a watercolour.'); if (!G.still) await ease(1.2, t => { c.filter = `blur(${(2.2 * (1 - t)).toFixed(1)}px)`; }); c.filter = was; await say(b, 'I am over here, love.'); } else await say(b, pick(['There you are.', 'Now you can see what you signed up for.'])); }
       else if (k === 1) { act(a, 'reach', { target: at(-5.45, 1.5, -6.55), secs: 1.6 }); await G.wait(1.2); did('mirror', 'hair'); await say(a, pick(['One hair moved. Good work.', 'That is as tidy as the desert gets.'])); }
       else { await walk(b, -6.25, -5.55, PI * .75); act(b, 'hug', { target: a, secs: 2.4 }); did('mirror', 'both'); await say(b, 'Oh, I know those two.'); } }) });
 
@@ -84,8 +84,11 @@ export default {
 
     // ---- the closet: a scarf to try, a jumper that never made it to the shelf
     const hung = N('scarf_hung'), worn = N('scarf_worn'), heap = N('jumper_heap'), fold = N('jumper_fold'), sw = N('sweater'); let on = null, tidy = false, sway = 0; show(worn, false); show(fold, false); if (worn) { worn.scale.setScalar(1); worn.frustumCulled = false; }
-    const NECK = new Map([[G.him, [1.08, .010, .012]], [G.her, [.94, .004, .010]]]), wq = new T.Quaternion(), wp2 = V(), ey = V(0, 1, 0);
-    const put = w => { if (!worn) return; on = w; if (!w) { show(worn, false); show(hung, true); return; } show(hung, false); const bone = w.b.spine01 ?? w.b.neck02, [k, dy, dz] = NECK.get(w); (w.b.neck01 ?? bone).getWorldPosition(wp2); worn.removeFromParent(); G.scene.add(worn); worn.position.copy(wp2).add(V(sin(w.yaw) * dz, dy, cos(w.yaw) * dz)); worn.quaternion.setFromAxisAngle(ey, w.yaw); worn.scale.setScalar(k * (w.k ?? 1)); worn.updateMatrixWorld(true); bone.updateWorldMatrix(true, false); bone.attach(worn); show(worn, true); };
+    const NECK = { him: [1.08, -.040, .012], her: [.94, -.034, .010] }, wq = new T.Quaternion(), wp2 = V(), qb = new T.Quaternion();
+    const put = w => { if (!worn) return; on = w; if (!w) { show(worn, false); show(hung, true); return; } show(hung, false); const bone = w.b.spine01 ?? w.b.neck02, [k, dy, dz] = NECK[w.id];
+      // the chest's turn away from how it was built, so the scarf sits right whatever they are doing
+      w.man.updateMatrixWorld(true); wq.identity(); for (let p = bone; p && p !== w.man; p = p.parent) wq.premultiply(w.base[p.name]?.q ?? p.quaternion); wq.invert().premultiply(bone.getWorldQuaternion(qb));
+      (w.b.neck01 ?? bone).getWorldPosition(wp2); worn.removeFromParent(); G.scene.add(worn); worn.position.set(0, dy, dz).applyQuaternion(wq).add(wp2); worn.quaternion.copy(wq); worn.scale.setScalar(k * (w.k ?? 1)); worn.updateMatrixWorld(true); bone.updateWorldMatrix(true, false); bone.attach(worn); show(worn, true); };
     const cl = at(-5.95, 1.15, -2.32), lines = { him: 'I look like someone who owns a boat.', her: 'Teal. The colour of being right.' };
     G.interact.add({ id: 'closet', at: cl, r: 1.9, label: 'The closet', use: both(async (a, b) => {
       const o = []; if (on) o.push([on === a ? 'Hang your scarf back' : `Take back ${on.name}’s scarf`, 'back']); else o.push(['Try the teal scarf', 'me'], [`Wrap ${b.name} in it`, 'you']); o.push(tidy ? ['Hold up the stripy sweater', 'stripes'] : ['Fold the dropped jumper', 'fold']); const i = await G.ui.choose(o.map(q => q[0])), k = o[i]?.[1]; if (!k) return; const p = at(-6.2, 1.4, -2.3); did('closet', k);

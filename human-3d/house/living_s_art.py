@@ -175,16 +175,19 @@ def straw(s=512, rows=16, seed=5):
 def leather(s=512, seed=8):
     """pebbled black leather: colour and height"""
     rng = np.random.default_rng(seed); n = 900; p = rng.random((n, 2)) * s; from scipy.spatial import cKDTree; q = np.concatenate([p + np.array([i, j]) * s for i in (-1, 0, 1) for j in (-1, 0, 1)]); y, x = np.mgrid[0:s, 0:s]; d, _ = cKDTree(q).query(np.stack([y.ravel(), x.ravel()], 1), k=2); e = np.clip((d[:, 1] - d[:, 0]).reshape(s, s) / 5, 0, 1) ** .5; b = noise(s, s, 130, seed); return np.clip(rgb(23, 23, 26) * (.72 + .3 * e + .08 * b)[..., None], 0, 1), e * 1.2
-def fur_cards(s=256, seed=4):
-    """RGBA. u 0..0.19 is solid pile for the skin under the fur; the rest holds four tufts of strands, v = 0 root .. 1 tip"""
-    S = 4; rng = np.random.default_rng(seed); root, tip = np.array((224, 208, 180)), np.array((252, 247, 236)); im = Image.new("RGBA", (s * S, s * S), (232, 220, 196, 0)); d = ImageDraw.Draw(im); x0, cw = .2 * s * S, .2 * s * S
+def fur_cards(s=512, seed=4):
+    """RGBA. u 0..0.19 is solid pile for the skin under the fur; the rest holds four locks of fine strands, v = 0 root .. 1 tip"""
+    S = 3; rng = np.random.default_rng(seed); root, tip = np.array((212, 196, 166)), np.array((253, 249, 239)); im = Image.new("RGBA", (s * S, s * S), (232, 220, 196, 0)); d = ImageDraw.Draw(im); x0, cw = .2 * s * S, .2 * s * S
     for c in range(4):
-        for k in np.argsort(rng.random(64)):
-            f = (k + .5) / 64 - .5; L = (1 - 1.1 * abs(f) ** 1.6 * 2) * rng.uniform(.45, .97); bend = f * .62 + rng.normal(0, .05); tone = rng.normal(.97, .07); t = np.linspace(0, 1, 14); px = x0 + cw * (c + .5 + f * .46 + bend * t ** 1.5 * .7); py = s * S * (1 - L * t)
-            for i in range(13): q = t[i]; col = np.clip((root + (tip - root) * q ** .6) * tone, 0, 255).astype(int); d.line((px[i], py[i], px[i + 1], py[i + 1]), fill=(*col, 255), width=max(2, int(10 * (1 - q) ** .5)))
-    a = np.asarray(im.resize((s, s), Image.LANCZOS), np.float32) / 255; v = (1 - np.arange(s) / s)[:, None, None]; a = a.copy(); fill = (root + (tip - root) * v ** .6) / 255; a[..., :3] = np.where(a[..., 3:] > .5, a[..., :3], fill); w = int(.19 * s); a[:, :w, :3] = np.clip(np.array((232, 219, 194)) / 255 * (1 + .07 * noise(s, w, (12, 5), 3, 3))[..., None], 0, 1); a[:, :w, 3] = 1; return a
+        for k in np.argsort(rng.random(46)):
+            f = (k + .5) / 46 - .5; g = round(f * 5) / 5; L = rng.uniform(.42, .98) * (1 - .45 * (2 * abs(f)) ** 3); tone = rng.normal(.97, .065); w = rng.uniform(.0, 1); t = np.linspace(0, 1, 16); px = x0 + cw * (c + .5 + (f + (g - f) * .55 * t ** 1.3) * .84 + rng.normal(0, .035) * t ** 1.6 + .016 * np.sin(t * 7 + w * 6.3) * t); py = s * S * (1 - L * t)
+            for i in range(15): q = t[i]; col = np.clip((root + (tip - root) * q ** .55) * tone, 0, 255).astype(int); d.line((px[i], py[i], px[i + 1], py[i + 1]), fill=(*col, 255), width=max(3, int(13 * (1 - q) ** .6)))
+    a = np.asarray(im.resize((s, s), Image.LANCZOS), np.float32) / 255; v = (1 - np.arange(s) / s)[:, None, None]; a = a.copy(); fill = (root + (tip - root) * v ** .55) / 255; a[..., :3] = np.where(a[..., 3:] > .5, a[..., :3], fill); w = int(.19 * s); a[:, :w, :3] = np.clip(np.array((230, 217, 192)) / 255 * (1 + .07 * noise(s, w, (24, 10), 3, 3))[..., None], 0, 1); a[:, :w, 3] = 1; return a
+def mink(s=512):
+    """short dense plush in a warm off-white: fine nap that lies a little this way and that. Colour and height, tiling"""
+    fine = noise(s, s, (9, 4), 5, 2); lie = noise(s, s, (100, 64), 6, 3); st = noise(s, s, (32, 9), 7, 2); return np.clip(rgb(224, 214, 196) * (1 + .040 * fine + .022 * lie + .018 * st)[..., None], 0, 1), fine * .8 + st * .35
 def quilt(s=512):
-    a, h = fabric(rgb(158, 34, 82), s, 5, .05); return a, h * .3
+    a, h = fabric(rgb(150, 21, 76), s, 5, .05); return a, h * .3
 def knit(s=512):
     """cream slubby cotton throw"""
     y, x = np.mgrid[0:s, 0:s]; w = np.sin(x * np.pi / 4) * np.sin(y * np.pi / 4 + np.pi / 2 * ((x // 4) % 2)); n = noise(s, s, (5, 60), 4, 2); return np.clip(rgb(226, 214, 186) * (1 + .06 * w + .05 * n)[..., None], 0, 1), w + n * .5

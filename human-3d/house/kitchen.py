@@ -15,11 +15,11 @@ def noise(h, w, sy, sx, seed=0, oct=4):
 S3 = lambda a: a[..., None]; mix = lambda a, b, k: a + (b - a) * k; hexs = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); step = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 def pane(h, w, seed, metres, wear=1., knob=None):
     """one painted board: brush marks, rubbed corners, grime round the pull"""
-    base = np.ones((h, w, 3)) * hexs("b1a998"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .03 * (br - .5) + .08 * (cloud - .5))
-    y, x = np.mgrid[0:h, 0:w]; mw, mh = metres; dx = np.minimum(x + .5, w - x - .5) / w * mw; dy = np.minimum(y + .5, h - y - .5) / h * mh; d = np.minimum(dx, dy); n = noise(h, w, 26, 9, seed + 2); n2 = noise(h, w, 5, 4, seed + 3)
-    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .30 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * 1.3, 0, .9)))
-    low = step(.10, 0., y / h * mh) * noise(h, w, 8, 30, seed + 5); base = mix(base, hexs("7d705c"), S3(low * .22 * wear)); chips = step(.90, .96, noise(h, w, 5, 5, seed + 6, 2)) * step(.12, .0, d); base = mix(base, hexs("6b5a44"), S3(chips * .0 * wear))
-    if knob: kx, ky = knob; g = np.exp(-(((x / w - kx) * mw / .06) ** 2 + ((y / h - ky) * mh / .10) ** 2)); base = mix(base, base * hexs("a3907a") * 1.1, S3(g * .34 * (.5 + n * .6)))
+    base = np.ones((h, w, 3)) * hexs("b1a998"); br = noise(h, w, h * .5, 2.2, seed, 3); cloud = noise(h, w, h * .4, w * .5, seed + 1); base *= S3(1 + .012 * (br - .5) + .06 * (cloud - .5))
+    y, x = np.mgrid[0:h, 0:w]; mw, mh = metres; dx = np.minimum(x + .5, w - x - .5) / w * mw; dy = np.minimum(y + .5, h - y - .5) / h * mh; d = np.minimum(dx, dy); n = noise(h, w, 22, 18, seed + 2); n2 = noise(h, w, 5, 4, seed + 3)
+    grime = np.exp(-d / .018) * (.25 + .75 * n); base = mix(base, base * hexs("a08a68") * 1.05, S3(np.clip(grime * .10 * wear, 0, 1))); bare = step(.66, .80, n * .75 + n2 * .35) * np.exp(-(d / .0042) ** 1.4) * wear * .85; base = mix(base, hexs("5d4a35"), S3(np.clip(bare * .5, 0, .36)))
+    low = step(.10, 0., y / h * mh) * noise(h, w, 8, 30, seed + 5); base = mix(base, hexs("7d705c"), S3(low * .08 * wear)); chips = step(.90, .96, noise(h, w, 5, 5, seed + 6, 2)) * step(.12, .0, d); base = mix(base, hexs("6b5a44"), S3(chips * .0 * wear))
+    if knob: kx, ky = knob; g = np.exp(-(((x / w - kx) * mw / .06) ** 2 + ((y / h - ky) * mh / .10) ** 2)); base = mix(base, base * hexs("a3907a") * 1.1, S3(g * .15 * (.5 + n * .6)))
     return base
 A = np.zeros((1024, 1024, 3)); CAB = {}
 def put(name, r, c, h, w, a): A[r:r + h, c:c + w] = a; CAB[name] = (c / 1024, r / 1024, (c + w) / 1024, (r + h) / 1024)
@@ -27,7 +27,7 @@ for i, k in enumerate(((.86, .40), (.14, .82), (.86, .80), (.14, .30))): put(f"d
 for i in range(2): put(f"drawer{i}", 512, i * 512, 160, 512, pane(160, 512, 70 + i * 9, (.55, .15), 1, (.5, .5)))
 put("side", 672, 0, 352, 512, pane(352, 512, 95, (.62, .8), .7)); put("plain", 672, 512, 352, 512, pane(352, 512, 104, (1.6, 1.2), .0))
 def bump(h, w, field, k): gy, gx = np.gradient(field); n = np.stack([-gx * k, -gy * k, np.ones((h, w))], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); return n * .5 + .5
-cab = mat("cab", rough=.52, image=image("k_cab", A), normal=image("k_brush", bump(256, 256, noise(256, 256, 90, 2.5, 5, 3) + .35 * noise(256, 256, 6, 6, 6, 2), .30), True), scale=None)
+cab = mat("cab", rough=.52, image=image("k_cab", A), normal=image("k_brush", bump(256, 256, noise(256, 256, 90, 2.5, 5, 3) + .35 * noise(256, 256, 6, 6, 6, 2), .14), True), scale=None)
 
 def wood(h, w, a, b, seed, rings=9):
     y, x = np.mgrid[0:h, 0:w] / h; wob = noise(h, w, h * .5, w * .8, seed) * 1.2; g = .5 + .5 * np.sin((y * rings + wob * 3) * 2 * np.pi); f = noise(h, w, 2, w * .2, seed + 1, 3); return mix(hexs(a), hexs(b), S3(np.clip(.35 * g + .75 * f, 0, 1)))
@@ -54,8 +54,8 @@ butch = mat("butcher", rough=.55, image=image("k_butch", butcher()), scale=1.6);
 def counter():
     b = np.ones((512, 512, 3)) * hexs("dedad2"); b *= S3(1 + .05 * (noise(512, 512, 150, 150, 71) - .5)); b = mix(b, hexs("c9b79c"), S3(step(.62, .95, noise(512, 512, 70, 90, 72)) * .30)); return b * S3(1 + .025 * (noise(512, 512, 2, 2, 73, 1) - .5))
 lam = mat("laminate", rough=.32, image=image("k_lam", counter()), scale=.8)
-def brushed(): f = noise(256, 512, 400, 1.6, 80, 2); g = noise(256, 512, 60, 40, 81); u = np.arange(512)[None] / 512 * 2 * np.pi; return np.ones((256, 512, 3)) * hexs("bfc5cb") * S3(.92 + .05 * (f - .5) + .05 * (g - .5) + .055 * np.sin(u * 3 + .6) + .045 * np.sin(u * 7 + 2) + .03 * np.sin(u * 13))
-steel = mat("steel", rough=.24, metal=1., image=image("k_steel", brushed()))
+def brushed(): f = noise(256, 512, 400, 1.6, 80, 2); g = noise(256, 512, 60, 40, 81); u = np.arange(512)[None] / 512 * 2 * np.pi; return np.ones((256, 512, 3)) * hexs("e4dfd6") * S3(.93 + .05 * (f - .5) + .05 * (g - .5) + .055 * np.sin(u * 3 + .6) + .045 * np.sin(u * 7 + 2) + .03 * np.sin(u * 13))
+steel = mat("steel", rough=.28, metal=1., image=image("k_steel", brushed()))
 
 # decor atlas, 4 x 4
 D = np.ones((1024, 1024, 3)); N = 256; yy, xx = np.mgrid[0:N, 0:N] / N; cl = lambda i: (slice(i // 4 * N, i // 4 * N + N), slice(i % 4 * N, i % 4 * N + N))
@@ -68,7 +68,7 @@ def blobs(b, cols, count, r0, r1, seed, petals=0):
 D[cl(0)] = blobs(blobs(np.ones((N, N, 3)) * hexs("e2c93c"), ["9fae48", "c4a92c"], 34, .03, .06, 1), ["d995b8", "c66f9c", "efc9d6"], 26, .05, .10, 2, 5)                    # yellow flowered cloth
 g = np.minimum(np.abs((xx * 9) % 1 - .5), np.abs((yy * 9) % 1 - .5)); D[cl(1)] = mix(np.ones((N, N, 3)) * hexs("1f2028"), hexs("5b5c66"), S3(step(.05, .02, g) * .8)) * S3(.85 + .3 * noise(N, N, 3, 3, 3, 1))   # dark checked towel
 D[cl(2)] = blobs(blobs(np.ones((N, N, 3)) * hexs("e9ded6"), ["4f8a86", "2f5e60", "88a89a"], 60, .02, .05, 4, 3), ["d88f86", "e9b3a4", "b85a5a"], 24, .04, .09, 5, 6)     # flowered paper
-rr = np.hypot(xx - .5, yy - .5) * 2; pl = np.ones((N, N, 3)) * hexs("efe9df"); rim = step(.60, .66, rr) * step(1., .94, rr); pl = mix(pl, blobs(pl.copy(), ["d79a94", "c57f7c", "9aa87c"], 90, .012, .032, 6), S3(rim)); pl *= S3(1 - .16 * np.exp(-((rr - .62) / .02) ** 2)); D[cl(3)] = pl    # plate
+rr = np.hypot(xx - .5, yy - .5) * 2; pl = np.ones((N, N, 3)) * hexs("efe9df"); rim = step(.60, .66, rr) * step(1., .94, rr); pl = blobs(blobs(pl, ["e8b3a4", "d98f86", "e9c9b4"], 70, .010, .034, 6), ["5c4b46", "8a4a44", "3f4a48", "c26a5c"], 120, .004, .011, 16); pl = mix(pl, hexs("cfd3d2"), S3(step(.46, .44, rr))); pl *= S3(1 - .30 * np.exp(-((rr - .455) / .022) ** 2)); D[cl(3)] = pl    # ring of terrazzo round a little mirror
 rb = np.ones((N, N, 3)) * hexs("f1eef0"); rb = blobs(rb, ["e58aa8", "c84a66", "b9a4d8", "f0b64a"], 34, .010, .026, 8); ra = np.hypot(xx - .62, (yy - .18) * .95); wob = .012 * np.sin(np.arctan2(yy - .18, xx - .62) * 9)
 for k, c in enumerate(("e0342c", "f28a28", "f4d53a", "4db14e", "3a8fd0", "7a53b5")): r0 = .50 - k * .032; rb = mix(rb, hexs(c), S3(step(.019, .013, np.abs(ra + wob - r0)) * (yy > .15) * (.75 + .25 * noise(N, N, 3, 9, 9 + k, 1))))
 hx, hy = (xx - .62) * 9, (yy - .34) * 9; heart = (hx ** 2 + hy ** 2 - 1) ** 3 - hx ** 2 * hy ** 3; rb = mix(rb, hexs("d2415c"), S3(heart < 0)); D[cl(4)] = rb                       # a child's rainbow
@@ -87,7 +87,7 @@ im_decor = image("k_decor", D); decor = mat("decor", rough=.6, image=im_decor); 
 flat = vcol("flat", .78); gloss = vcol("gloss", .22); chrome = mat("chrome", (.72, .71, .69), .18, 1.); iron = mat("iron", (.018, .018, .02), .55)
 def vglass(name, a, rough=.06):
     m = vcol(name, rough); m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = a; return m
-clear, blue = vglass("clear_noshadow", .17), vglass("bottle", .58, .12)
+fl2 = vcol("straw", .9, True); tubm = vglass("tub_noshadow", .34, .25); clear, blue = vglass("clear_noshadow", .17), vglass("bottle", .58, .12)
 
 # ---------------------------------------------------------------- little helpers
 _tint = tint
@@ -108,6 +108,9 @@ def cell(o, i, fit=False, inset=.03, m=None, rep=None):
     if fit: lo, hi = u.min(0), u.max(0); u = (u - lo) / np.maximum(hi - lo, 1e-6)
     if rep: u = np.abs((u * rep + 1) % 2 - 1)
     u = inset + np.clip(u, 0, 1) * (1 - 2 * inset); u = (u + (i % 4, i // 4)) / 4; o.data.uv_layers.active.data.foreach_set("uv", u.ravel()); return setm(o, m or decor)
+def hang(o, turn):
+    """opens a door about its hinge; a worn hinge also lets it tilt in its own plane and sink a little"""
+    hx, hz, a, tilt, drop = (*turn, 0, 0)[:5]; M = Matrix.Translation(P(hx, F + .10, hz)); o.matrix_world = Matrix.Translation((0, 0, -drop)) @ M @ Matrix.Rotation(math.radians(a), 4, "Z") @ Matrix.Rotation(math.radians(tilt), 4, "X") @ M.inverted() @ o.matrix_world
 def panel(x0, x1, y0, y1, z0, z1, face, name="plain", bevel=.004, flip=False, turn=None):
     """a painted board; `face` is the side that carries the worn front. turn=(hinge x, z, degrees) opens it."""
     o = bx(x0, x1, y0, y1, z0, z1, cab, bevel=bevel, seg=2); me = o.data; u0, v0, u1, v1 = CAB[name]; P0, P1, Q0, Q1 = CAB["plain"][0], CAB["plain"][2], CAB["plain"][1], CAB["plain"][3]; uv = me.uv_layers.active.data; n = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "-z": (0, 1, 0), "+z": (0, -1, 0)}[face]; w, h, d = abs(x1 - x0), y1 - y0, abs(z1 - z0); wide = d if face[1] == "x" else w
@@ -116,14 +119,14 @@ def panel(x0, x1, y0, y1, z0, z1, face, name="plain", bevel=.004, flip=False, tu
         for li in f.loop_indices:
             c = me.vertices[me.loops[li].vertex_index].co; s = {"+x": c.y, "-x": -c.y, "-z": -c.x, "+z": c.x}[face] / wide + .5; t = c.z / h; s = 1 - s if flip else s
             uv[li].uv = (u0 + (u1 - u0) * min(1, max(0, s)), v0 + (v1 - v0) * min(1, max(0, t))) if on else (u0 + (u1 - u0) * (.012 + .03 * (t % .3)), v0 + (v1 - v0) * min(1, max(0, t))) if name != "plain" and name != "side" else (P0 + (P1 - P0) * min(1, abs(c.x + c.y) / 2.2 + .05), Q0 + (Q1 - Q0) * min(1, c.z / 2.4))
-    if turn: hx, hz, a = turn; M = Matrix.Translation(P(hx, 0, hz)); o.matrix_world = M @ Matrix.Rotation(math.radians(a), 4, "Z") @ M.inverted() @ o.matrix_world
+    if turn: hang(o, turn)
     return o
 def ring(at, face, tall=True, turn=None):
     """the old chrome bow pulls"""
     x, y, z = at; k = .042; out = {"+x": (1, 0), "-z": (0, -1)}[face]; al = (0, 1) if face == "+x" else (1, 0); f = lambda a, b, c: (x + out[0] * c + al[0] * b, F + y + a, z + out[1] * c + al[1] * b)
     p = [f(k, 0, .002), f(k * .8, 0, .020), f(0, 0, .027), f(-k * .8, 0, .020), f(-k, 0, .002)] if tall else [f(0, k, .002), f(-.004, k * .8, .020), f(-.006, 0, .026), f(-.004, -k * .8, .020), f(0, -k, .002)]
     os_ = [tube("pull", p, .0043, chrome, 6, res=4)] + [ball("pp", .008, q, chrome, 1, (1, 1, 1)) for q in (p[0], p[-1])]
-    if turn: hx, hz, a = turn; M = Matrix.Translation(P(hx, 0, hz)); R = M @ Matrix.Rotation(math.radians(a), 4, "Z") @ M.inverted(); [setattr(o, "matrix_world", R @ o.matrix_world) for o in os_]
+    if turn: [hang(o, turn) for o in os_]
     return os_
 def sheet(fn, nu, nv, m, i=None, rep=None, thick=0):
     """a surface through fn(u, v) -> house point"""
@@ -181,20 +184,41 @@ for k in (0, 2):                                                                
     for x in (cx - .126, cx + .126): [bx(x - .004, x + .004, .911, y, z - .004, z + .004, iron, None, 0) for z in (z0 + .004, z1 - .004)]
 # saucepan, front left as you face it (east)
 px, pz = BUR[2]; py = .949
-lt("pan", [(0, .002), (.082, 0), (.090, .008), (.092, .098), (.097, .102), (.094, .105), (.089, .100), (.087, .011), (0, .009)], (px, py, pz), steel, None, 40); lt("soup", [(0, .055), (.0875, .055)], (px, py, pz), gloss, C("c08a4a"), 28)
+lt("pan", [(0, .002), (.082, 0), (.090, .008), (.092, .098), (.097, .102), (.094, .105), (.089, .100), (.087, .011), (0, .009)], (px, py, pz), steel, None, 40); lt("soup", [(.0875, .055), (0, .055)], (px, py, pz), gloss, C("c08a4a"), 28)
 tube("ph", [(px + .09, F + py + .085, pz + .01), (px + .13, F + py + .094, pz + .02), (px + .215, F + py + .100, pz + .035)], .0085, chrome, 8)
 # kettle on the back left burner
-kx, kz = BUR[3]; enam = C("355f63")
+kx, kz = BUR[1]; enam = C("355f63")
 kt = [lt("k", [(0, .002), (.085, 0), (.098, .012), (.104, .045), (.096, .085), (.070, .118), (.046, .130), (.044, .133), (0, .134)], (kx, py, kz), gloss, enam, 40), lt("kl", [(.046, .131), (.044, .138), (.020, .148), (.006, .150), (.006, .156), (.014, .164), (.012, .174), (0, .176)], (kx, py, kz), gloss, enam, 28)]
 kt += [tint(tube("ks", [(kx - .085, F + py + .055, kz - .030), (kx - .125, F + py + .078, kz - .044), (kx - .150, F + py + .118, kz - .053)], .0135, gloss, 10), enam, gloss)]
 kt += [tube("kw", [(kx + .062, F + py + .115, kz), (kx + .070, F + py + .175, kz), (kx + .035, F + py + .222, kz), (kx - .035, F + py + .222, kz), (kx - .070, F + py + .175, kz), (kx - .062, F + py + .115, kz)], .0038, chrome, 6), tint(tube("kg", [(kx + .034, F + py + .223, kz), (kx, F + py + .228, kz), (kx - .034, F + py + .223, kz)], .0105, gloss, 10), C("5b3a22"), gloss)]
-ix("kettle", *kt)
+ix("kettle", *kt); pivot(bpy.data.objects["kettle"], kx, F + py, kz)
 # black iron pan with its red handle sleeve
 qx, qz = BUR[0]
 ix("skillet", lt("sk", [(0, .003), (.098, 0), (.108, .006), (.124, .046), (.128, .047), (.126, .050), (.119, .046), (.104, .010), (0, .008)], (qx, py, qz), iron, None, 40), tube("sh", [(qx + .118, F + py + .038, qz - .035), (qx + .155, F + py + .044, qz - .062), (qx + .185, F + py + .046, qz - .085)], .009, iron, 8), tint(tube("sr", [(qx + .160, F + py + .044, qz - .065), (qx + .200, F + py + .047, qz - .095), (qx + .245, F + py + .050, qz - .128)], .0155, flat, 10), C("9d2234")))
-sp = wood_sp = [box("sp", .052, .007, .085, (qx - .02, F + py + .013, qz + .01), butch, ry=40, bevel=.003), tube("sph", [(qx - .045, F + py + .018, qz + .035), (qx - .10, F + py + .058, qz + .085), (qx - .20, F + py + .098, qz + .165)], .0065, butch, 8)]
-ix("spatula", *sp)
-f1 = scatter((qx, py + .009, qz), .090, 46, .014, [(.85, .85, .85), (.62, .62, .62), (1, 1, 1), (.75, .8, .7)], 5, gloss, (1.2, .6, 1), 1, .012); ix("food", *f1)
+sp = wood_sp = [box("sp", .052, .007, .085, (qx - .02, F + py + .013, qz + .01), butch, ry=40, bevel=.003), tube("sph", [(qx - .040, F + py + .020, qz + .028), (qx - .125, F + py + .062, qz + .088), (qx - .21, F + py + .104, qz + .148)], .0065, butch, 8)]
+ix("spatula", *sp); pivot(bpy.data.objects["spatula"], qx - .02, F + py + .013, qz + .012)
+# three dishes, one portion each: a flat sauce and what swims in it (the game sets them into the pan and both bowls)
+def lump(at, r, c, sub=2, sq=(1, 1, 1), rough=.22, seed=0, m=None):
+    o = ball("lump", r, (at[0], F + at[1], at[2]), m or gloss, sub, sq); q = np.random.default_rng(seed); a, b = q.normal(0, 1, (2, 3)); k = 1 / r
+    for v in o.data.vertices: v.co *= 1 + rough * (math.sin(v.co.dot(Vector(a)) * k * 1.7 + 1) * .6 + math.sin(v.co.dot(Vector(b)) * k * 2.6) * .4)
+    rot(o, (float(a[0]), float(a[1]), float(a[2])), float(q.uniform(0, 360))); return tint(o, c, m or gloss)
+def cube(at, s, c, seed):
+    q = np.random.default_rng(seed); o = box("dice", s * q.uniform(.8, 1.15), s * q.uniform(.7, 1), s * q.uniform(.8, 1.2), (at[0], F + at[1] - s * .35, at[2]), gloss, ry=q.uniform(0, 90), rx=q.uniform(-25, 25), rz=q.uniform(-25, 25), bevel=s * .22, seg=2); return tint(o, c, gloss)
+def leaf(at, w, c, seed):
+    q = np.random.default_rng(seed); a = q.uniform(0, 6.28); ca, sa = math.cos(a), math.sin(a); p, r = q.uniform(0, 6, 2); L = w * 1.6
+    def f(u, v): x, z = (u - .5) * w * math.sin(math.pi * (.08 + .84 * v)), (v - .5) * L; return at[0] + ca * x - sa * z, F + at[1] + w * .16 * math.sin(u * 7 + p) * math.cos(v * 5 + r) + w * .05, at[2] + sa * x + ca * z
+    return tint(sheet(f, 5, 7, fl2), c, fl2)
+def portion(name, x, y, z, sauce, bits, seed):
+    q = np.random.default_rng(seed); o = lt("sauce", [(0, .0335), (.030, .0335), (.055, .0325), (.068, .0305), (.0725, .0265)][::-1], (x, y, z), gloss, sauce, 40)
+    for v in o.data.vertices: a = math.atan2(v.co.y, v.co.x); r = math.hypot(v.co.x, v.co.y); v.co.z += .0012 * math.sin(a * 3 + r * 90 + seed) + .0009 * math.sin(a * 5 - r * 140)
+    L = [o]; pts = []
+    for k, (kind, n, s, cols) in enumerate(bits):
+        for i in range(n):
+            for _ in range(40):
+                a, d = q.uniform(0, 6.283), math.sqrt(q.random()) * (.060 - s * .4); p = (x + d * math.cos(a), z + d * math.sin(a))
+                if all(math.hypot(p[0] - u[0], p[1] - u[1]) > (s + u[2]) * .55 for u in pts): break
+            pts.append((*p, s)); at = (p[0], y + .0335 + s * .12, p[1]); c = C(cols[int(q.integers(len(cols)))]); L.append({"lump": lambda: lump(at, s * .55, c, 2, (1.15, .7, 1), .22, seed * 97 + k * 31 + i), "ball": lambda: lump(at, s * .5, c, 2, (1, .8, 1), .04, i), "cube": lambda: cube(at, s, c, seed * 53 + k * 17 + i), "leaf": lambda: leaf(at, s, c, seed * 11 + k * 7 + i)}[kind]())
+    return ix(name, *L)
 # towel over the oven handle
 def towel(u, v):
     x = sx0 + .245 + (u - .5) * .165 * (1 - .10 * v) + .006 * math.sin(v * 7 + u * 3); L = .02 + .50 * v
@@ -247,11 +271,11 @@ bx(cf - .02, cf, .825, H, cz0, cz1, cab, None, .001); bx(cf - .02, cf, .675, .70
 def drawer_front(z1, z0, name, out=0.):
     panel(cf + out, cf + out + .020, .705, .835, z0 + .022, z1 - .022, "+x", name); ring((cf + out + .020, .775, (z0 + z1) / 2), "+x", False)
     if out > .02: bx(cf - .05, cf + out + .002, .725, .815, z0 + .035, z0 + .047, butch, None, 0); bx(cf - .05, cf + out + .002, .725, .815, z1 - .047, z1 - .035, butch, None, 0); bx(cf - .05, cf + out, .725, .735, z0 + .04, z1 - .04, butch, None, 0); [tint(tube("cut", [(cf - .04, F + .765 + .01 * (k % 3), z0 + .09 + k * .055), (cf + out * .9, F + .772 + .008 * (k % 2), z0 + .10 + k * .053)], .006, gloss, 6, res=1), C(("c9a13a", "7d8a3a", "b8b8ba", "8a5a34", "c9c9cb", "4a6a3c", "a33b2c")[k % 7]), gloss) for k in range(7)]
-drawer_front(4.285, 3.72, "drawer0", .085); drawer_front(2.72, 1.86, "drawer1", .035); drawer_front(1.86, 1.0, "drawer0")
+drawer_front(4.285, 3.72, "drawer0", .085); drawer_front(2.72, 1.86, "drawer1", .072); drawer_front(1.86, 1.0, "drawer0")
 for z1, z0 in ((3.72, 3.235), (3.235, 2.72)): panel(cf, cf + .012, .705, .835, z0 + .015, z1 - .015, "+x", "drawer1")
-def lowdoor(z1, z0, name, a=0, flip=False, pull="n"):
-    h = (cf, z1 - .024) if pull == "n" else (cf, z0 + .024); t = (h[0], h[1], a) if a else None; panel(cf + .001, cf + .021, .095, .672, z0 + .024, z1 - .024, "+x", name, flip=flip, turn=t); ring((cf + .021, .58, (z0 + .075) if pull == "n" else (z1 - .075)), "+x", True, t)
-lowdoor(4.285, 3.72, "door1", 0, True); lowdoor(3.72, 3.235, "door2", 0); lowdoor(3.235, 2.72, "door0", -5, False, "s"); lowdoor(2.72, 1.86, "door3", 2.0, True); lowdoor(1.86, 1.0, "door1", 0, True)
+def lowdoor(z1, z0, name, a=0, flip=False, pull="n", tilt=0, drop=0):
+    h = (cf, z1 - .024) if pull == "n" else (cf, z0 + .024); t = (h[0], h[1], a, tilt, drop) if a else None; panel(cf + .001, cf + .021, .095, .672, z0 + .024, z1 - .024, "+x", name, flip=flip, turn=t); ring((cf + .021, .58, (z0 + .075) if pull == "n" else (z1 - .075)), "+x", True, t)
+lowdoor(4.285, 3.72, "door1", 0, True); lowdoor(3.72, 3.235, "door2", 0); lowdoor(3.235, 2.72, "door0", 22, False, "s", -4.6, .046); lowdoor(2.72, 1.86, "door3", -1.5, True); lowdoor(1.86, 1.0, "door1", 0, True)
 # top with a hole for the sink
 kz0, kz1, kx0, kx1 = 2.38, 3.24, WX + .10, cf - .045; e = cf + .035
 for a, b, c, d in ((WX, e, kz1, cz1 + .012), (WX, e, cz0 - .002, kz0), (WX, kx0, kz0, kz1), (kx1, e, kz0, kz1)): bx(a, b, H, .912, c, d, lam, bevel=0)
@@ -261,21 +285,31 @@ pink = C("d8b8a4")
 def bowl(z0, z1):
     """a soft-cornered basin"""
     bm = bmesh.new(); rows = []; cx, cz, a, b = (kx0 + kx1) / 2, (z0 + z1) / 2, (kx1 - kx0) / 2, (z1 - z0) / 2
-    for k, (s, y, p) in enumerate(((1.0, .918, 24), (.955, .917, 9), (.935, .905, 7), (.915, .86, 6), (.89, .785, 6), (.84, .752, 5), (.70, .742, 4), (.30, .736, 2), (.13, .734, 2))):
+    for k, (s, y, p) in enumerate(((1.0, .9135, 13), (.945, .9130, 9), (.915, .902, 7), (.915, .86, 6), (.89, .785, 6), (.84, .752, 5), (.70, .742, 4), (.30, .736, 2), (.13, .734, 2))):
         row = []
         for i in range(56): t = i / 56 * 2 * math.pi; c, q = math.cos(t), math.sin(t); r = (abs(c) ** p + abs(q) ** p) ** (-1 / p); inset = (1 - s) * min(a, b) if s > .5 else 0; row.append(bm.verts.new(P(cx + c * r * (a - inset if s > .5 else a * s), F + y, cz + q * r * (b - inset if s > .5 else b * s))))
         rows.append(row)
     for r0, r1 in zip(rows, rows[1:]): [bm.faces.new((r0[i], r0[(i + 1) % 56], r1[(i + 1) % 56], r1[i])) for i in range(56)]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); o = from_bm("basin", bm, gloss); o.data.update()
     if sum(f.normal.z * f.area for f in o.data.polygons) < 0: o.data.flip_normals()
-    paint(o, lambda p: np.array(pink) * (1 - .12 * step(.80 + F, .74 + F, p[:, 1]))[:, None], gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)], (cx, 0, cz), gloss, C("a5301c"), 28); lt("dr2", [(.0, .7365), (.034, .7365)], (cx, 0, cz), flat, DARK, 20)
-zm = (kz0 + kz1) / 2; bowl(kz0 + .02, zm); bowl(zm, kz1 - .02)
-for a, b, c, d in ((kx0 - .02, kx0 + .016, kz0 - .02, kz1 + .02), (kx1 - .016, kx1 + .02, kz0 - .02, kz1 + .02), (kx0, kx1, kz0 - .02, kz0 + .034), (kx0, kx1, kz1 - .034, kz1 + .02)): bx(a, b, .908, .919, c, d, steel if False else chrome, None, .004, 2)
+    paint(o, lambda p: np.array(pink) * (1 - .12 * step(.80 + F, .74 + F, p[:, 1]))[:, None], gloss); red = lt("drain", [(.052, .7375), (.050, .744), (.034, .742), (.030, .730)][::-1], (cx, 0, cz), gloss, C("a5301c"), 28); lt("dr2", [(.034, .7365), (.0, .7365)], (cx, 0, cz), flat, DARK, 20)
+zm = (kz0 + kz1) / 2; bowl(kz0, zm); bowl(zm, kz1)
+def corner(cx, cz, sx, sz, r=.044, n=9):
+    """closes the square hole behind the rim's round corner"""
+    A = [(cx + sx * r * (1 - math.cos(t)), cz + sz * r * (1 - math.sin(t))) for t in np.linspace(0, math.pi / 2, n)]; V = [P(cx - sx * .004, F + .9124, cz - sz * .004)] + [P(x, F + .9124, z) for x, z in A]; me = bpy.data.meshes.new("cor"); me.from_pydata(V, [], [(0, k + 1, k) for k in range(1, n)]); u = me.uv_layers.new(name="UVMap").data
+    for l in me.loops: c = me.vertices[l.vertex_index].co; u[l.index].uv = (c.x, c.y)
+    o = bpy.data.objects.new("cor", me); bpy.context.collection.objects.link(o); o.data.materials.append(lam); (me.flip_normals() if sum(p.normal.z for p in me.polygons) < 0 else None)
+rimp = []
+for cx, cz, sx, sz, t0 in ((kx0, kz0, 1, 1, 180), (kx1, kz0, -1, 1, 270), (kx1, kz1, -1, -1, 0), (kx0, kz1, 1, -1, 90)):
+    corner(cx, cz, sx, sz); r = .044; rimp += [(cx + sx * r + r * math.cos(math.radians(t0 + a)), F + .9130, cz + sz * r + r * math.sin(math.radians(t0 + a))) for a in (0, 30, 60, 90)]
+rm = tube("rim", rimp, .0065, chrome, 8, True, res=5)
+for z in (kx0 + .012, kx1 - .012): bx(z - .012, z + .012, .885, .9128, zm - .026, zm + .026, gloss, pink, .003, 2)
 # corners of the basins where they leave the rectangle are closed by this plate, just below the rim
-bx(kx0, kx1, .880, .9165, zm - .010, zm + .010, gloss, pink, .004, 2)
+bx(kx0 + .004, kx1 - .004, .880, .9142, zm - .011, zm + .011, gloss, pink, .005, 3)
 # tap: a wide base, arched spout, lever, sprayer
 fx, fz = WX + .065, zm; bx(fx - .028, fx + .028, .912, .930, fz - .12, fz + .12, chrome, None, .012, 3); lt("tb", [(.026, 0), (.024, .02), (.022, .075), (.018, .09), (0, .094)], (fx, .928, fz), chrome, None, 24)
-tube("spout", [(fx + .010, F + .99, fz), (fx + .050, F + 1.055, fz), (fx + .120, F + 1.075, fz), (fx + .185, F + 1.045, fz), (fx + .205, F + 1.005, fz)], .0125, chrome, 12); lt("aer", [(.014, 0), (.0145, .022), (.010, .024)], (fx + .206, .985, fz), chrome, None, 18)
+sa = math.radians(-42); sq_ = lambda d, y: (fx + d * math.cos(sa), F + y, fz - d * math.sin(sa))                      # swung out over the south basin, as they left it
+ix("sink_spout", tube("spout", [sq_(.004, .995), sq_(.045, 1.062), sq_(.125, 1.088), sq_(.200, 1.062), sq_(.236, 1.012)], .0125, chrome, 12, res=8), lt("aer", [(.0135, -.004), (.0150, 0), (.0150, .024), (.0125, .028)], (sq_(.238, 0)[0], .990, sq_(.238, 0)[2]), chrome, None, 20))
 ix("sink_lever", tube("lev", [(fx, F + 1.018, fz), (fx + .006, F + 1.05, fz), (fx + .030, F + 1.105, fz), (fx + .048, F + 1.130, fz)], .0085, chrome, 8), ball("levb", .020, (fx, F + 1.020, fz), chrome, 2, (1, .8, 1))); pivot(bpy.data.objects["sink_lever"], fx, F + 1.018, fz)
 lt("spray", [(.018, 0), (.016, .02), (.013, .04), (.017, .07), (.014, .085), (0, .088)], (fx, .912, fz - .19), gloss, C("2a2a2c"), 18)
 o = lt("soapd", [(0, 0), (.036, 0), (.038, .008), (.038, .125), (.030, .145), (.014, .155), (.014, .170), (0, .170)], (WX + .075, .912, 3.31), gloss, C("5a2608"), 26); tint(tube("pump", [(WX + .075, F + 1.08, 3.31), (WX + .075, F + 1.125, 3.31)], .005, gloss, 6, res=1), BLACK, gloss); bx(WX + .062, WX + .115, 1.122, 1.134, 3.302, 3.318, gloss, BLACK, .003)
@@ -287,14 +321,14 @@ def upper(z1, z0, doors, y0=1.425, y1=2.27, dp=.33, gap=0):
     for k, (nm, fl, side) in enumerate(doors): a, b = z1 - k * w, z1 - (k + 1) * w; panel(f, f + .020, y0 + .015, y1 - .015, b + .006, a - .010, "+x", nm, flip=fl); ring((f + .020, y0 + .16, b + .055 if side == "n" else a - .06), "+x")
 upper(4.215, 3.44, [("door0", False, "n")], gap=.045); upper(2.32, 1.0, [("door2", True, "s"), ("door1", False, "n")])
 # galvanised gooseneck lamp
-gz, gy = 2.88, 2.02; galv = mat("galv", (.36, .37, .36), .45, .75); cyl("gp", .048, .018, (WX, F + gy + .02, gz), galv, n=28, rz=-90); tube("goose", [(WX + .01, F + gy + .02, gz), (WX + .055, F + gy + .06, gz), (WX + .075, F + gy + .19, gz), (WX + .145, F + gy + .265, gz), (WX + .225, F + gy + .22, gz), (WX + .245, F + gy + .12, gz)], .0085, galv, 10)
-S = (WX + .245, gy - .06, gz); ix("lamp", lt("shade", [(.024, .195), (.032, .19), (.034, .125), (.046, .112), (.095, .080), (.128, .040), (.132, .0), (.129, .0), (.124, .038), (.092, .074), (.044, .104), (.020, .11)], S, galv, None, 40))
+gz, gy = 2.88, 2.02; galv = mat("galv", (.50, .51, .50), .42, .55); cyl("gp", .048, .018, (WX, F + gy + .02, gz), galv, n=28, rz=-90); tube("goose", [(WX + .01, F + gy + .02, gz), (WX + .055, F + gy + .06, gz), (WX + .075, F + gy + .19, gz), (WX + .145, F + gy + .265, gz), (WX + .225, F + gy + .22, gz), (WX + .245, F + gy + .12, gz)], .0085, galv, 10)
+S = (WX + .245, gy - .06, gz); ix("lamp", lt("shade", [(.024, .195), (.032, .19), (.034, .125), (.046, .112), (.095, .080), (.128, .040), (.132, .0), (.129, .0), (.124, .038), (.092, .074), (.044, .104), (.020, .11)][::-1], S, galv, None, 40))
 warm = mat("bulb", (.95, .90, .78), .3); ix("lamp_bulb", lt("bulb", [(0, -.022), (.020, -.016), (.030, .004), (.030, .022), (.018, .05), (.014, .075), (.014, .10)], S, warm, None, 24))
 # hanging plate with its cord, nail
-pzz, pyy = 2.88, 1.66; o = lt("plate", [(0, .010), (.075, .010), (.080, .013), (.094, .018), (.137, .024), (.139, .021), (.08, .004), (0, .002)], (0, 0, 0), decor, None, 48); me = o.data; uv = me.uv_layers.active.data
+pzz, pyy = 2.88, 1.66; o = lt("plate", [(0, .010), (.062, .010), (.064, .017), (.072, .024), (.120, .025), (.135, .020), (.139, .010), (.135, .002), (0, .002)][::-1], (0, 0, 0), decor, None, 48); me = o.data; uv = me.uv_layers.active.data
 for f in me.polygons:
     for li in f.loop_indices: c = me.vertices[me.loops[li].vertex_index].co; uv[li].uv = ((3 + .5 + c.x / .139 * .485) / 4, (0 + .5 + c.y / .139 * .485) / 4)
-o.matrix_world = Matrix.Translation(P(WX + .004, F + pyy, pzz)) @ Matrix.Rotation(math.radians(90), 4, "Y"); tint(tube("cordp", [(WX + .012, F + pyy + .12, pzz + .05), (WX + .008, F + pyy + .235, pzz), (WX + .012, F + pyy + .12, pzz - .05)], .0016, flat, 4, res=2), C("8a6f50")); cyl("nail", .0035, .022, (WX, F + pyy + .236, pzz), chrome, n=8, rz=-90)
+o.matrix_world = Matrix.Translation(P(WX + .004, F + pyy, pzz)) @ Matrix.Rotation(math.radians(90), 4, "Y"); o = lt("plm", [(.0615, .0125), (0, .0125)], (0, 0, 0), chrome, None, 36); o.matrix_world = Matrix.Translation(P(WX + .004, F + pyy, pzz)) @ Matrix.Rotation(math.radians(90), 4, "Y"); tint(tube("cordp", [(WX + .012, F + pyy + .12, pzz + .05), (WX + .008, F + pyy + .235, pzz), (WX + .012, F + pyy + .12, pzz - .05)], .0016, flat, 4, res=2), C("8a6f50")); cyl("nail", .0035, .022, (WX, F + pyy + .236, pzz), chrome, n=8, rz=-90)
 tint(tube("spoon", [(WX + .02, F + 1.40, 2.40), (WX + .02, F + 1.16, 2.405)], .0055, flat, 6, res=1), C("7a4a2c")); tint(ball("spoonb", .026, (WX + .024, F + 1.13, 2.405), flat, 2, (.35, 1.5, 1)), C("7a4a2c"))
 # on the counter, south end to north end
 cy = .912; ex, ez = cf - .16, 4.10
@@ -304,13 +338,25 @@ lt("mc", [(0, .004), (.046, 0), (.050, .006), (.056, .095), (.059, .098), (.054,
 bottle((WX + .10, cy, 4.12), .037, .30, C("120d10"), neck=.40, cap=C("3a1016"), label=10, lab=(.15, .60)); lt("grind", [(0, 0), (.026, 0), (.027, .01), (.022, .06), (.026, .12), (.024, .19), (.018, .215), (0, .218)], (WX + .11, cy, 4.02), gloss, BLACK, 22)
 o = box("tin", .085, .155, .06, (WX + .08, F + cy, 3.90), decor, ry=80, bevel=.004); cell(o, 9, True); o = box("bagp", .075, .19, .13, (WX + .20, F + cy, 3.70), decor, ry=64, bevel=.010, seg=3); cell(o, 11, True); o = box("bagp2", .12, .16, .09, (WX + .10, F + cy, 3.62), decor, ry=100, bevel=.012, seg=3); cell(o, 11, True)
 o = ball("loaf", .075, (WX + .30, F + cy + .052, 3.60), decor, 3, (.75, .72, 1.35), 24); cell(o, 12, True); lt("jar", [(0, 0), (.040, 0), (.042, .006), (.042, .10), (.036, .112), (.036, .118), (0, .118)], (WX + .11, cy, 3.46), clear, C("cfd8d4"), 24); lt("jarf", [(0, .003), (.039, .003), (.039, .078), (0, .082)], (WX + .11, cy, 3.46), flat, C("b9935a"), 20); lt("jarl", [(0, .117), (.038, .117), (.038, .134), (0, .135)], (WX + .11, cy, 3.46), gloss, C("b8b8b8"), 20)
-mug((cf - .22, cy, 3.43), C("e7e4dc"), ry=60); ix("cup_a", *mug((-3.705, cty, bz + .085), C("ece8de"), ry=-120)); ix("cup_b", *mug((-3.815, cty, bz + .075), C("5f8a86"), ry=-60))
+mug((cf - .22, cy, 3.43), C("e7e4dc"), ry=60); ix("cup_a", *mug((-3.705, cty, bz + .085), C("ece8de"), ry=-120)); ix("cup_b", *mug((-3.815, cty, bz + .075), C("5f8a86"), ry=-60)); [pivot(bpy.data.objects[n], x, F + cty, z) for n, x, z in (("cup_a", -3.705, bz + .085), ("cup_b", -3.815, bz + .075))]
 # plastic tub with cutlery and herbs, wok and lids drying, north of the sink
 tb = (WX + .33, 2.13); pts = lambda y, k: [(tb[0] - .11 * k, y, tb[1] - .16 * k), (tb[0] + .11 * k, y, tb[1] - .16 * k), (tb[0] + .11 * k, y, tb[1] + .16 * k), (tb[0] - .11 * k, y, tb[1] + .16 * k)]
-o = bx(tb[0] - .115, tb[0] + .115, cy, cy + .125, tb[1] - .165, tb[1] + .165, clear, C("dfe6ea"), .02, 3); bx(tb[0] - .122, tb[0] + .122, cy + .118, cy + .126, tb[1] - .172, tb[1] - .160, clear, C("eef2f4"), .003); bx(tb[0] - .122, tb[0] + .122, cy + .118, cy + .126, tb[1] + .160, tb[1] + .172, clear, C("eef2f4"), .003)
-for k in range(9): a = rng.uniform(-.09, .09); tint(tube("ck", [(tb[0] + a, F + cy + .02, tb[1] - .10 + .02 * k), (tb[0] + a * 1.3 + .02, F + cy + .15 + .02 * (k % 3), tb[1] - .16 + .045 * k)], .0045, flat, 6, res=1), C(("c79a62", "8a5a34", "b9b9bb", "6f8a3c")[k % 4]))
-o = lt("wok", [(0, 0), (.06, .004), (.12, .03), (.155, .075), (.158, .078), (.150, .078), (.118, .036), (.06, .010), (0, .006)], (WX + .13, cy + .13, 1.86), iron, None, 44); rot(o, (0, 0, 1), -112); tint(tube("wokh", [(WX + .13, F + cy + .285, 1.80), (WX + .135, F + cy + .32, 1.72), (WX + .14, F + cy + .345, 1.62)], .011, flat, 8), C("3a2a20"))
-o = lt("lid2", [(0, .03), (.02, .03), (.06, .022), (.115, .004), (.118, 0), (.112, -.002), (.05, .014), (0, .02)], (WX + .25, cy + .12, 1.80), steel, None, 40); rot(o, (0, 0, 1), -72); o = box("cutb", .30, .40, .022, (WX + .055, F + cy, 1.52), butch, ry=90, rx=0, bevel=.012, seg=3); rot(o, (0, 0, 1), 5)
+def tub_():
+    rows = [(.86, .010, 1), (.98, .004, 1), (1.0, .012, 1), (1.09, .128, 1), (1.15, .131, 1), (1.155, .124, 1)]; n = 40; bm = bmesh.new(); V = []
+    for k, y, _ in rows: V.append([bm.verts.new(P(tb[0] + .108 * k * math.copysign(abs(math.cos(t)) ** .28, math.cos(t)), F + cy + y, tb[1] + .158 * k * math.copysign(abs(math.sin(t)) ** .28, math.sin(t)))) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)])
+    for a, b in zip(V, V[1:]): [bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])) for i in range(n)]
+    bm.faces.new(V[0][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); return tint(from_bm("tub", bm, tubm), C("e9eef0"), tubm)
+tub_(); ring_ = [(tb[0] + .108 * 1.155 * math.copysign(abs(math.cos(t)) ** .28, math.cos(t)), F + cy + .129, tb[1] + .158 * 1.155 * math.copysign(abs(math.sin(t)) ** .28, math.sin(t))) for t in np.linspace(0, 2 * math.pi, 32, endpoint=False)]; tint(tube("tubr", ring_, .0034, gloss, 6, True, res=2), C("f3f5f5"), gloss)
+def fryer(at, r, h, turns, hd, L):
+    """a deep black pan, stood up to dry"""
+    o = [lt("fry", [(0, 0), (r * .80, 0), (r * .86, .006), (r * .99, h), (r, h + .003), (r * .965, h + .001), (r * .84, .010), (0, .006)], (0, 0, 0), iron, None, 44), lt("fryb", [(0, -.0006), (r * .60, -.0006), (r * .60, -.0016), (0, -.0016)][::-1], (0, 0, 0), gloss, C("1b1b1d"), 32), tint(tube("fryh", [(r * .97 * hd[0], h * .7, r * .97 * hd[1]), ((r + .05) * hd[0], h * .95, (r + .05) * hd[1]), ((r + L) * hd[0], h * 1.1, (r + L) * hd[1])], .0095, flat, 8), C("141416"))]
+    M = Matrix.Translation(P(at[0], F + at[1], at[2]))
+    for ax, d in turns: M = M @ Matrix.Rotation(math.radians(d), 4, P(*ax))
+    for q in o: q.matrix_world = M @ q.matrix_world
+fryer((tb[0] - .085, cy + .185, 2.035), .135, .060, (((0, 1, 0), 18), ((0, 0, 1), -68)), (-.95, .30), .13); fryer((tb[0] + .005, cy + .165, 2.215), .115, .052, (((0, 1, 0), -14), ((0, 0, 1), -58)), (.2, .98), .12)
+tint(ball("gsp", .032, (tb[0] + .075, F + cy + .150, 2.10), gloss, 3, (.9, .35, 1.4), 30), C("6fae62"), gloss)
+for k in range(9): a = rng.uniform(-.06, .09); tint(tube("ck", [(tb[0] + a * .9, F + cy + .02, tb[1] - .10 + .02 * k), (tb[0] + a * 1.3 + .02, F + cy + .15 + .02 * (k % 3), tb[1] - .16 + .045 * k)], .0045, flat, 6, res=1), C(("c79a62", "8a5a34", "b9b9bb", "6f8a3c")[k % 4]))
+o = box("cutb", .30, .40, .022, (WX + .055, F + cy, 1.52), butch, ry=90, rx=0, bevel=.012, seg=3); rot(o, (0, 0, 1), 5)
 # the yellow flowered cloth that hangs over the edge, with a wooden plate
 def ycloth(u, v):
     z = 1.60 - .52 * u + .008 * math.sin(v * 9); s = v * .60; L = .40; lip = e + .021
@@ -320,9 +366,9 @@ def ycloth(u, v):
 sheet(ycloth, 26, 30, cloth, 0, rep=(1.6, 1.8)); lt("wpl", [(0, .004), (.07, 0), (.10, .012), (.125, .026), (.122, .029), (.095, .017), (0, .012)], (WX + .43, cy + .008, 1.32), gloss, C("6b3c22"), 40); scatter((WX + .43, cy + .018, 1.32), .055, 5, .026, [C("c8662a"), C("d38a35"), C("b9502a")], 3, gloss, (1, .95, 1), 2)
 
 # ---------------------------------------------------------------- broom on the closet door
-bzp, byp = 4.81, 1.25                                                                  # where the bristles are tied
-hp = [(WX + .055, F + byp, bzp), (WX + .052, F + byp + .33, bzp + .035), (WX + .050, F + byp + .70, bzp + .085)]; hd_ = tube("bh", hp, .0115, flat, 10, res=22); y0 = F + byp
-paint(hd_, lambda p: np.where((p[:, 1] > y0 + .655)[:, None], np.array(C("2f8f4e")), np.where((((p[:, 1] - y0) * 34) % 1 < .30)[:, None], np.array(C("7c1a4a")), np.array(C("d5297c"))))); br = [hd_]
+bzp, byp = 4.81, 1.23                                                                  # where the bristles are tied
+hp = [(WX + .055, F + byp - .06, bzp - .007), (WX + .0545, F + byp + .36, bzp + .042), (WX + .054, F + byp + .78, bzp + .091)]; hd_ = tube("bh", hp, .0115, flat, 10, res=22); y0 = F + byp
+paint(hd_, lambda p: np.where((p[:, 1] > y0 + .735)[:, None], np.array(C("2f8f4e")), np.where((((p[:, 1] - y0) * 34) % 1 < .30)[:, None], np.array(C("7c1a4a")), np.array(C("d5297c"))))); br = [hd_]
 def bris(side):
     def f(u, v): a = (u - .5) * 1.05; L = .33 * v * (1 - .10 * abs(2 * u - 1)); w = 1 - .35 * v; r = .018 + .012 * v; return WX + .055 + side * r * math.cos((u - .5) * math.pi) * (1 - .55 * v) , F + byp + .02 - L * math.cos(a * v * 1.0), bzp - .02 * v + (u - .5) * .035 + math.sin(a) * L * .95
     return f
@@ -333,10 +379,10 @@ for k in range(260):
     u = rng.random(); a = (u - .5) * 1.10; L = .33 * rng.uniform(.75, 1.10); x = WX + .055 + rng.normal(0, .010); b = (x, F + byp + .01, bzp + (u - .5) * .03); m_ = (x + rng.normal(0, .012), F + byp - .5 * L * math.cos(a), bzp - .01 + math.sin(a) * L * .55); t = (x + rng.normal(0, .016), F + byp - L * math.cos(a), bzp - .02 + math.sin(a) * L + rng.normal(0, .008)); i = len(V)
     for q, w in ((b, .0022), (m_, .0024), (t, .0008)): V += [P(q[0], q[1], q[2] - w), P(q[0], q[1], q[2] + w)]
     Fc += [(i, i + 1, i + 3, i + 2), (i + 2, i + 3, i + 5, i + 4)]
-me = bpy.data.meshes.new("str"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("str", me); bpy.context.collection.objects.link(o); fl2 = vcol("straw", .9, True); paint(o, lambda p: np.array(C("b39c63")) * (.55 + .7 * ((np.sin(np.floor(np.arange(len(p)) / 6) * 78.2) * 43758.5) % 1))[:, None], fl2); br.append(o)
+me = bpy.data.meshes.new("str"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("str", me); bpy.context.collection.objects.link(o); paint(o, lambda p: np.array(C("b39c63")) * (.55 + .7 * ((np.sin(np.floor(np.arange(len(p)) / 6) * 78.2) * 43758.5) % 1))[:, None], fl2); br.append(o)
 for y in (.0, -.055, -.11): r = .020 + abs(y) * .55; br.append(tint(tube("tie", [(WX + .055 + (.020 + .02 * abs(y)) * math.cos(t), F + byp + y, bzp + y * .1 + r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 12, endpoint=False)], .0032, flat, 6, True, res=2), C("d5297c" if y else "7c1a4a")))
 ix("broom", *br); pivot(bpy.data.objects["broom"], WX + .055, F + byp - .33, bzp)
-cr = scatter((-3.95, 0, 4.55), .20, 26, .007, [C("b99a6a"), C("8f7a5a"), C("d5c7a5"), C("6f6a5c")], 12, flat, (1.2, .5, .8), 1); ix("crumbs", *cr)
+cr = scatter((-3.48, 0, 4.47), .20, 26, .007, [C("b99a6a"), C("8f7a5a"), C("d5c7a5"), C("6f6a5c")], 12, flat, (1.2, .5, .8), 1); ix("crumbs", *cr)
 
 # ---------------------------------------------------------------- the island
 ix0, ix1, iz0, iz1, ity = -3.47, -2.70, 2.0, 4.0, .915
@@ -348,9 +394,10 @@ for x, sx in ((ix0 + .012, 1), (ix1 - .012, -1)):
     for z, sz in ((iz0 + .012, 1), (iz1 - .012, -1)):
         bx(x, x + sx * .058, 0, ity - .045, z, z + sz * .005, flat, olive, .001); bx(x, x + sx * .005, 0, ity - .045, z, z + sz * .058, flat, olive, .001)
         for k in range(9): y = .06 + k * .088; cyl("hole", .0065, .0012, (x + sx * .036, F + y, z - sz * .0006), flat, n=8, rx=90 * sz if sz < 0 else 90, bevel=0); tint(bpy.context.scene.objects[-1], DARK); cyl("hole", .0065, .0012, (x - sx * .0006, F + y, z + sz * .036), flat, n=8, rz=90, bevel=0); tint(bpy.context.scene.objects[-1], DARK)
-for x in (ix0 + .012, ix1 - .017): bx(x, x + .005, ity - .10, ity - .045, iz0 + .02, iz1 - .02, flat, olive, .001); bx(x - .001, x + .006, .165, .205, iz0 + .02, iz1 - .02, flat, olive, .001)
+for x in (ix0 + .012, ix1 - .017): bx(x, x + .005, ity - .10, ity - .045, iz0 + .02, iz1 - .02, flat, olive, .001)
+for x in (ix0 + .012, ix1 - .292): bx(x - .001, x + .006, .165, .205, iz0 + .02, iz1 - .02, flat, olive, .001)
 for z in (iz0 + .012, iz1 - .017): bx(ix0 + .02, ix1 - .02, ity - .10, ity - .045, z, z + .005, flat, olive, .001); bx(ix0 + .02, ix1 - .02, .165, .205, z, z + .005, flat, olive, .001)
-bx(ix0 + .03, ix1 - .03, .205, .225, iz0 + .03, iz1 - .03, flat, C("2a2320"), .002); bx(ix0 + .03, ix1 - .03, .545, .56, iz0 + .03, iz1 - .03, flat, C("2a2320"), .002)
+bx(ix0 + .03, ix1 - .285, .205, .225, iz0 + .03, iz1 - .03, flat, C("2a2320"), .002); bx(ix0 + .03, ix1 - .03, .545, .56, iz0 + .03, iz1 - .03, flat, C("2a2320"), .002)
 def basket(x0, x1, y0, y1, z0, z1, open_=True, slot="+x"):
     t = .012; bx(x0, x1, y0, y0 + t, z0, z1, wick, None, .003); os_ = [bx(x1 - t, x1, y0, y1, z0, z1, wick, None, .005, 2), bx(x0, x0 + t, y0, y1, z0, z1, wick, None, .005, 2), bx(x0, x1, y0, y1, z0, z0 + t, wick, None, .005, 2), bx(x0, x1, y0, y1, z1 - t, z1, wick, None, .005, 2)]
     if slot == "+x": m_ = (z0 + z1) / 2; bx(x1 - .002, x1 + .0015, y1 - .055, y1 - .030, m_ - .045, m_ + .045, flat, DARK, .001)
@@ -358,7 +405,7 @@ def basket(x0, x1, y0, y1, z0, z1, open_=True, slot="+x"):
 for k in range(4): z = iz0 + .56 + k * .345; basket(ix1 - .43, ix1 - .022, .562, .838, z, z + .325)
 basket(ix0 + .07, ix1 - .09, .562, .820, iz0 - .085, iz0 + .33, slot="-z")
 for i, (x, c, h) in enumerate(((ix0 + .20, "7a1f1a", .22), (ix0 + .30, "d8cfb8", .24), (ix0 + .43, "8a5a1c", .21), (ix0 + .55, "3c5a34", .23))): bottle((x, .575, iz0 - .01), .036, h, C(c), cap=C("b3261e"), neck=.28)
-for k, (x, z, r, h, c) in enumerate(((-3.3, 2.5, .11, .15, "8a8f92"), (-3.05, 2.85, .13, .11, "c8c2b4"), (-3.28, 3.3, .10, .20, "3a5f7a"), (-3.0, 3.6, .12, .14, "9a4a34"))): lt("low", [(0, 0), (r * .8, 0), (r, h * .3), (r, h), (r * .92, h), (r * .9, h * .3), (0, .02)], (x, .226, z), gloss, C(c), 28)
+for k, (x, z, r, h, c) in enumerate(((-3.30, 2.5, .11, .15, "8a8f92"), (-3.14, 2.86, .13, .11, "c8c2b4"), (-3.30, 3.3, .10, .20, "3a5f7a"), (-3.15, 3.62, .12, .14, "9a4a34"))): lt("low", [(0, 0), (r * .8, 0), (r, h * .3), (r, h), (r * .92, h), (r * .9, h * .3), (0, .02)], (x, .226, z), gloss, C(c), 28)
 # --- on it, south to north
 T = ity
 # the steel water filter
@@ -381,32 +428,43 @@ tint(tube("stem", [(wx + .02, F + T + .125, wz + .045), (wx + .024, F + T + .150
 for dx, dz, dy, s, c in ((-.07, -.03, .055, .038, "b8281c"), (.005, -.075, .058, .036, "c23a20"), (.08, -.045, .062, .032, "c8501f"), (-.085, .045, .055, .034, "b8281c"), (-.035, -.095, .080, .024, "d8a02a"), (-.03, -.035, .085, .030, "a8201c")): tint(ball("tom", s, (wx + dx, F + T + dy, wz + dz), gloss, 3, (1, .88, 1)), C(c), gloss)
 # tins: yellow squash, garlic
 def tray(x, z, w, d, h, c, ry, m=steel): o = box("tray", w, .004, d, (x, F + T + .001, z), m, ry=ry, bevel=.001); [box("ts", *((w, h, .004) if a else (.004, h, d)), (x + (0 if a else s * w / 2 * math.cos(math.radians(ry))) + (s * d / 2 * math.sin(math.radians(ry)) if a else 0), F + T + .002, z + (s * d / 2 * math.cos(math.radians(ry)) if a else -s * w / 2 * math.sin(math.radians(ry)))), m, ry=ry, bevel=.0015) for a in (0, 1) for s in (-1, 1)]
-tray(-3.33, 2.17, .19, .24, .045, None, 12); scatter((-3.33, T + .008, 2.17), .085, 34, .021, [C("e0b13a"), C("ecc75a"), C("d79a2c"), C("e8d28a")], 21, gloss, (1.2, .6, .9), 1, .02); tray(-3.37, 2.50, .15, .19, .035, None, -6)
-for dx, dz in ((-.03, -.045), (.03, -.02), (-.025, .03), (.035, .045), (0, .0)):
-    o = ball("gar", .026, (-3.37 + dx, F + T + .030, 2.50 + dz), gloss, 3, (1, .9, 1)); [setattr(v.co, "xyz", (v.co.x * (1 - .12 * abs(math.cos(3 * math.atan2(v.co.y, v.co.x)))), v.co.y * (1 - .12 * abs(math.cos(3 * math.atan2(v.co.y, v.co.x)))), v.co.z + (.012 * math.exp(-(math.hypot(v.co.x, v.co.y) / .007) ** 2) if v.co.z > 0 else 0))) for v in o.data.vertices]; tint(o, C("e8dccf"), gloss)
+tray(-3.33, 2.17, .19, .24, .045, None, 12); scatter((-3.33, T + .008, 2.17), .085, 34, .021, [C("e0b13a"), C("ecc75a"), C("d79a2c"), C("e8d28a")], 21, gloss, (1.2, .6, .9), 1, .02); gx, gz_ = -3.09, 2.095; tray(gx, gz_, .15, .165, .035, None, 0)
+for dx, dz in ((-.036, -.042), (.033, -.030), (-.034, .028), (.036, .038), (.0, .0)):
+    o = ball("gar", .027, (gx + dx, F + T + .028, gz_ + dz), gloss, 3, (1, .84, 1), 37 * dx * 900)
+    for v in o.data.vertices: a = math.atan2(v.co.y, v.co.x); r = math.hypot(v.co.x, v.co.y); u = v.co.z / .0227; k = 1 - .085 * (.5 + .5 * math.cos(a * 6 + 1)) ** 4 * (1 - max(0, u) ** 4); k *= 1 - .28 * step(.45, 1, u); v.co.x *= k; v.co.y *= k; v.co.z += .017 * math.exp(-(r / .0085) ** 2) if u > 0 else .003 * math.exp(-(r / .010) ** 2)
+    paint(o, lambda p, o=o: mix(np.array(C("e9dfd0")), np.array(C("b99a86")), (.35 * step(F + T + .040, F + T + .062, p[:, 1]))[:, None]), gloss); q = C("8f7f62")
 # honey, its white lid, the dipper
 hx_, hz_ = -2.80, 2.50; ix("honey", lt("hj", [(0, 0), (.036, 0), (.039, .006), (.039, .075), (.034, .088), (.031, .092), (.031, .100), (.028, .100), (.028, .090), (0, .088)], (hx_, T, hz_), gloss, C("8a3a06"), 30), cell(lt("hl", [(.0396, .018), (.0396, .062)], (hx_, T, hz_), decor, None, 30), 10, rep=(3, 1)))
 ix("honey_lid", lt("hc", [(.030, 0), (.0345, .001), (.035, .004), (.035, .018), (.032, .021), (0, .022)], (hx_, T + .092, hz_), gloss, C("ece9e0"), 28))
 ix("dipper", tint(lt("dh", [(0, 0), (.008, .002), (.013, .008), (.009, .012), (.014, .016), (.009, .020), (.014, .024), (.009, .028), (.013, .032), (.006, .040), (.0042, .05), (.0042, .15), (.006, .158), (0, .162)], (0, 0, 0), gloss, None, 16), C("b98a52"), gloss)); dp = bpy.data.objects["dipper"]; dp.matrix_world = Matrix.Translation(P(-2.79, F + T + .012, 2.36)) @ Matrix.Rotation(math.radians(78), 4, "Y") @ Matrix.Rotation(.4, 4, "X")
 # chopping board, knife, vegetables
 cbx, cbz = -3.24, 3.30; bdx = ix("board", box("cb", .27, .022, .38, (cbx, F + T, cbz), butch, ry=4, bevel=.008, seg=3)); bt = T + .022
-kn = [tint(box("kh", .020, .017, .115, (cbx + .10, F + bt + .002, cbz + .135), gloss, ry=14, bevel=.006, seg=2), C("2a1c16"), gloss)]; bm = bmesh.new(); pr = [(0, 0), (.040, .004), (.044, -.10), (.030, -.155), (.004, -.185), (0, -.18)]; va = [bm.verts.new((x, -z, .0018)) for x, z in pr]; vb = [bm.verts.new((x, -z, -.0002)) for x, z in pr]; bm.faces.new(va); bm.faces.new(vb[::-1]); [bm.faces.new((va[i], vb[i], vb[(i + 1) % 6], va[(i + 1) % 6])) for i in range(6)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); kn.append(from_bm("blade", bm, chrome, (cbx + .078, F + bt + .011, cbz + .085), 14, smooth=False)); ix("knife", *kn)
+kh = tint(box("kh", .118, .024, .017, (0, 0, 0), gloss, bevel=.006, seg=2, base=False), C("2a1c16"), gloss); kb = box("kbo", .012, .026, .018, (.062, 0, 0), chrome, bevel=.002, base=False)
+bm = bmesh.new(); pr = [(.064, .012), (.066, -.028), (.120, -.031), (.180, -.024), (.222, -.008), (.246, .012), (.160, .014)]; va = [bm.verts.new((x, -.0011, y)) for x, y in pr]; vb = [bm.verts.new((x, .0011, y)) for x, y in pr]; bm.faces.new(va); bm.faces.new(vb[::-1]); [bm.faces.new((va[i], vb[i], vb[(i + 1) % 7], va[(i + 1) % 7])) for i in range(7)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm)
+kn = ix("knife", kh, kb, from_bm("blade", bm, chrome, smooth=False)); kn.data.transform(Matrix.Translation(kn.matrix_world.translation)); kn.matrix_world = Matrix.Translation(P(cbx - .135, F + bt + .0095, cbz + .140)) @ Matrix.Rotation(math.radians(2), 4, "Z") @ Matrix.Rotation(math.radians(88), 4, "X")
 def carrot(x, z, L, ry, c="d2691e"): o = lt("car", [(0, 0), (.008, .002), (.015, .012), (.018, .03), (.0145, L * .5), (.007, L * .9), (0, L)], (x, bt + .017, z), gloss, C(c), 16); o.matrix_world = Matrix.Translation(P(x, F + bt + .017, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z") @ Matrix.Rotation(math.radians(90), 4, "Y"); return o
-vw = [carrot(cbx - .10, cbz - .13, .17, -8), carrot(cbx - .09, cbz - .085, .15, 6), tint(ball("on", .036, (cbx - .055, F + bt + .030, cbz + .005), gloss, 3, (1, .88, 1)), C("8a3550"), gloss), tint(ball("zz", .024, (cbx - .06, F + bt + .024, cbz + .085), gloss, 3, (3.0, 1, 1), 8), C("3f6a2a"), gloss)]; ix("veg", *vw)
+vw = [carrot(cbx - .055, cbz + .020, .17, 84), carrot(cbx - .012, cbz + .005, .15, 97), tint(ball("on", .036, (cbx - .040, F + bt + .030, cbz + .070), gloss, 3, (1, .88, 1)), C("8a3550"), gloss), tint(ball("zz", .024, (cbx + .052, F + bt + .024, cbz - .055), gloss, 3, (1, 1, 3.0), 8), C("3f6a2a"), gloss)]; ix("veg", *vw)
 vc = []
-for k in range(24): o = cyl("sl", .016 * rng.uniform(.7, 1.1), .005, (cbx - .07 + rng.normal(0, .028), F + bt + .001 + .006 * (k % 3), cbz - .10 + rng.normal(0, .028)), gloss, n=10, bevel=0, rx=rng.uniform(-18, 18)); vc.append(tint(o, C(("d2691e", "e07a2a")[k % 2]), gloss))
-for k in range(20): o = cyl("sl", .021 * rng.uniform(.8, 1.05), .005, (cbx - .05 + rng.normal(0, .028), F + bt + .001 + .006 * (k % 3), cbz + .085 + rng.normal(0, .024)), gloss, n=10, bevel=0, rx=rng.uniform(-18, 18)); vc.append(paint(o, lambda p, c=o.matrix_world.translation.copy(): np.where((np.hypot(p[:, 0] - c.x, p[:, 2] + c.y) > .017)[:, None], np.array(C("3f6a2a")), np.array(C("cdd59a"))), gloss))
-vc += scatter((cbx - .06, bt, cbz - .005), .032, 18, .009, [C("b76a86"), C("e6cfd6"), C("8a3550")], 33, gloss, (1.3, .7, 1), 1); ix("veg_cut", *vc)
+for k in range(24): o = cyl("sl", .016 * rng.uniform(.7, 1.1), .005, (cbx - .035 + rng.normal(0, .026), F + bt + .001 + .006 * (k % 3), cbz - .085 + rng.normal(0, .030)), gloss, n=10, bevel=0, rx=rng.uniform(-18, 18)); vc.append(tint(o, C(("d2691e", "e07a2a")[k % 2]), gloss))
+for k in range(20): o = cyl("sl", .021 * rng.uniform(.8, 1.05), .005, (cbx + .045 + rng.normal(0, .022), F + bt + .001 + .006 * (k % 3), cbz - .045 + rng.normal(0, .034)), gloss, n=10, bevel=0, rx=rng.uniform(-18, 18)); vc.append(paint(o, lambda p, c=o.matrix_world.translation.copy(): np.where((np.hypot(p[:, 0] - c.x, p[:, 2] + c.y) > .017)[:, None], np.array(C("3f6a2a")), np.array(C("cdd59a"))), gloss))
+vc += scatter((cbx - .040, bt, cbz + .060), .032, 18, .009, [C("b76a86"), C("e6cfd6"), C("8a3550")], 33, gloss, (1.3, .7, 1), 1); ix("veg_cut", *vc)
 # a dinner bowl that appears when something has been cooked
-mx, mz = -3.36, 2.84; ml = [lt("mb", [(0, .004), (.045, 0), (.052, .006), (.078, .050), (.084, .062), (.081, .064), (.074, .052), (.048, .012), (0, .010)], (mx, T, mz), gloss, C("d9d2c2"), 36), lt("mb2", [(0, .004), (.045, 0), (.052, .006), (.078, .050), (.084, .062), (.081, .064), (.074, .052), (.048, .012), (0, .010)], (mx, T, mz + .175), gloss, C("7c93a0"), 36)]; ix("meal", *ml)
-ix("meal_food", *scatter((mx, T + .020, mz), .056, 26, .014, [(.85, .85, .85), (.6, .6, .6), (1, 1, 1)], 6, gloss, (1.2, .6, 1), 1, .025), *scatter((mx, T + .020, mz + .175), .056, 26, .014, [(.85, .85, .85), (.6, .6, .6), (1, 1, 1)], 7, gloss, (1.2, .6, 1), 1, .025))
+mx, bz2 = -3.355, (3.015, 2.555)
+for k, c in enumerate(("d9d2c2", "7c93a0")):
+    ix("bowl_" + "ab"[k], lt("mb", [(0, .004), (.045, 0), (.052, .006), (.078, .050), (.084, .062), (.081, .064), (.074, .052), (.048, .012), (0, .010)], (mx, T, bz2[k]), gloss, C(c), 44))
+    # spoon: +x runs to its bowl, the pivot is where the fingers hold it
+    bw = ball("sb", .020, (.128, .001, 0), chrome, 3, (1.35, .34, .92)); [setattr(v.co, "z", v.co.z if v.co.z < 0 else -v.co.z * .62) for v in bw.data.vertices]
+    so = ix("spoon_" + "ab"[k], tube("sh", [(-.060, .003, 0), (-.020, .006, 0), (.050, .001, 0), (.104, -.001, 0)], .0033, chrome, 8, res=8), bw); so.data.transform(Matrix.Translation(so.matrix_world.translation)); so.matrix_world = Matrix.Translation(P(mx - .072, F + T + .090, bz2[k] + (.030, -.030)[k])) @ Matrix.Rotation(math.radians((14, -14)[k]), 4, "Z") @ Matrix.Rotation(math.radians(33), 4, "Y")
+portion("food_stew", qx, py - .022, qz, C("b04a14"), (("cube", 11, .021, ("e58a22", "d97a1c", "efa23a")), ("lump", 5, .017, ("8a3a1c", "7a2f18")), ("leaf", 7, .013, ("4f7a30", "6a9440")), ("ball", 6, .009, ("c22a18", "d8d0b0"))), 1)
+portion("food_eggs", mx, T, bz2[0], C("d9a52a"), (("lump", 15, .027, ("f2cf5a", "f0c040", "f6dc86")), ("cube", 8, .018, ("c23420", "d2482a", "a82a18")), ("leaf", 8, .010, ("4c7a34", "6fa04a")), ("ball", 5, .008, ("efe4c8",))), 2)
+portion("food_surprise", mx, T, bz2[1], C("6b7034"), (("leaf", 12, .026, ("4a6a2c", "38561f", "6f8a3c")), ("cube", 5, .018, ("a8a04c", "c9bd74")), ("ball", 9, .012, ("5a2436", "7a3348", "c9b48a")), ("lump", 4, .018, ("9a6a3a",))), 3)
 # bottles, copper cup, little three-legged mortar, avocados, parcels, a bag of granola
-bottle((-3.02, T, 3.44), .036, .20, C("5a1208"), neck=.22, cap=C("b8381c"), label=15, lab=(.10, .72)); bottle((-3.40, T, 3.56), .026, .165, C("b8742a"), neck=.30, cap=C("d8b02a"), label=10, lab=(.2, .55)); lt("cop", [(0, 0), (.036, 0), (.040, .006), (.043, .088), (.040, .088), (.037, .010), (0, .010)], (-3.40, T, 2.67), mat("copper", (.62, .26, .13), .32, 1.), None, 28)
+bottle((-3.02, T, 3.44), .036, .20, C("5a1208"), neck=.22, cap=C("b8381c"), label=15, lab=(.10, .72)); bottle((-3.40, T, 3.56), .026, .165, C("b8742a"), neck=.30, cap=C("d8b02a"), label=10, lab=(.2, .55)); lt("cop", [(0, 0), (.036, 0), (.040, .006), (.043, .088), (.040, .088), (.037, .010), (0, .010)], (-3.375, T, 2.365), mat("copper", (.62, .26, .13), .32, 1.), None, 28)
 lt("mort", [(0, .030), (.026, .026), (.042, .040), (.047, .068), (.043, .068), (.036, .046), (0, .040)], (-2.93, T, 3.27), gloss, C("e8e0d0"), 28); [tint(ball("leg", .011, (-2.93 + .026 * math.cos(a), F + T + .016, 3.27 + .026 * math.sin(a)), gloss, 2, (1, 1.5, 1)), C("e8e0d0"), gloss) for a in (0, 2.1, 4.2)]; lt("wcap", [(0, 0), (.030, 0), (.031, .003), (.031, .014), (0, .016)], (-2.80, T, 3.42), gloss, C("ece9e0"), 24)
 for x, z, r in ((-2.95, 3.60, 20), (-2.86, 3.66, 70)): o = ball("avo", .036, (x, F + T + .031, z), gloss, 3, (1.32, .86, .92), r); paint(o, lambda p: np.array(C("2a331a")) * (.7 + .6 * ((np.sin(p[:, 0] * 911 + p[:, 2] * 733) * 43758.5) % 1))[:, None], gloss)
 def parcel(u, v): a = u * 2 * math.pi; t_ = v; r = .047 * (math.sin(math.pi * min(1, .10 + t_ * .92)) ** .55) * (1 + .10 * math.sin(a * 4 + v * 17)) + .006 * math.sin(a * 7) * (1 if .1 < v < .9 else 3); return -3.20 + .06 * v + math.cos(a) * r * 1.15, F + T + .036 + math.sin(a) * r * .72, 3.50 + .30 * v
 sheet(parcel, 34, 24, cloth, 2, rep=(1.7, 1.5))
-for x, z, r, i in ((-3.345, 3.72, 24, 14), (-3.27, 3.90, 12, 14)): cell(box("bar", .075, .011, .165, (x, F + T + (.0 if r > 20 else .0), z), decor, ry=r, bevel=.003), i, True)
+for x, z, r, i in ((-3.355, 3.735, 24, 14), (-3.27, 3.90, 12, 14)): cell(box("bar", .075, .011, .165, (x, F + T + (.0 if r > 20 else .0), z), decor, ry=r, bevel=.003), i, True)
 scatter((-2.86, T, 3.83), .088, 130, .019, [C("c9a272"), C("b98a55"), C("dcc19a"), C("a87a4c")], 17, flat, (1.25, .75, 1), 1, .085)
 def zipb(u, v): w = .115 * (1 - .10 * v); return -2.86 + (u - .5) * 2 * w, F + T + .07 + .125 * v, 3.83 + .055 * (1 - v) * math.cos((u - .5) * 3) + .012 * math.sin(u * 9 + v * 3)
 o = sheet(zipb, 14, 8, clear); tint(o, C("e8ecf4"), clear); o = sheet(lambda u, v: zipb(u, .95 + .07 * v), 14, 1, cloth, 15); setm(o, fl2); tint(o, C("3a55d8"), fl2)
@@ -418,9 +476,9 @@ bx(-2.93, -2.73, T, T + .010, 2.03, 2.21, iron, None, .004, 2); [bx(-2.925 + .02
 def carboy(x, z, c, ry=0):
     R = .134; pr = [(0, .012), (.085, .010), (.120, 0), (.131, .012), (.134, .03)]; y = .05
     for k in range(4): pr += [(R, y), (R, y + .052), (R - .008, y + .060), (R - .008, y + .070)]; y += .078
-    pr += [(R, y), (R, y + .015), (R - .012, y + .055), (.095, y + .088), (.050, y + .106), (.030, y + .114), (.0285, y + .150), (.031, y + .152)]; lt("bottle", pr, (x, 0, z), blue, C(c), 40); lt("bcap", [(.0325, y + .138), (.0335, y + .166), (.030, y + .170), (0, y + .171)], (x, 0, z), gloss, C("e7e9ec"), 20)
-for x, z, c in ((-2.575, 3.86, "2f86c8"), (-2.555, 3.565, "2f8fd2"), (-2.565, 2.60, "2438a8"), (-2.55, 2.305, "8fb0b8"), (-2.565, 2.01, "6fb4d6")): carboy(x, z, c)
-stx, stz = -2.52, 1.665; lt("seat", [(0, .600), (.15, .600), (.166, .608), (.172, .622), (.170, .636), (.155, .648), (.08, .653), (0, .652)], (stx, 0, stz), mat("vinyl", (.012, .012, .016), .38), None, 48)
+    pr += [(R, y), (R, y + .015), (R - .012, y + .055), (.095, y + .088), (.050, y + .106), (.030, y + .114), (.0285, y + .150), (.031, y + .152)]; lt("bottle", pr, (x, 0, z), blue, C(c), 32); lt("bcap", [(.0325, y + .138), (.0335, y + .166), (.030, y + .170), (0, y + .171)], (x, 0, z), gloss, C("e7e9ec"), 20)
+for x, z, c in ((-2.815, 3.785, "2f86c8"), (-2.818, 3.502, "2f8fd2"), (-2.815, 2.505, "2438a8"), (-2.820, 2.222, "6fb4d6"), (-3.335, 1.795, "8fb0b8")): carboy(x, z, c)
+stx, stz = -2.865, 1.725; lt("seat", [(0, .600), (.15, .600), (.166, .608), (.172, .622), (.170, .636), (.155, .648), (.08, .653), (0, .652)], (stx, 0, stz), mat("vinyl", (.012, .012, .016), .38), None, 48)
 for k in range(4): a = math.pi / 4 + k * math.pi / 2; c, s = math.cos(a), math.sin(a); tint(tube("sl", [(stx + c * .115, F + .602, stz + s * .115), (stx + c * .175, F + .003, stz + s * .175)], .0095, flat, 8, res=1), BLACK)
 for y, r in ((.20, .158), (.42, .137)): q = [(stx + r * math.cos(math.pi / 4 + k * math.pi / 2), F + y, stz + r * math.sin(math.pi / 4 + k * math.pi / 2)) for k in range(4)]; [tint(tube("rg", [q[k], q[(k + 1) % 4]], .0068, flat, 6, res=1), BLACK) for k in range(4)]
 

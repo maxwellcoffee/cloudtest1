@@ -85,7 +85,7 @@ def onto(field, p, d, far=8.):   # walk from p along d to the surface
 glaze = vcol("glaze", .20); gloss = vcol("gloss", .30, True); matte = vcol("matte", .85, True); fabric = vcol("fabric", .93, True); brass = mat("brass", lin(222, 176, 92), .26, 1.)
 plaster = mat("plaster", lin(226, 212, 188), .9, two=True); pearl = mat("pearl", lin(248, 243, 236), .22); bronze = mat("bronze", lin(52, 42, 36), .38, .8)
 def crepe(n=256):
-    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(229, 150, 168) * (1 + .03 * h[..., None] + .03 * noise(n, n, 60, 5, 2)[..., None]), 0, 1), h
+    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi; h = .35 * np.sin(x * 64 + 1.2 * np.sin(y * 9)) + .35 * np.sin(y * 64 + 1.2 * np.sin(x * 7)) + .30 * noise(n, n, (8, 6), 4, 2); return np.clip(rgb(236, 166, 180) * (1 + .03 * h[..., None] + .03 * noise(n, n, 60, 5, 2)[..., None]), 0, 1), h
 c_, h_ = crepe(); pinkm = mat("pink_cloth", rough=.72, image=img("pink", c_), normal=img("pink_n", bump(h_, .28), True), scale=5, two=True)
 def waffle(n=256):
     y, x = np.mgrid[0:n, 0:n] / n; h = np.maximum(np.abs(np.sin(x * np.pi * 16)), np.abs(np.sin(y * np.pi * 16))) ** 2; return np.clip(rgb(240, 232, 218) * (.86 + .14 * h[..., None] + .012 * noise(n, n, 3, 9, 2)[..., None]), 0, 1), h
@@ -280,7 +280,7 @@ def lamp():
     for o in (bpy.data.objects["lampring"], gl): o.data.flip_normals()
     ix("lamp_glass", gl); lathe("finial", [(0, -.116), (.008, -.112), (.010, -.104), (.007, -.098)], (x, y, z), bronze, 12)
 def switch():
-    x, y, z = E - .0035, 1.36, -.275; col = lin(236, 226, 200); tint(box("plate", .007, .118, .074, (x, y, z), None, bevel=.003, base=False), col, gloss); [ball("screw", .003, (x - .0035, y + s * .042, z), brass, 1) for s in (-1, 1)]; t = tint(box("tg", .020, .010, .008, (x - .010, y, z), None, bevel=.002, base=False), col, gloss); pivot(ix("switch_toggle", t), x - .002, y, z)
+    x, y, z = E - .0035, 1.43, -.275; col = lin(236, 226, 200); tint(box("plate", .007, .118, .074, (x, y, z), None, bevel=.003, base=False), col, gloss); [ball("screw", .003, (x - .0035, y + s * .042, z), brass, 1) for s in (-1, 1)]; t = tint(box("tg", .026, .012, .010, (x - .012, y, z), None, bevel=.002, base=False), col, gloss); pivot(ix("switch_toggle", t), x - .002, y, z)
 def doors():   # strikes on the jambs, latches in the door edges, and a small thing hung on two of the knobs
     def strike(x, z, nx, nz, y=1.142): o = [box("strike", .032, .070, .002, (0, 0, .0008), brass, bevel=.0006, seg=1, base=False), tint(box("slot", .011, .026, .0006, (0, 0, .0021), None, bevel=0, base=False), (.01, .01, .01), matte)] + [ball("scr", .0032, (0, s * .026, .0012), brass, 1, (1, 1, .5)) for s in (-1, 1)]; put(o, x, y, z, math.degrees(math.atan2(nx, nz)))
     strike(-6.516, -1.6, -1, 0); strike(-7.434, .6, 1, 0); strike(-7.6, -.716, 0, -1)

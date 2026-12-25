@@ -39,19 +39,19 @@ def t_rock(n=512, s=9, seed=41):   # gravel: rounded cells
 
 cC, cN = t_carpet(); pC, pN = t_plank(); bN, bK = t_block(); wK, wN = t_wood(); gH, gI = t_rock(); n5 = 512
 bN = image("block_n", bN, True); peel = nse(n5, n5, 5, 20, 51); wallN = image("wall_n", nrm(peel * .16 + nse(n5, n5, 50, 160, 52) * .5, .8), True)
-pop = nse(n5, n5, 5, 34, 53) + .55 * nse(n5, n5, 3, 9, 60) + .5 * nse(n5, n5, 40, 160, 61); pop = S01(.1, 2.4, pop) * 1.2 + .22 * S01(-.5, 2, nse(n5, n5, 3, 8, 54)); popN = image("pop_n", nrm(pop * 3.4, .9), True); popC = image("pop_c", tone((222, 219, 213), .90 + .11 * np.clip(pop, 0, 1)))
+pop = S01(.15, 2.0, nse(n5, n5, 3.2, 9, 53)) + .35 * S01(-.4, 1.6, nse(n5, n5, 2.2, 5, 54)); popN = image("pop_n", nrm(pop * 2.0, .9), True); popC = image("pop_c", tone((248, 247, 245), .97 + .03 * np.clip(pop, 0, 1)))
 stK = nse(n5, n5, 4, 16, 55) * .5 + nse(n5, n5, 14, 50, 56) * .6; stN = image("stucco_n", nrm(stK * .7, .8), True); stC = image("stucco_c", tone((214, 199, 176), 1 + .014 * stK + .018 * nse(n5, n5, 80, 260, 57)))
 grC = image("gravel_c", tone((205, 183, 155), (.62 + .38 * gH) * (.78 + .44 * gI))); grN = image("gravel_n", nrm(gH * 3, .8), True)
 coK = nse(n5, n5, 2, 8, 58) * .5 + nse(n5, n5, 60, 240, 59); coC = image("concrete_c", tone((178, 168, 154), 1 + .035 * coK)); wdN = image("wood_n", wN, True)
-bmC = image("beam_c", tone((104, 40, 31), wK)); lwC = image("low_c", tone((158, 161, 162), .7 + .3 * bK)); lvC = image("low_liv_c", tone((169, 167, 156), bK))
+bmC = image("beam_c", tone((104, 40, 31), wK)); lwC = image("low_c", tone((206, 208, 208), .8 + .2 * bK)); lvC = image("low_liv_c", tone((226, 224, 217), bK))
 
 def strength(m, k): [setattr(n.inputs["Strength"], "default_value", k) for n in m.node_tree.nodes if n.type == "NORMAL_MAP"]; return m
-wall = mat("wall", (.655, .612, .562), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); ceil = mat("ceiling", (.72, .705, .675), .92, normal=wallN, scale=1.5); trim = mat("trim", (.80, .785, .75), .42); trimw = mat("board", (.665, .610, .565), .62, normal=wdN, scale=.9); strength(trimw, .5)
-low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .85); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.52, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.40, image=bmC, normal=wdN, scale=1.4)
+wall = mat("wall", (.865, .855, .835), .88, normal=wallN, scale=2); popc = mat("popcorn", rough=.96, image=popC, normal=popN, scale=1.8); popl = strength(mat("popcorn_soft", rough=.96, image=popC, normal=popN, scale=1.8), .32); ceil = mat("ceiling", (.885, .878, .862), .92, normal=wallN, scale=1.5); trim = mat("trim", (.88, .872, .855), .42); trimw = mat("board", (.855, .843, .822), .62, normal=wdN, scale=.9); strength(trimw, .5)
+low = strength(mat("wall_low", rough=.70, image=lwC, normal=bN, scale=1.25), .08); lowl = strength(mat("block", rough=.72, image=lvC, normal=bN, scale=1.25), .38); carpet = mat("carpet", rough=1., image=cC, normal=cN, scale=1 / 1.15); plank = mat("plank", rough=.52, image=pC, normal=pN, scale=(1 / 1.2, 1 / 2.4)); beam = mat("beam", rough=.40, image=bmC, normal=wdN, scale=1.4)
 stucco = mat("stucco", rough=.95, image=stC, normal=stN, scale=.8); gravel = mat("gravel", rough=.97, image=grC, normal=grN, scale=1.25); conc = mat("concrete", rough=.93, image=coC, normal=stN, scale=.6); strength(conc, .35); steel = mat("steel", (.55, .54, .52), .30, 1.); brass = mat("brass", (.62, .42, .17), .28, 1.); glass = mat("glass", (.80, .88, .90), .04, alpha=.10, two=True); screen = mat("screen", (.05, .055, .06), .9, alpha=.34, two=True); slat = mat("blind", (.80, .79, .765), .50, two=False); props = vcol(rough=.7); wood = mat("bench_wood", (.36, .225, .125), .72, normal=wdN, scale=2)
 
 # ------------------------------------------------------------------ the solid house as one clean skin (no doubled or hidden faces)
-def union(name, boxes, cls, extra=((), (), ())):
+def union(name, boxes, cls, extra=((), (), ()), fan=True):
     """union of axis-aligned boxes (x0,x1,y0,y1,z0,z1) -> its outer surface. cls(centre of the air beside a face, normal) -> material or None to drop the face"""
     B = np.round(np.array(boxes, float), 4); cs = [np.unique(np.round(np.concatenate([B[:, 2 * a], B[:, 2 * a + 1], np.array(extra[a], float)]), 4)) for a in range(3)]; n = [len(c) - 1 for c in cs]; S = np.zeros([k + 2 for k in n], bool)
     for b in B: s = [slice(np.searchsorted(cs[a], b[2 * a]) + 1, np.searchsorted(cs[a], b[2 * a + 1]) + 1) for a in range(3)]; S[tuple(s)] = True
@@ -80,7 +80,10 @@ def union(name, boxes, cls, extra=((), (), ())):
     bm = bmesh.new(); V = {}; vert = lambda q: V.get(q) or V.setdefault(q, bm.verts.new(P(cs[0][q[0]], cs[1][q[1]], cs[2][q[2]])))
     for r in rects:   # every corner of a neighbour that touches an edge becomes a point of that edge: no cracks
         a, sg, i, u0, u1, v0, v1, k = r; ring = [(u, v0) for u in range(u0, u1)] + [(u1, v) for v in range(v0, v1)] + [(u, v1) for u in range(u1, u0, -1)] + [(u0, v) for v in range(v1, v0, -1)]
-        cor = {(u0, v0), (u1, v0), (u1, v1), (u0, v1)}; L = [vert(q) for uv in ring for q in [key(a, i, *uv)] if uv in cor or q in pts]; f = bm.faces.new(L if sg > 0 else L[::-1]); f.material_index = k
+        cor = {(u0, v0), (u1, v0), (u1, v1), (u0, v1)}; L = [vert(q) for uv in ring for q in [key(a, i, *uv)] if uv in cor or q in pts]; L = L if sg > 0 else L[::-1]
+        if len(L) == 4 or not fan: bm.faces.new(L).material_index = k; continue
+        mid_ = bm.verts.new([sum(c) / 4 for c in zip(*[tuple(vert(key(a, i, *uv)).co) for uv in cor])])   # points along an edge: a fan from the middle, or thin air shows between the triangles
+        for p0, p1 in zip(L, L[1:] + L[:1]): bm.faces.new((mid_, p0, p1)).material_index = k
     uvbox(bm); o = from_bm(name, bm, None, smooth=False); [o.data.materials.append(m) for m in mats]; return o
 
 def inroom(x, z):
@@ -117,7 +120,7 @@ def skin(c, n):
     if id and R[id]["y"] - .01 < y < R[id]["ceil"] + .01:
         r = R[id]
         if n[1] > 0: return floorm(r)
-        if n[1] < 0: return popc if id in ("living", "office", "bedroom") else ceil
+        if n[1] < 0: return popl if id == "living" else popc if id in ("office", "bedroom") else ceil
         if id == "living" and n[0] > 0: return trimw if y > 1.15 else lowl
         if id in ("movement", "dining") and y < 1.16: return low
         if id == "kitchen" and y < 1.16 and n[0] > 0 and z < 1.0: return low
@@ -132,7 +135,11 @@ def skin(c, n):
     if n[1] < 0 and y < -.2: return None
     return stucco
 extra[0].extend([w["a"][0] for w in PLAN["walls"] if w["a"][0] == w["b"][0]]); extra[2].extend([w["a"][1] for w in PLAN["walls"] if w["a"][1] == w["b"][1]])
-house = union("skin", solids, skin, extra); log("skin", len(house.data.polygons), "faces")
+house = union("skin", solids, skin, extra)
+for p in house.data.polygons:   # the grain of the boards runs up the wall
+    if house.data.materials[p.material_index] == trimw:
+        for l in p.loop_indices: u = house.data.uv_layers.active.data[l]; u.uv = (u.uv[1], -u.uv[0])
+log("skin", len(house.data.polygons), "faces")
 
 # ------------------------------------------------------------------ helpers that work along a wall opening: s along the wall, t across it (+ = along n)
 def bar(o, s0, s1, y0, y1, t0, t1, m, bevel=.004, seg=1, name="bar", ry=0):
@@ -142,22 +149,23 @@ def pt(o, s, y, t): return (o["ax"] + o["ux"] * s + o["nx"] * t, y, o["az"] + o[
 # ---- windows: white slider in the outer half of the wall, blind in the inner half
 #      (casing width inside, [(from, to, how far down 0..1, tilt in degrees)], which half has the insect screen)
 WIN = {"w_livN": (0, [(0, 1, 1, 58)], 1), "w_livE": (0, [(0, 1, 1, 40)], 0), "w_livS": (0, [(0, 1, 1, 34)], 1), "w_longN": (.075, [(0, .5, .62, 26), (.5, 1, .0, 0)], 0), "w_longS": (.06, [(0, 1, .30, 48)], 1), "w_bedE": (0, [(0, 1, 1, 28)], 0), "w_bedN": (0, [(0, 1, 1, 60)], 1), "w_offS": (0, [(0, 1, .34, 44)], 0), "w_bath": (.045, [], 1)}
-PITCH, STACK, RAIL = .043, .0042, .018
+PITCH, STACK, RAIL, CURB = .043, .0042, .018, .250
 def slats(o, s0, s1, down, tilt, live):
     d = -o["out"] or 1; tc = d * .041; top, H = o["y1"] - .058, o["y1"] - o["y0"] - .064; N = int((H - RAIL) / PITCH); full = N * PITCH; L = max(down * full, N * STACK); w = s1 - s0 - .012; parts = []; ry = math.degrees(math.atan2(-o["uz"], o["ux"])); a = -math.radians(tilt) * d
     cs = [(-.0245, 0), (0, .0032), (.0245, 0), (.0245, -.0022), (0, .0010), (-.0245, -.0022)]; bm = bmesh.new(); M = Matrix.Rotation(math.radians(ry), 4, "Z")
     for k in range(N):
         y = top - min((k + .5) * PITCH, L - (N - k - .5) * STACK); hung = (k + .5) * PITCH <= L - (N - k - .5) * STACK; e = a if hung else 0; ca, sa = math.cos(e), math.sin(e); rows = []
-        for q in (-w / 2, w / 2): rows.append([bm.verts.new(M @ Vector((q, -(c * ca - v * sa), y + c * sa + v * ca))) for c, v in cs])
-        for i in range(6): bm.faces.new((rows[0][(i + 1) % 6], rows[1][(i + 1) % 6], rows[1][i], rows[0][i]))
+        for q in np.linspace(-w / 2, w / 2, 4 if live else 2): rows.append([bm.verts.new(M @ Vector((q, -(c * ca - v * sa), y + c * sa + v * ca))) for c, v in cs])
+        [bm.faces.new((A[(i + 1) % 6], B[(i + 1) % 6], B[i], A[i])) for A, B in zip(rows, rows[1:]) for i in range(6)]   # the live ones get points in mid-window too: the light bake looks there for the sun
     uvbox(bm); c = pt(o, (s0 + s1) / 2, 0, tc); sl = from_bm("slats", bm, slat, c); sharp(sl, 25)
     rail = bar(o, s0 + .006, s1 - .006, top - L - RAIL, top - L - .002, tc - .024, tc + .024, slat, .004, 2); cords = []
     for q in ([.16, .5, .84] if w > 1.3 else [.18, .82]):
         for t in (-.0255, .0255): cords.append(bar(o, s0 + 6e-3 + q * w - .0011, s0 + 6e-3 + q * w + .0011, top - L - .004, top, tc + t - .0006, tc + t + .0006, slat, 0))
-    bar(o, s0 + .004, s1 - .004, o["y1"] - .052, o["y1"] - .002, tc - .026, tc + .024, slat, .002); f = d * H2; bar(o, s0 - .012, s1 + .012, o["y1"] - .068, o["y1"] + .012, f, f + d * .012, slat, .004, 2, name="valance")
-    q = s1 - .10 if d * 1 > 0 else s0 + .10; hang = top - .38 if down < .9 else o["y0"] + .12; cords_ = [tube("pull", [pt(o, q, top, f + d * .010), pt(o, q + .004, (top + hang) / 2, f + d * .012), pt(o, q, hang, f + d * .011)], .0013, slat, 4, res=2), lathe("tassel", [(.0, 0), (.007, .002), (.008, .012), (.0045, .03), (.0015, .036)], pt(o, q, hang - .034, f + d * .011), slat, 8)]
+    bar(o, s0 + .004, s1 - .004, o["y1"] - .052, o["y1"] - .002, tc - .026, tc + .024, trim, .002); f = d * H2; bar(o, s0 - .012, s1 + .012, o["y1"] - .068, o["y1"] + .012, f, f + d * .012, trim, .004, 2, name="valance")
+    q = s1 - .10 if d * 1 > 0 else s0 + .10; hang = top - .38 if down < .9 else o["y0"] + .12; cords_ = [tube("pull", [pt(o, q, top, f + d * .010), pt(o, q + .004, (top + hang) / 2, f + d * .012), pt(o, q, hang, f + d * .011)], .0013, trim, 4, res=2), lathe("tassel", [(.0, 0), (.007, .002), (.008, .012), (.0045, .03), (.0015, .036)], pt(o, q, hang - .034, f + d * .011), trim, 8)]
+    if not live: still.extend([sl, rail, *cords])
     if live: ix("blind_" + o["id"][2:], sl, rail); pivot(bpy.data.objects["blind_" + o["id"][2:]], *pt(o, (s0 + s1) / 2, top, tc)); ix("cords_" + o["id"][2:], *cords); pivot(bpy.data.objects["cords_" + o["id"][2:]], *pt(o, (s0 + s1) / 2, top, tc))
-glasses, screens = [], []
+glasses, screens, still = [], [], []
 for o in opens:
     if o["kind"] != "window": continue
     s0, s1, y0, y1, d = o["s"], o["e"], o["y0"], o["y1"], -o["out"]; case, blinds, net = WIN[o["id"]]; m = (s0 + s1) / 2; F = .032
@@ -177,6 +185,7 @@ for o in opens:
     for a, b, c, e in ((s0 - .09, s0 + .001, y0 - .02, y1 + .09), (s1 - .001, s1 + .09, y0 - .02, y1 + .09), (s0, s1, y1 - .001, y1 + .0895)): bar(o, a, b, c, e, g + d * .004, g - d * .018, trim, 0)
     bar(o, s0 - .11, s1 + .11, y0 - .06, y0 - .001, g + d * .05, g - d * .045, trim, .008, 2)
     for a, b, down, tilt in blinds: slats(o, s0 + a * (s1 - s0) + .004, s0 + b * (s1 - s0) - .004, down, tilt, o["id"] in ("w_livN", "w_livE", "w_livS"))
+ix("blind_static", *still); bpy.data.objects["blind_static"]["name"] = "shell_blind"   # the rooms know it as shell_blind; the name in the file makes the bake light it by its points, like the ones that move
 ix("glass_noshadow", *glasses); ix("glass_screens_noshadow", *screens)
 
 # ---- door openings: jamb boards, casings, thresholds
@@ -196,7 +205,7 @@ for k in ("d_hall", "d_bed", "d_office", "d_bath"): framed(O[k], 2.17 if k != "d
 framed(O["d_front"], 2.045, .07 if O["d_front"]["out"] < 0 else .09, .09 if O["d_front"]["out"] < 0 else .07)
 for k in ("d_office", "d_bed"): o = O[k]; bar(o, o["s"] + .016, o["e"] - .016, .158, .168, (-1 if o["w"] == "hallN" else 1) * -.066, (-1 if o["w"] == "hallN" else 1) * -.030, steel, .003)
 o = O["d_front"]; bar(o, o["s"] + .016, o["e"] - .016, -.02, .012, -.075, .085, steel, .005, 2, name="threshold")
-for k in ("o_wide", "o_din"): o = O[k]; bar(o, o["s"] + .015, o["e"] - .015, .150, .176, H2 - .050, H2 + .004, carpet, .011, 3, name="lip")   # the carpet rolls over the edge of the boards
+for k in ("o_wide", "o_din"): o = O[k]; bar(o, o["s"] + .008, o["e"] - .008, .06, CURB, .170, -.064, carpet, .046, 6, name="curb")   # a carpeted curb on the threshold, higher than the boards behind it and the wide ledge before it
 
 # ---- doors: flush white slabs, brass knobs, open where the video shows them open
 def knob(at, axis, m, r=.026, rose=.030):
@@ -222,7 +231,7 @@ box("bcdoor", .016, 1.98, .782, (-4.9265, .170, 4.90), trim, bevel=.003); knob((
 # ---- beams: deep red-brown, east-west about a metre apart, a ridge beam and plates along the walls
 bz = [R["movement"]["z0"] + .3 + k * .95 for k in range(6)] + [R["dining"]["z0"] + .3 + k * .95 for k in range(5)]; BB = [(-4.931, -.069, 2.79, 2.96, z - .05, z + .05) for z in bz] + [(-2.56, -2.44, 2.805, 2.96, -4.931, 5.531)]
 BB += [(-4.931, -4.885, 2.815, 2.96, -4.931, 5.531), (-.115, -.069, 2.815, 2.96, -4.931, 5.531), (-4.931, -.069, 2.8255, 2.96, -4.931, -4.89), (-4.931, -.069, 2.8255, 2.96, 5.49, 5.531)]
-bo = union("beams", BB, lambda c, n: None if c[1] > 2.95 else beam)
+bo = union("beams", BB, lambda c, n: None if c[1] > 2.95 else beam, fan=False)
 mod(bo, "BEVEL", width=.006, segments=1, limit_method="ANGLE")
 for z in bz:   # their tails under the eaves
     for x0, x1 in ((.069, .46), (-5.46, -5.069)): box("tail", x1 - x0, .15, .095, ((x0 + x1) / 2, 2.80, z), beam, bevel=.005, seg=1)
@@ -233,9 +242,9 @@ def battens(z0, z1, y0, y1, off=.14, step=.285):
     z = z0 + off
     while z < z1 - .03: tint(box("batten", .013, y1 - y0, .021, (X + .006, y0, z), None, bevel=0), grey); z += step
 z_n0, z_n1 = -4.53, ob["az"] + ob["s"] - .137; z_a0, z_a1 = ob["az"] + ob["e"] + .102, od["az"] + od["s"] - .092; z_b0, z_b1 = od["az"] + od["e"] + .092, 3.33
-battens(z_n0, z_n1, 1.152, 2.462, .10, .13); battens(z_a0, z_a1, 1.152, 2.462, .15); battens(z_b0, 1.72, 1.152, 2.462, .13); battens(1.72, z_b1, 2.315, 2.462, .10);   # the glass-front cabinet covers the rest
+battens(z_n0, z_n1, 1.152, 2.462, .10, .13); battens(z_a0, z_a1, 1.152, 2.462, .15); battens(z_b0, 1.72, 1.152, 2.462, .058, .092); battens(1.72, z_b1, 2.315, 2.462, .10);   # the glass-front cabinet covers the rest
 battens(ob["az"] + ob["s"], ob["az"] + ob["e"], 2.402, 2.462, .15); battens(od["az"] + od["s"], od["az"] + od["e"], 2.252, 2.462, .15)
-box("crown", .022, .038, 7.86, (X + .010, 2.4615, -.60), trimw, bevel=.006)
+box("crown", .022, .038, 7.86, (X + .010, 2.4615, -.60), trim, bevel=.006)
 for a, b, dp in ((z_n0, z_n1, .115), (z_a0, z_a1, .075), (z_b0, z_b1, .075)): box("ledge", dp, .034, b - a, (X + dp / 2 - .002, 1.128, (a + b) / 2), trim, bevel=.007, seg=2); box("ledge2", .018, .045, b - a, (X + .008, 1.084, (a + b) / 2), trim, bevel=.004)
 for s in PLAN["steps"]:
     x1 = s["x1"]; w = x1 + .05; q = box("step", w, s["y"] + .02, s["z1"] - s["z0"], ((x1 - .05) / 2, -.02, (s["z0"] + s["z1"]) / 2), carpet, bevel=.076, seg=6)
@@ -319,7 +328,7 @@ def bench():
     for k in range(3): L.append(box("bb", .024, .085, 1.35, (x - .245 - .03 * k, .50 + k * .115, z), wood, rz=-14, bevel=.006))
     for s in (-.52, .52): L += [box("leg", .05, .45, .05, (x + .17, -.10, z + s), wood, bevel=.005), box("leg", .05, .93, .05, (x - .235, -.10, z + s), wood, rz=-7, bevel=.005), box("rail", .46, .06, .035, (x - .02, .275, z + s), wood, bevel=.004), box("arm", .48, .028, .07, (x - .02, .56, z + s * 1.17), wood, bevel=.008), box("armp", .04, .25, .04, (x + .17, .33, z + s * 1.17), wood, bevel=.004)]
     return ix("bench", *L)
-bench(); tint(box("cush", .40, .07, .40, (7.03, .375, -.34), None, bevel=.03, seg=4), (.55, .10, .05)); bpy.data.objects["cush"].rotation_euler.z = .12
+bench(); tint(box("cush", .40, .05, .40, (7.03, .369, -.39), None, bevel=.022, seg=4), (.55, .10, .05)); bpy.data.objects["cush"].rotation_euler.z = .12
 # pots
 terra = (.44, .17, .085)
 def pot(x, z, r, h, col, y=-.02): tint(lathe("pot", [(0, 0), (r * .66, 0), (r * .70, .01), (r * .93, h * .80), (r * 1.06, h * .81), (r * 1.08, h), (r * .95, h), (r * .92, h * .88), (0, h * .88)], (x, y, z), None, 28), col); tint(cyl("soil", r * .90, .01, (x, y + h * .87, z), None, n=20, bevel=0), (.10, .07, .05)); return y + h * .88
@@ -336,14 +345,17 @@ def cactus(x, y, z, r, h, col, ribs=11):
     for i in range(12): t = i / 11; rr = r * (math.sin(min(1, t * 3.2) * 1.571) * .22 + .78) * math.sqrt(max(0, 1 - max(0, (t - .72) / .28) ** 2)) + .001; rows.append([bm.verts.new((rr * (1 + .10 * math.cos(ribs * a)) * math.cos(a), rr * (1 + .10 * math.cos(ribs * a)) * math.sin(a), t * h)) for a in np.linspace(0, 6.28319, n, endpoint=False)])
     for i in range(11): [bm.faces.new((rows[i][j], rows[i][(j + 1) % n], rows[i + 1][(j + 1) % n], rows[i + 1][j])) for j in range(n)]
     uvbox(bm); return tint(from_bm("cactus", bm, props, (x, y, z)), col)
-P1 = [(7.10, .52, .17, .30), (7.40, .50, .11, .19), (6.90, 2.72, .20, .36), (7.24, 2.80, .13, .22), (7.48, 2.70, .09, .15)]
+P1 = [(7.10, .52, .17, .30), (7.40, .50, .11, .19), (6.90, 2.75, .20, .36), (7.27, 2.84, .13, .22), (6.84, 2.42, .09, .15)]
 ys = [pot(*p, c) for p, c in zip(P1, (terra, (.10, .28, .30), terra, (.55, .48, .38), terra))]
-agave(7.10, ys[0], .52, 19, .30, (.13, .22, .13), 1); cactus(7.40, ys[1] - .01, .50, .070, .20, (.10, .19, .08)); agave(6.90, ys[2], 2.72, 24, .40, (.20, .28, .22), 2, .7); cactus(7.24, ys[3] - .01, 2.80, .085, .17, (.13, .22, .10), 13); agave(7.48, ys[4], 2.70, 16, .10, (.24, .27, .17), 3)
+agave(7.10, ys[0], .52, 19, .30, (.13, .22, .13), 1); cactus(7.40, ys[1] - .01, .50, .070, .20, (.10, .19, .08)); agave(6.90, ys[2], 2.75, 24, .40, (.20, .28, .22), 2, .7); cactus(7.27, ys[3] - .01, 2.84, .085, .17, (.13, .22, .10), 13); agave(6.84, ys[4], 2.42, 16, .10, (.24, .27, .17), 3)
+# watering can: spout along +z before it is turned; its origin is where the hand closes around the handle
+cx, cy, cz = 7.53, -.02, 2.80; zinc = (.34, .40, .38); can = [lathe("can", [(0, 0), (.074, 0), (.078, .006), (.070, .125), (.073, .131), (.066, .133), (.062, .110), (0, .110)], (cx, cy, cz), None, 28), tube("spout", [(cx, cy + .035, cz + .068), (cx, cy + .085, cz + .15), (cx, cy + .165, cz + .235)], .0105, None, 10), tube("handle", [(cx, cy + .128, cz - .066), (cx, cy + .142, cz - .110), (cx, cy + .095, cz - .128), (cx, cy + .038, cz - .112), (cx, cy + .022, cz - .072)], .0075, None, 8), tube("bow", [(cx, cy + .128, cz - .062), (cx, cy + .178, cz - .01), (cx, cy + .128, cz + .060)], .0055, None, 8)]
+rose = lathe("rose", [(.009, 0), (.026, .024), (.027, .028), (0, .031)], (0, 0, 0), None, 18); rose.matrix_world = Matrix.Translation(P(cx, cy + .160, cz + .230)) @ Matrix.Rotation(math.radians(48), 4, "X"); [tint(q, zinc) for q in can]; tint(rose, (.42, .27, .10)); ix("can", *can, rose); o = bpy.data.objects["can"]; pivot(o, cx, cy + .095, cz - .128); o.rotation_euler.z = math.pi / 2
 # coiled hose on its hanger, a tap
 hc = (6.72, .82, -1.62); tint(tube("hose", [(hc[0] + .03 + .055 * (k % 7) / 7, hc[1] + (.20 + .013 * math.sin(k * 1.9)) * math.sin(k * math.pi / 4) - .03 * math.cos(k * .7) ** 2, hc[2] + (.19 + .013 * math.cos(k * 1.3)) * math.cos(k * math.pi / 4)) for k in range(58)] + [(6.80, .45, -1.86), (6.86, .0, -1.98), (6.98, -.066, -2.12), (7.12, -.068, -2.45), (7.02, -.068, -2.78)], .0095, None, 6, res=2), (.055, .16, .075)); box("hanger", .13, .05, .10, (6.73, .98, -1.62), steel, bevel=.01); tube("tap", [(6.67, .42, -2.02), (6.74, .42, -2.02), (6.765, .40, -2.02), (6.768, .355, -2.02)], .012, brass, 8); cyl("valve", .028, .008, (6.735, .445, -2.02), brass, n=12)
 # lamp by the door, wind chime under the porch roof
 tint(box("lampb", .05, .16, .10, (6.69, 1.72, .72), None, bevel=.01), (.06, .055, .05)); lamp = mat("porch_glass", (.85, .74, .55), .35, emit=(1., .72, .38, .02)); ix("porch_lamp", lathe("lamp", [(0, 0), (.045, .004), (.062, .06), (.060, .13), (.040, .165), (0, .17)], (6.765, 1.715, .72), lamp, 20))
-CH = (7.42, 2.44, 2.42); ch = [tint(cyl("cd", .065, .014, (CH[0], CH[1] - .20, CH[2]), None, n=24, bevel=.004), (.20, .11, .055)), tint(tube("cs", [CH, (CH[0], CH[1] - .19, CH[2])], .0016, None, 4), (.3, .27, .22)), tint(cyl("cp", .022, .012, (CH[0], CH[1] - .47, CH[2]), None, n=16, bevel=.003), (.20, .11, .055)), tint(tube("cs2", [(CH[0], CH[1] - .20, CH[2]), (CH[0], CH[1] - .78, CH[2])], .0012, None, 4), (.3, .27, .22)), tint(box("sail", .002, .10, .05, (CH[0], CH[1] - .86, CH[2]), None, bevel=.0008, seg=1), (.05, .25, .27))]
+CH = (7.50, 2.44, 2.86); ch = [tint(cyl("cd", .065, .014, (CH[0], CH[1] - .20, CH[2]), None, n=24, bevel=.004), (.20, .11, .055)), tint(tube("cs", [CH, (CH[0], CH[1] - .19, CH[2])], .0016, None, 4), (.3, .27, .22)), tint(cyl("cp", .022, .012, (CH[0], CH[1] - .47, CH[2]), None, n=16, bevel=.003), (.20, .11, .055)), tint(tube("cs2", [(CH[0], CH[1] - .20, CH[2]), (CH[0], CH[1] - .78, CH[2])], .0012, None, 4), (.3, .27, .22)), tint(box("sail", .002, .10, .05, (CH[0], CH[1] - .86, CH[2]), None, bevel=.0008, seg=1), (.05, .25, .27))]
 ix("chime", *ch); pivot(bpy.data.objects["chime"], *CH)
 for k in range(6): a = k * math.pi / 3; l = .34 + .035 * k; px, pz = CH[0] + .050 * math.cos(a), CH[2] + .050 * math.sin(a); t = cyl("t", .0085, l, (px, CH[1] - .26 - l, pz), steel, n=10, bevel=.001); s = tube("ts", [(px, CH[1] - .20, pz), (px, CH[1] - .262, pz)], .001, steel, 4); ix(f"chime_{k}", t, s); pivot(bpy.data.objects[f"chime_{k}"], px, CH[1] - .20, pz)
 
@@ -352,5 +364,5 @@ def lean():   # no picture, no texture coordinates to store: corners share their
         if o.type == "MESH" and o.data.uv_layers and not any(n.type == "TEX_IMAGE" for m in o.data.materials if m for n in m.node_tree.nodes): o.data.uv_layers.active.data.foreach_set("uv", np.zeros(2 * len(o.data.loops), np.float32))
 
 if __name__ == "__main__":
-    lean(); finish(quality=64)
+    lean(); finish(quality=58)
     if "preview" in sys.argv: preview(BUILD / "shell.png", (3.4, 1.6, .6), (1.4, .9, -4), 74)

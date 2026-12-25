@@ -67,41 +67,41 @@ matte, gloss, cloth = vcol(), vcol("gloss", .32), vcol("fuzz", 1., two=True); br
 
 # ================================================================ stone: a packed field of stones, painted and modelled from the same layout
 NT = fbm(1024, 1024, 6, 8, 5, .6); NF = fbm(1024, 1024, 40, 5, 6, .75)
-PAL = [("6b3a30", 3), ("7d4a3c", 3), ("5a3f38", 3), ("8d6b52", 3), ("a3866a", 2.4), ("5f5a50", 3), ("6b6a5c", 2.6), ("4a4744", 1.6), ("b98974", 1.8), ("c79a84", 1.1), ("cdbfa6", 1.3), ("938778", 2.4), ("74564a", 3), ("505448", 1.4), ("98583f", 1.2)]
+PAL = [("4e332b", 9), ("5e3b30", 9), ("6d4536", 8), ("4b3b35", 9), ("5c483b", 9), ("5f5b51", 7), ("565749", 7), ("6d6a5b", 6), ("4a4947", 6), ("736b5f", 5), ("85664a", 6), ("94764f", 5), ("7a5a3c", 4), ("a87a66", 4), ("bdad92", 4)]
 class Field:
     def __init__(s, W, H, px, seed, mortar=.011, grow=.017):
         s.W, s.H, s.px, s.m, s.grow = W, H, px, mortar, grow; s.nx, s.ny = int(W * px), int(H * px); s.X, s.Y = np.meshgrid((np.arange(s.nx) + .5) / px, (np.arange(s.ny) + .5) / px); s.F1 = np.full((s.ny, s.nx), 9.); s.F2 = s.F1.copy(); s.lab = np.full((s.ny, s.nx), -1); s.st = []; s.r = np.random.default_rng(seed); s.wx = NT[:s.ny, :s.nx] if s.ny <= 1024 else None; s.ok = np.ones((s.ny, s.nx), bool)
     def add(s, x, y, a, b, ang, col, kind="", p=2.5, lead=0.):
         R = max(a, b) * 1.6 + .12; i0, i1, j0, j1 = [max(0, int(v * s.px)) for v in (y - R, y + R, x - R, x + R)]; sl = np.s_[i0:i1, j0:j1]; dx, dy = s.X[sl] - x, s.Y[sl] - y; c, q = math.cos(ang), math.sin(ang); u, v = (dx * c + dy * q) / a, (-dx * q + dy * c) / b; d = ((np.abs(u) ** p + np.abs(v) ** p) ** (1 / p) - 1) * math.sqrt(a * b); k = len(s.st); d += np.roll(NT, (k * 97, k * 53), (0, 1))[:s.ny, :s.nx][sl] * min(a, b) * .30 - lead
         f1, f2, L = s.F1[sl], s.F2[sl], s.lab[sl]; n = d < f1; f2[:] = np.where(n, f1, np.minimum(f2, d)); L[n] = k; f1[:] = np.where(n, d, f1); s.st.append(dict(x=x, y=y, a=a, b=b, ang=ang, col=col, kind=kind))
-    def fill(s, lo, hi, steps=22, tight=1.22, aspect=(1.05, 2.3), pal=PAL):
+    def fill(s, lo, hi, steps=22, tight=1.22, aspect=(1.05, 2.3), pal=PAL, lum=(.90, 1.42), lvl_=None):
         w = np.array([q for _, q in pal], float); w /= w.sum(); Lo, Hi = lo(s.X, s.Y), hi(s.X, s.Y)
         for t in np.linspace(1, 0, steps):
             R = Lo + (Hi - Lo) * t
             for _ in range(4000):
                 asp = s.r.uniform(*aspect); c = np.flatnonzero((s.ok & (s.F1 > R / math.sqrt(asp) * tight))[::3, ::3])
                 if not len(c): break
-                i, j = np.unravel_index(s.r.choice(c), s.ok[::3, ::3].shape); i *= 3; j *= 3; r = R[i, j]; h = hexc(pal[s.r.choice(len(pal), p=w)][0]); s.add(s.X[i, j], s.Y[i, j], r * math.sqrt(asp), r / math.sqrt(asp), s.r.normal(0, .35) + (math.pi / 2 if s.r.random() < .16 else 0), np.clip(h * s.r.uniform(.88, 1.38) + s.r.normal(0, .008, 3), 0, 1))
+                i, j = np.unravel_index(s.r.choice(c), s.ok[::3, ::3].shape); i *= 3; j *= 3; r = R[i, j]; h = hexc(pal[s.r.choice(len(pal), p=w)][0]); s.add(s.X[i, j], s.Y[i, j], r * math.sqrt(asp), r / math.sqrt(asp), s.r.normal(0, .35) + (math.pi / 2 if s.r.random() < .16 else 0), np.clip(h * s.r.uniform(*lum) * (1 - (.22 * lvl_(s.Y[i, j]) if lvl_ else 0)) + s.r.normal(0, .008, 3), 0, 1))
         return s
     def gap(s): return np.minimum(s.F2 - s.F1, 2 * (s.grow - s.F1))
-    def paint(s, mortar=("8b7c6b", "675a4d"), dust=.4):
+    def paint(s, mortar=("54483e", "382f29"), dust=.16, edge=.52):
         g = s.gap(); n = len(s.st); L = np.maximum(s.lab, 0); C = np.array([q["col"] for q in s.st])[L]; o = s.r.integers(0, 1024, (n, 2)); I, J = np.indices(L.shape); fr = s.r.uniform(.5, 1.6, n)[L]; iy, ix_ = ((I * fr).astype(int) + o[L, 0]) % 1024, ((J * fr).astype(int) + o[L, 1]) % 1024; a, f = NT[iy, ix_], NF[iy, ix_]
-        band = s.r.uniform(.03, .10, n) * (s.r.random(n) < .4); th = np.array([q["ang"] for q in s.st]) + math.pi / 2 + s.r.normal(0, .3, n); k = s.r.uniform(90, 260, n); pr = s.X * np.cos(th)[L] + s.Y * np.sin(th)[L]; b = np.sin(pr * k[L] + a * 7) * band[L]
-        out = C * (1 + .26 * a + .20 * f + b)[..., None]; out = mixc(out, np.array([.80, .74, .64]) * np.ones_like(C), sstep(1.0, 1.7, f) * .5 * (s.r.random(n) < .5)[L]); out = mixc(out, out * np.array([1.18, .82, .66]), sstep(.4, 1.3, a) * (s.r.random(n) < .5)[L] * .8)
+        band = s.r.uniform(.03, .08, n) * (s.r.random(n) < .25); th = np.array([q["ang"] for q in s.st]) + math.pi / 2 + s.r.normal(0, .3, n); k = s.r.uniform(90, 260, n); pr = s.X * np.cos(th)[L] + s.Y * np.sin(th)[L]; b = np.sin(pr * k[L] + a * 7) * band[L]
+        out = C * (1 + .24 * a + .34 * f + b - .22 * sstep(.7, 1.5, -f))[..., None]; out = mixc(out, np.array([.80, .74, .64]) * np.ones_like(C), sstep(1.0, 1.7, f) * .34 * (s.r.random(n) < .4)[L]); out = mixc(out, out * np.array([1.18, .82, .66]), sstep(.4, 1.3, a) * (s.r.random(n) < .5)[L] * .8)
         for q in s.st:   # the pale ringed stones with a coloured heart
             if q["kind"][:4] == "gem:":
                 heart = hexc(q["kind"][4:]); c, w = math.cos(q["ang"]), math.sin(q["ang"]); dx, dy = s.X - q["x"], s.Y - q["y"]; u, v = (dx * c + dy * w) / q["a"], (-dx * w + dy * c) / q["b"]; e = np.hypot(u, v) + NT[:s.ny, :s.nx] * .12; k = (s.lab == s.st.index(q)); out = np.where(k[..., None], mixc(out, heart * (1 + .3 * NF[:s.ny, :s.nx])[..., None], 1 - sstep(.44, .56, e)), out)
-        out *= (.70 + .30 * sstep(0, .026, g))[..., None]; M = mixc(hexc(mortar[0]) * np.ones_like(out), hexc(mortar[1]) * np.ones_like(out), .5 + .6 * NT[:s.ny, :s.nx]) * (1 + .22 * NF[:s.ny, :s.nx])[..., None]; out = mixc(out, M * 1.05, dust * sstep(.012, .002, g) + dust * .5 * sstep(.6, 1.6, np.roll(NT, (200, 100), (0, 1))[:s.ny, :s.nx])); return np.clip(mixc(M, out, sstep(s.m * .35, s.m * .8, g)), 0, 1)
-    def tone(s, im): return np.clip(mixc(im, hexc("94816f") * np.ones_like(im), np.full(im.shape[:2], .22)), 0, 1) ** .80
-    def domes(s, h=lambda q: min(q["a"], q["b"]) * .5, tilt=.10, keep=lambda q: True, nmin=8, flat=.0):
+        out *= (edge + (1 - edge) * sstep(0, .028, g))[..., None]; M = mixc(hexc(mortar[0]) * np.ones_like(out), hexc(mortar[1]) * np.ones_like(out), .5 + .6 * NT[:s.ny, :s.nx]) * (1 + .22 * NF[:s.ny, :s.nx])[..., None]; out = mixc(out, M * 1.05, dust * sstep(.012, .002, g) + dust * .5 * sstep(.6, 1.6, np.roll(NT, (200, 100), (0, 1))[:s.ny, :s.nx])); return np.clip(mixc(M, out, sstep(s.m * .35, s.m * .8, g)), 0, 1)
+    def tone(s, im): return np.clip(mixc(im, hexc("94816f") * np.ones_like(im), np.full(im.shape[:2], .06)), 0, 1) ** .96
+    def domes(s, h=lambda q: min(q["a"], q["b"]) * .5, tilt=.10, keep=lambda q: True, nmin=8, flat=.0, sink=0.):
         g = s.gap(); V, F, U = [], [], []; at = 0
         for k, q in enumerate(s.st):
             if not keep(q): continue
             r0 = math.sqrt(q["a"] * q["b"]); n = int(np.clip(r0 * 140, nmin, 16)); th = np.arange(n) * 2 * math.pi / n + s.r.random(); T = np.arange(1, 90) * max(q["a"], q["b"]) * 1.5 / 90; px = q["x"] + np.cos(th)[:, None] * T; py = q["y"] + np.sin(th)[:, None] * T; i, j = np.clip((py * s.px).astype(int), 0, s.ny - 1), np.clip((px * s.px).astype(int), 0, s.nx - 1); bad = (s.lab[i, j] != k) | (g[i, j] < s.m) | (px < 0) | (py < 0) | (px > s.W) | (py > s.H); R = T[np.where(bad.any(1), bad.argmax(1), 88)]
             if R.max() < .012: continue
-            R = np.minimum(R, np.median(R) * 2.2); hh = h(q) * s.r.uniform(.75, 1.25); tx, ty = s.r.normal(0, tilt, 2)
+            R = np.minimum(R, np.median(R) * 2.2); R = np.minimum(R, (R + np.roll(R, 1) + np.roll(R, -1)) / 3 * 1.10); hh = h(q) * s.r.uniform(.75, 1.25); tx, ty = s.r.normal(0, tilt, 2)
             for f, z, jit in ((1.03, -.15, 0), (.94, .58, .09), (.62, 1. - flat * .1, .14)):
-                x, y = np.cos(th) * R * f, np.sin(th) * R * f; d = hh * (z + s.r.normal(0, 1, n) * jit) + (x * tx + y * ty) * (z > 0); V += list(zip(q["x"] + x, q["y"] + y, d))
+                x, y = np.cos(th) * R * f, np.sin(th) * R * f; d = hh * (z + s.r.normal(0, 1, n) * jit) + (x * tx + y * ty) * (z > 0) - (sink if z < 0 else 0); V += list(zip(q["x"] + x, q["y"] + y, d))
             V.append((q["x"], q["y"], hh * (1.0 + s.r.normal(0, .04)))); 
             for a in range(2): F += [(at + a * n + i, at + a * n + (i + 1) % n, at + (a + 1) * n + (i + 1) % n, at + (a + 1) * n + i) for i in range(n)]
             F += [(at + 2 * n + i, at + 2 * n + (i + 1) % n, at + 3 * n) for i in range(n)]; at += 3 * n + 1
@@ -122,34 +122,43 @@ def stone():
     G(1.02, 1.60, .155, .095, 1.45, hexc("dccaa8"), "gem:5a4a3e"); G(.24, 1.20, .175, .105, 1.35, hexc("dfcaa8"), "gem:8a4a30")                                         # two pale shells
     G(.97, 1.08, .070, .048, 1.57, hexc("2c2a34")); G(.775, 1.05, .062, .07, 0, hexc("cf8268")); G(1.165, 1.05, .062, .07, 0, hexc("cc8069")); G(.845, .90, .088, .072, 1.2, hexc("ded6c8")); G(1.10, .90, .088, .072, -1.2, hexc("e2dacb")); G(.97, .80, .05, .045, 0, hexc("6d6a62")); G(.97, 1.23, .03, .026, 0, hexc("cc5a30"))   # the butterfly
     G(1.86, 1.02, .095, .055, 1.6, hexc("ddd0b4")); G(1.86, 1.17, .032, .028, 0, hexc("6f7c80")); G(1.14, .52, .13, .10, 1.4, hexc("bda88e"), "gem:6e382a"); G(.62, .34, .19, .11, .05, hexc("a08a70"))
-    f.ok = (f.X > M + .015) & (f.X < W + M) & (f.Y > .03) & (f.Y < H + M * .9); lvl = lambda y: np.clip((y - M - .75) / .75, 0, 1); f.fill(lambda x, y: .024 - .007 * lvl(y), lambda x, y: .120 - .070 * lvl(y)); img = f.tone(f.paint()); a = np.zeros((1024, 1024, 3)); a[:f.ny, :f.nx] = img[:1024, :1024]; a[f.ny:] = img[-1:, :].mean(1, keepdims=True)
-    mN = pbr("stoneN", image("stoneN", a), rk, 9, .8, .86); V, F = f.domes(h=lambda q: np.clip(min(q["a"], q["b"]) * .55, .012, .042)); X0, Z0 = 3.40 - M, -4.53; D = .06
+    f.ok = (f.X > M + .015) & (f.X < W + M) & (f.Y > .03) & (f.Y < H + M * .9); lvl = lambda y: np.clip((y - M - .75) / .75, 0, 1); f.fill(lambda x, y: .024 - .007 * lvl(y), lambda x, y: .120 - .074 * lvl(y), lvl_=lvl); img = f.tone(f.paint()); a = np.zeros((1024, 1024, 3)); a[:f.ny, :f.nx] = img[:1024, :1024]; a[f.ny:] = img[-1:, :].mean(1, keepdims=True)
+    mN = pbr("stoneN", image("stoneN", a), rk, 9, 1.5, .9); V, F = f.domes(h=lambda q: np.clip(min(q["a"], q["b"]) * .6, .014, .046), tilt=.14, sink=.02); X0, Z0 = 3.40 - M, -4.53; D = .06; DM = D - .017
     raw("wallN", np.stack([X0 + V[:, 0], V[:, 1] - M, Z0 + D + V[:, 2]], 1), F, mN, V[:, :2] * f.px / 1024)
     def slab(pts, to, m, px, off=(0, 0)):   # mortar behind the stones: front, top and side
         for poly in pts: P3 = np.array(poly, float); raw("mortar", [to(*p) for p in P3], [range(len(P3))], m, (P3[:, :2] * px + off) / 1024, smooth=False)
-    e = .012; slab([[(M + e, M, D), (M + W, M, D), (M + W, M + H - e, D), (M + e, M + H - e, D)], [(M + e, M + H - e, D), (M + W, M + H - e, D), (M + W, M + H - e, 0), (M + e, M + H - e, 0)], [(M + e, M, 0), (M + e, M, D), (M + e, M + H - e, D), (M + e, M + H - e, 0)]], lambda x, y, d: (X0 + x, y - M, Z0 + d), mN, f.px)
+    e = .012; slab([[(M + e, M, DM), (M + W, M, DM), (M + W, M + H - e, DM), (M + e, M + H - e, DM)], [(M + e, M + H - e, DM), (M + W, M + H - e, DM), (M + W, M + H - e, 0), (M + e, M + H - e, 0)], [(M + e, M, 0), (M + e, M, DM), (M + e, M + H - e, DM), (M + e, M + H - e, 0)]], lambda x, y, d: (X0 + x, y - M, Z0 + d), mN, f.px)
     log("north wall", len(f.st), "stones", len(F), "faces")
     # east wall: tall beside the corner, then a step down to a lower shoulder. u runs south from the corner
-    W, H, C, h2 = 1.58, 1.78, .72, 1.20; q = 280; g = Field(W + 2 * M + .10, H + 2 * M, q, 8); g.ok = (g.X > M) & (g.X < W + M - .02) & (g.Y > .03) & (g.Y < np.where(g.X < C + M, H + M * .9, h2 + M * .9)); g.fill(lambda x, y: .026 - .008 * lvl(y), lambda x, y: .130 - .078 * np.clip((y - M - .85) / .55, 0, 1), aspect=(1., 1.9))
+    W, H, C, h2 = 1.58, 1.78, .72, 1.20; q = 280; g = Field(W + 2 * M + .10, H + 2 * M, q, 8); g.ok = (g.X > M) & (g.X < W + M - .02) & (g.Y > .03) & (g.Y < np.where(g.X < C + M, H + M * .9, h2 + M * .9)); g.fill(lambda x, y: .026 - .008 * lvl(y), lambda x, y: .130 - .082 * np.clip((y - M - .85) / .55, 0, 1), aspect=(1., 1.9), lvl_=lvl)
     # hearth top: flat flagstones in grey mortar. v runs north
-    hx, hz = 3.36, -2.90; T = Field(3.20, 1.66, q, 21, .012, .05); wx, wz = hx + T.X, hz - T.Y; inner = inset(FRONT, .19); under = inset(FRONT, .08); T.ok = inside_poly(wx, wz, [*inner, (6.53, -4.53)]); T.fill(lambda x, y: x * 0 + .035, lambda x, y: x * 0 + .16, tight=1.12, aspect=(1., 1.9), pal=[("7a746b", 4), ("8d8375", 3), ("94786a", 2.4), ("a08c79", 2), ("6b655f", 2.4), ("9b6d5e", 1.4), ("6f6a72", 1.6), ("877a5f", 1)])
-    A = np.zeros((1024, 1024, 3)); eI = g.tone(g.paint()); A[1024 - g.ny:, :g.nx] = eI; tI = T.tone(T.paint(("aaa59a", "8a847c"), .5)); A[:T.ny, :T.nx] = tI
-    bx0, by0 = g.nx + 4, 1024 - g.ny; bw, bh = 1024 - bx0, g.ny; n = NT[:bh, :bw]; n2 = NF[:bh, :bw]; tone = np.linspace(0, 1, bw)[None] * np.ones((bh, 1)); b = mixc(hexc("8a5f45") * np.ones((bh, bw, 3)), hexc("7b7063") * np.ones((bh, bw, 3)), .5 + .7 * np.roll(n, 60, 1)); b = mixc(b, b * np.array([1.2, .8, .62]), sstep(.1, .7, np.roll(NT, (300, 200), (0, 1))[:bh, :bw])); b *= (1 + .24 * n + .25 * n2 + .05 * np.sin(np.arange(bh)[:, None] * .35 + n * 5))[..., None]; b = g.tone(b); A[by0:, bx0:] = b
-    mE = pbr("stoneE", image("stoneE", np.clip(A, 0, 1)), rk, 10, .8, .88); V, F = g.domes(h=lambda q: np.clip(min(q["a"], q["b"]) * .55, .012, .045)); toE = lambda x, y, d: (6.53 - d, y - M, -4.53 - M + x); raw("wallE", np.array([toE(x, y, D + d) for x, y, d in V]), F, mE, (V[:, :2] * q + (0, 1024 - g.ny)) / 1024)
-    c = C + M; k = h2 + M - e; t = H + M - e; w = W + M - e; slab([[(M, M, D), (w, M, D), (w, k, D), (c, k, D), (c, t, D), (M, t, D)], [(c, k, D), (w, k, D), (w, k, 0), (c, k, 0)], [(M, t, D), (c, t, D), (c, t, 0), (M, t, 0)], [(c, k, D), (c, k, 0), (c, t, 0), (c, t, D)], [(w, M, D), (w, M, 0), (w, k, 0), (w, k, D)]], toE, mE, q, (0, 1024 - g.ny))
-    T.lab[~inside_poly(wx, wz, [*inset(FRONT, .21), (6.53, -4.53)])] = -1; V, F = T.domes(h=lambda q: .012, tilt=.02, nmin=10, flat=1.); raw("flags", np.stack([hx + V[:, 0], HY + V[:, 2], hz - V[:, 1]], 1), F, mE, V[:, :2] * q / 1024)
+    hx, hz = 3.36, -2.90; T = Field(3.20, 1.66, q, 21, .013, .016); wx, wz = hx + T.X, hz - T.Y; inner = inset(FRONT, .19); under = inset(FRONT, .275); T.ok = inside_poly(wx, wz, [*inner, (6.53, -4.53)]); T.fill(lambda x, y: x * 0 + .035, lambda x, y: x * 0 + .16, tight=1.26, aspect=(1., 1.8), lum=(.85, 1.15), pal=[("6f6a62", 4), ("7d7468", 3), ("86675a", 3), ("8d7a68", 2), ("5d5853", 2.4), ("8f6152", 2.4), ("625c5e", 1.6), ("7a6d54", 1)])
+    A = np.zeros((1024, 1024, 3)); eI = g.tone(g.paint()); A[1024 - g.ny:, :g.nx] = eI; tI = T.tone(T.paint(("7c7468", "5f584f"), .42, .74)); A[:T.ny, :T.nx] = tI
+    bx0, by0 = g.nx + 4, 1024 - g.ny; bw, bh = 1024 - bx0, g.ny; TW, TH = bw // 4, bh // 2; b = np.zeros((bh, bw, 3))   # eight skins for the boulders: rust and brown in front, worn grey on top
+    for k, (c1, c2, c3) in enumerate((("7a4a34", "583426", "8a8178"), ("6a4a3b", "4c3a31", "7f7a72"), ("875a3c", "633f2b", "8f8779"), ("5b4a42", "433a35", "77736d"), ("77503f", "5d372c", "837b74"), ("6c6052", "4d443a", "88827a"), ("8a5b43", "6b4231", "94897d"), ("61483c", "4a332a", "7c766f"))):
+        y0, x0 = k // 4 * TH, k % 4 * TW; h_ = TH if k < 4 else bh - TH; sl = np.s_[y0:y0 + h_, x0:x0 + TW]; n = np.roll(NT, (k * 131, k * 77), (0, 1))[:h_, :TW]; n2 = np.roll(NF, (k * 57, k * 211), (0, 1))[:h_, :TW]; st_ = np.roll(NF, k * 91, 1)[:1, :TW] * .5 + np.roll(NT, k * 37, 1)[4:5, :TW]; v = np.linspace(0, 1, h_)[:, None]
+        t = mixc(hexc(c1) * np.ones((h_, TW, 3)), hexc(c2) * np.ones((h_, TW, 3)), .45 + .55 * n + .22 * st_ * (v < .45)); t = mixc(t, hexc(c3) * np.ones_like(t), sstep(.36, .60, v + .10 * n) * .80); t *= (1 + .16 * n + .32 * n2 - .28 * sstep(.6, 1.5, -n2) - .25 * sstep(.16, .0, v + .03 * n))[..., None]; b[sl] = t
+    b = g.tone(b); A[by0:, bx0:] = b
+    mE = pbr("stoneE", image("stoneE", np.clip(A, 0, 1)), rk, 10, 1.5, .9); V, F = g.domes(h=lambda q: np.clip(min(q["a"], q["b"]) * .6, .014, .05), tilt=.14, sink=.02); toE = lambda x, y, d: (6.53 - d, y - M, -4.53 - M + x); raw("wallE", np.array([toE(x, y, D + d) for x, y, d in V]), F, mE, (V[:, :2] * q + (0, 1024 - g.ny)) / 1024)
+    c = C + M; k = h2 + M - e; t = H + M - e; w = W + M - e; slab([[(M, M, DM), (w, M, DM), (w, k, DM), (c, k, DM), (c, t, DM), (M, t, DM)], [(c, k, DM), (w, k, DM), (w, k, 0), (c, k, 0)], [(M, t, DM), (c, t, DM), (c, t, 0), (M, t, 0)], [(c, k, DM), (c, k, 0), (c, t, 0), (c, t, DM)], [(w, M, DM), (w, M, 0), (w, k, 0), (w, k, DM)]], toE, mE, q, (0, 1024 - g.ny))
+    T.lab[~inside_poly(wx, wz, [*inset(FRONT, .265), (6.53, -4.53)])] = -1; V, F = T.domes(h=lambda q: .012, tilt=.02, nmin=10, flat=1.); raw("flags", np.stack([hx + V[:, 0], HY + V[:, 2], hz - V[:, 1]], 1), F, mE, V[:, :2] * q / 1024)
     poly = [*under, (6.53, -4.53)]; raw("hearth", [(x, HY, z) for x, z in poly], [range(len(poly))], mE, [((x - hx) * q / 1024, (hz - z) * q / 1024) for x, z in poly], smooth=False)
-    # the row of big rounded boulders along the edge
-    P2 = FRONT; seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P2, axis=0), axis=1))]; s, L = 0., seg[-1]; r = np.random.default_rng(4); k = 0
+    # the row of big round boulders along the edge, no two alike, and the mortar they sit in
+    from mathutils import noise
+    P2 = FRONT; seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P2, axis=0), axis=1))]; s, L = 0., seg[-1]; r = np.random.default_rng(12); k = 0; sg = lambda v, p: np.sign(v) * np.abs(v) ** p; nu, nv = 20, 12; U, Vv = np.meshgrid(np.linspace(0, 2 * math.pi, nu, endpoint=False), np.linspace(-math.pi / 2, math.pi / 2, nv + 1)); last = -1
     while s < L - .06:
-        w = min(r.uniform(.17, .40), L - s); 
+        w = min(r.choice([r.uniform(.14, .22), r.uniform(.22, .32), r.uniform(.32, .43)], p=[.34, .40, .26]), L - s)
         if L - s - w < .14: w = L - s
-        c = s + w / 2; x, z = np.interp(c, seg, P2[:, 0]), np.interp(c, seg, P2[:, 1]); a, b_ = [np.array([np.interp(c + d, seg, P2[:, i]) for i in (0, 1)]) for d in (-.05, .05)]; t = (b_ - a) / np.linalg.norm(b_ - a); nrm = np.array([-t[1], t[0]]); nrm = nrm if nrm @ (np.array([5.6, -3.9]) - (x, z)) < 0 else -nrm; hh, dd = HY + r.uniform(-.012, .028), r.uniform(.27, .36); nu, nv = 18, 12; U, Vv = np.meshgrid(np.linspace(0, 2 * math.pi, nu, endpoint=False), np.linspace(-math.pi / 2, math.pi / 2, nv + 1)); sg = lambda v, p: np.sign(v) * np.abs(v) ** p; X_ = sg(np.cos(Vv), .45) * sg(np.cos(U), .55); Z_ = sg(np.cos(Vv), .45) * sg(np.sin(U), .55); Y_ = sg(np.sin(Vv), .55); ox, oy = r.uniform(0, .5, 2); from mathutils import noise
-        pt = []; uvs = []
+        c = s + w / 2; x, z = np.interp(c, seg, P2[:, 0]), np.interp(c, seg, P2[:, 1]); a, b_ = [np.array([np.interp(c + d, seg, P2[:, i]) for i in (0, 1)]) for d in (-.05, .05)]; t = (b_ - a) / np.linalg.norm(b_ - a); nrm = np.array([-t[1], t[0]]); nrm = nrm if nrm @ (np.array([5.6, -3.9]) - (x, z)) < 0 else -nrm
+        hh, dd = HY + r.uniform(-.050, .042), r.uniform(.27, .38); pw = r.uniform(.66, .86); pv = r.uniform(.60, .80); yw, tl, ld = r.normal(0, .16), r.normal(0, .10), r.uniform(-.10, .16); out = r.uniform(-.030, .030); X_ = sg(np.cos(Vv), pv) * sg(np.cos(U), pw); Z_ = sg(np.cos(Vv), pv) * sg(np.sin(U), pw); Y_ = sg(np.sin(Vv), pv); tile = int(r.choice([q for q in range(8) if q != last])); last = tile; ox = r.uniform(-.08, .08); pt, uvs = [], []; mid = np.array([x, z]) - nrm * (dd * .44 - out)
         for i in range(nv + 1):
             for j in range(nu):
-                u_, v_, y_ = X_[i, j] * w * .53, Z_[i, j] * dd * .5, Y_[i, j] * hh * .56; nn = noise.noise(Vector((u_ * 7 + k * 9, v_ * 7, y_ * 7))) * .24 + noise.noise(Vector((u_ * 19 + k * 9, v_ * 19, y_ * 19))) * .10; u_ *= 1 + nn; v_ *= 1 + nn; y2 = hh * .5 + y_ * (1 + nn * .6); q2 = np.array([x, z]) - nrm * dd * .42 + t * u_ + nrm * v_; pt.append((q2[0], y2, q2[1])); uvs.append(((bx0 + 12 + (ox + (u_ + .2) * .9) * (bw - 24)) / 1024, (by0 + 12 + (oy * .7 + (y2 * .9 + (.16 - v_) * .5)) * (bh - 24) * .8) / 1024))
-        fs = [(i * nu + j, i * nu + (j + 1) % nu, (i + 1) * nu + (j + 1) % nu, (i + 1) * nu + j) for i in range(nv) for j in range(nu)]; o = raw("boulder", pt, fs, mE, np.clip(uvs, 0, 1)); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); s += w; k += 1
+                u_, v_, y_ = X_[i, j] * w * .555, Z_[i, j] * dd * .5, Y_[i, j] * hh * .62; q = Vector((u_ * 6 + k * 9, v_ * 6, y_ * 6)); nn = noise.noise(q) * .30 + noise.noise(q * 2.4) * .13 + noise.noise(q * 5.5) * .05; u_ *= 1 + nn; v_ *= 1 + nn; y_ *= 1 + nn * .45
+                u2 = u_ * math.cos(yw) + v_ * math.sin(yw); v2 = -u_ * math.sin(yw) + v_ * math.cos(yw); y2 = hh * .38 + y_ + u2 * tl + v2 * ld; p2 = mid + t * u2 + nrm * v2; pt.append((p2[0], y2, p2[1])); uvs.append(((bx0 + (tile % 4 + np.clip(.5 + ox + u_ / .62, .03, .97)) * TW) / 1024, (by0 + (tile // 4 + np.clip((y2 + max(0., .10 - v_) * .9) / .60, .02, .98)) * TH) / 1024))
+        fs = [(i * nu + j, i * nu + (j + 1) % nu, (i + 1) * nu + (j + 1) % nu, (i + 1) * nu + j) for i in range(1, nv) for j in range(nu)]; o = raw("boulder", pt, fs, mE, np.clip(uvs, 0, 1)); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); s += w * .97; k += 1
+    ns = 72; rim = []; pr = ((.275, HY), (.215, HY - .018), (.155, HY - .040), (.115, HY - .085), (.085, HY - .15), (.075, -.01)); sq = np.linspace(0, L, ns); fine = np.stack([np.interp(sq, seg, P2[:, i]) for i in (0, 1)], 1)
+    for m_, (d, y) in enumerate(pr): q2 = np.stack([np.interp(sq, seg, inset(FRONT, d)[:, i]) for i in (0, 1)], 1); rim += [(p[0] , y + (.010 * noise.noise(Vector((i * .7, m_ * .9, 0))) if 0 < m_ < 5 else 0), p[1]) for i, p in enumerate(q2)]
+    o = raw("rim", rim, [(m_ * ns + i, m_ * ns + i + 1, (m_ + 1) * ns + i + 1, (m_ + 1) * ns + i) for m_ in range(len(pr) - 1) for i in range(ns - 1)], mE, [((6 + (i * 9 % 50)) / 1024, (8 + m_ * 22 + 6 * math.sin(i)) / 1024) for m_ in range(len(pr)) for i in range(ns)]); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update(); (sum(f.normal.z for f in bm.faces) < 0) and bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
     log("east wall", len(g.st), "hearth", len(T.st), "boulders", k)
 
 # ================================================================ one sheet for everything printed or painted (px of 1024, y down)
@@ -231,7 +240,7 @@ def timber(o, band, long=None, s=1.3, r=rnd):
 # ================================================================ stove, pipe, FEEL sign (all modelled facing +z around 0,0,0 and then turned to the room)
 STOVE = (5.54, HY + .012, -3.74); SRY = -42; SK = 1.10       # where it stands, how it is turned, its scale
 def stove():
-    ng = image("cast_n", normal_from(NF[:256, :256] + .3 * NT[:256, :256], .55), True); sm = pbr("castiron", None, ng, 10, .5, .5, .35); sm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.20, .222, .238, 1); dark = mat("soot", (.012, .011, .010), .95); W, D, BOW = .56, .40, .05; L = []
+    ng = image("cast_n", normal_from(NF[:256, :256] + .3 * NT[:256, :256], .55), True); sm = pbr("castiron", None, ng, 10, .5, .64, .25); sm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.080, .091, .103, 1); dark = mat("soot", (.012, .011, .010), .95); W, D, BOW = .56, .40, .05; L = []
     def ring(w, d, bow, y, inset=0., nf=17):   # outline seen from above: front (u from -1 to 1), then right side, back, left
         w, d = w / 2 - inset, d / 2 - inset; u = np.linspace(-1, 1, nf); f = [(a * w, y, d + bow * (1 - a * a)) for a in u]; return f + [(w * 1.0, y, d * .33), (w * .97, y, -d * .5), (w * .82, y, -d), (-w * .82, y, -d), (-w * .97, y, -d * .5), (-w, y, d * .33)]
     def loft(name, rings, m, skip=lambda r, i: False, caps=(1, 1)):
@@ -361,14 +370,14 @@ def tree():
     L += [tint(ball("eye", .0065, (c[0] + s * .026, c[1] + .012, c[2] + .034), gloss, 2), LH("1d1a1c")) for s in (-1, 1)] + [tint(tube("smile", [(c[0] - .018, c[1] - .018, c[2] + .036), (c[0], c[1] - .027, c[2] + .036), (c[0] + .018, c[1] - .018, c[2] + .036)], .0022, matte, 4), LH("5a3a34"))]
     L += [tint(ball("ruffle", .019, (c[0] + math.cos(a) * .078, c[1] + .030 + .012 * math.sin(a * 5), c[2] + math.sin(a) * .045), cloth, 2), LH("ee7a24")) for a in np.linspace(0, 6.28, 17)[:-1]]; ix("tree_topper", *L)
     # fairy lights: small bulbs on a wire that winds round the tree; most are violet
-    pts, cols = [], []; n = 132; C = [("7618ff", 74), ("2a34ff", 14), ("20e070", 7), ("ff8a1e", 9), ("ff3b2a", 8)]; w = np.array([q for _, q in C], float); w /= w.sum(); Q = []
+    pts, cols = [], []; n = 132; C = [("8a1cff", 82), ("2a34ff", 7), ("20e070", 8), ("ff8a1e", 7), ("ff3b2a", 7)]; w = np.array([q for _, q in C], float); w /= w.sum(); Q = []
     for i in range(n * 3):
         t = i / (n * 3); y = .42 + 1.50 * t; a = t * 6.283 * 9.5; R = prof(y) * (1.0 + .05 * math.sin(i * 1.7)); p = (x0 + math.cos(a) * R * .92, y + .02 * math.sin(i * .9), max(z0 + math.sin(a) * R * .92, -4.44)); Q.append(p)
         if i % 3 == 1: pts.append((p[0] + math.cos(a) * .012, p[1] + .008, p[2] + math.sin(a) * .012)); cols.append(C[r.choice(5, p=w)][0])
     tint(wire("wire", Q, .0016, matte, 3, 1), LH("16301f")); B = []
     for p, c_ in zip(pts, cols): B.append(tint(blunt(lathe)("bulb", [(0, -.007), (.0042, -.003), (.0036, .006), (0, .010)], p, gloss, 5), LH(c_)))
     o = ix("tree_lights", *B); o["pts"] = [round(float(q), 3) for p in pts for q in p]; o["cols"] = [int(c_, 16) for c_ in cols]
-    o = bpy.data.objects["tree_fir"]; o["tips"] = [round(float(q), 3) for p in tips[8:150:3] for q in p]
+    o = bpy.data.objects["tree_fir"]; o["tips"] = [round(float(q), 3) for p in tips[8:150] for q in p]
 
 # ================================================================ the music corner on the carpet ledge (its top is y .16), everything facing east
 LY = .163
@@ -479,7 +488,7 @@ def mat_craft():
 # ================================================================ on the carpet and on the short wall
 def floor_things():
     # tall crumpled paper bag with kindling for the stove
-    bx, bz = 2.48, -2.60; r = np.random.default_rng(31); w, d, h = .29, .19, .37; nx, nz, ny = 9, 6, 11; per = [(-w / 2 + w * i / nx, d / 2) for i in range(nx)] + [(w / 2, d / 2 - d * i / nz) for i in range(nz)] + [(w / 2 - w * i / nx, -d / 2) for i in range(nx)] + [(-w / 2, -d / 2 + d * i / nz) for i in range(nz)]; n = len(per); ln_ = np.r_[0, np.cumsum([math.dist(per[i], per[(i + 1) % n]) for i in range(n)])]; from mathutils import noise
+    bx, bz = 2.90, -2.72; r = np.random.default_rng(31); w, d, h = .29, .19, .37; nx, nz, ny = 9, 6, 11; per = [(-w / 2 + w * i / nx, d / 2) for i in range(nx)] + [(w / 2, d / 2 - d * i / nz) for i in range(nz)] + [(w / 2 - w * i / nx, -d / 2) for i in range(nx)] + [(-w / 2, -d / 2 + d * i / nz) for i in range(nz)]; n = len(per); ln_ = np.r_[0, np.cumsum([math.dist(per[i], per[(i + 1) % n]) for i in range(n)])]; from mathutils import noise
     V, U = [], []; x0, y0, x1, y1 = R_["floral"]
     for j in range(ny + 1):
         t = j / ny
@@ -545,4 +554,4 @@ else:
         for o in bpy.context.scene.objects:
             if o.type == "MESH": C[(o.data.materials[0].name, re.sub(r"[.\d]+$", "", o.name))] += len(o.data.vertices)
         print("##", C.most_common(45)); sys.exit()
-    finish(quality=62); pack(PLAY / "living_n.glb"); leafy(); bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / "living_n.blend"), compress=True)
+    finish(quality=56); pack(PLAY / "living_n.glb"); leafy(); bpy.ops.wm.save_as_mainfile(filepath=str(BUILD / "living_n.blend"), compress=True)

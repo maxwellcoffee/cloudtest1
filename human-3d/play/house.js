@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { HOME, setFloor } from './world.js';
+import { createLight } from './house/light.js';
+import { createArt } from './house/art.js';
 const { abs, min, max, hypot, sin, cos, PI, sign } = Math, FLOOR = HOME.y + .10;   // world height of the living-room carpet
 export const PARTS = ['shell', 'living_n', 'living_s', 'movement', 'dining', 'kitchen', 'hall', 'bathroom', 'office', 'bedroom'];
 const SEE = { living: ['living_n', 'living_s', 'movement', 'dining', 'kitchen', 'hall'], movement: ['movement', 'living_n', 'living_s', 'dining', 'kitchen', 'hall', 'bathroom'], dining: ['dining', 'kitchen', 'movement', 'living_s', 'living_n', 'hall'], kitchen: ['kitchen', 'dining', 'movement', 'living_s', 'hall'],
@@ -40,25 +42,27 @@ export async function createHouse(G) {
   const mirrors = plan.mirrors.map(m => { const g = new THREE.PlaneGeometry(m.w, m.h), r = new Reflector(g, { textureWidth: 512, textureHeight: 512, multisample: 4, clipBias: .002, color: 0xf2f4f3 }); r.position.set(...m.at); r.rotation.set(-m.tilt * PI / 180, m.yaw * PI / 180, 0, 'YXZ'); group.add(r);
     const dull = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x9a948a, metalness: .9, roughness: .12, envMapIntensity: .5 })); dull.position.copy(r.position); dull.rotation.copy(r.rotation); group.add(dull); r.visible = false; r.camera.layers.enableAll();
     const draw = r.onBeforeRender; r.onBeforeRender = (...a) => { G.showSelf(true); draw.apply(r, a); G.showSelf(false); }; return { ...m, r, dull, n: new THREE.Vector3(sin(m.yaw * PI / 180), 0, cos(m.yaw * PI / 180)) }; });
-  const v = new THREE.Vector3(), look = new THREE.Vector3();
+  const v = new THREE.Vector3(), look = new THREE.Vector3(), light = await createLight(G, plan, group);   // baked daylight; without its files everything keeps the light of the sky
   function sizeMirrors() { const s = G.renderer.getDrawingBufferSize(new THREE.Vector2()), k = min(1, 1100 / max(s.x, s.y)); for (const m of mirrors) m.r.getRenderTarget().setSize(Math.round(s.x * k), Math.round(s.y * k)); }
 
   // ---- parts: <part>.glb holds what you see, <part>.js what it does. Each is optional.
-  const parts = {}, ups = [];
+  const parts = {}, ups = [], art = createArt(G);   // real pictures over the painted ones, once a room stands
+  let sweepT = 1, sweepI = 0;
   async function loadPart(id, onPart) {
-    const g = new THREE.Group(); g.name = id; let node = () => null, gltf = null;
-    try { const buf = await G.fetchBytes(`./house/${id}.glb`, onPart ?? (() => {})); gltf = await new GLTFLoader().parseAsync(buf, ''); const root = gltf.scene; g.add(root); const by = {}; root.traverse(o => { by[o.userData.name ?? o.name] ??= o; by[o.name] ??= o; if (o.isMesh) { o.castShadow = o.castShadow || !/noshadow/.test(o.name); o.receiveShadow = true; const m = o.material; m.envMapIntensity = .55; if (m.map) m.map.anisotropy = 8; } }); node = n => by[n] ?? null; } catch (e) { if (!/404/.test(e.message)) console.warn('house part', id, e.message); }
+    light.ask(id); const g = new THREE.Group(); g.name = id; let node = () => null, gltf = null;
+    try { const buf = await G.fetchBytes(`./house/${id}.glb`, onPart ?? (() => {})); gltf = await new GLTFLoader().parseAsync(buf, ''); const root = gltf.scene; g.add(root); const by = {}; root.traverse(o => { by[o.userData.name ?? o.name] ??= o; by[o.name] ??= o; if (o.isMesh) { o.castShadow = o.castShadow || !/noshadow/.test(o.name); o.receiveShadow = true; const m = o.material; m.envMapIntensity = .55; if (m.map) m.map.anisotropy = 8; } }); node = n => by[n] ?? null; await light.dress(id, gltf).catch(e => console.warn('light', id, e.message)); } catch (e) { if (!/404/.test(e.message)) console.warn('house part', id, e.message); }
     group.add(g); g.updateMatrixWorld(true); const p = parts[id] = { id, root: g, node, gltf };
     try { const mod = (await import(`./house/${id}.js`)).default; (mod.colliders ?? []).forEach(addCollider); p.mod = mod; const r = await mod.setup?.(G, p); if (r?.update) ups.push([id, r.update]); } catch (e) { if (!/Failed to fetch|404|error loading/i.test(e.message)) console.error('house part', id, e); }
-    G.emit('part', id); return p;
+    light.sweep(id, g); G.emit('part', id); art.hang(id, p); return p;
   }
-  const H = { plan, group, parts, FLOOR, HOME, roomAt, inside, resolve, cast, mirrors, addCollider, loadPart, room: 'living', sizeMirrors,
+  const H = { plan, group, parts, FLOOR, HOME, roomAt, inside, resolve, cast, mirrors, addCollider, loadPart, light, art, room: 'living', sizeMirrors,
     // house metres -> world
     at: (x, y, z) => new THREE.Vector3(HOME.x + x, FLOOR + y, HOME.z + z),
     update(dt) {
       const c = G.cam.position, r = roomAt(c.x, c.z), near = hypot(c.x - HOME.x + 1.6, c.z - HOME.z + .7); H.room = r; const see = r ? SEE[r] : null; for (const id in parts) if (id !== 'shell') parts[id].root.visible = see ? see.includes(id) : near < 26;
       G.cam.getWorldDirection(look); let best = null, bd = 5.5; for (const m of mirrors) { v.copy(c).sub(group.position).sub(m.r.position); const front = v.x * m.n.x + v.z * m.n.z, d = v.length(); if (front > .02 && d < bd && (r === m.room || SEE[m.room].some(q => q.startsWith(r ?? '-'))) && -(v.x * look.x + v.y * look.y + v.z * look.z) > -.3 * d) { bd = d; best = m; } } for (const m of mirrors) { m.r.visible = m === best; m.dull.visible = m !== best; }
       for (const [id, f] of ups) if (parts[id].root.visible || id === 'shell') f(dt);
+      light.update(dt); if ((sweepT -= dt) < 0) { sweepT = .7; const L = Object.keys(parts), id = L[sweepI++ % L.length]; if (parts[id].root.visible) light.sweep(id, parts[id].root); }   // things the rooms make later
     } };
   return H;
 }

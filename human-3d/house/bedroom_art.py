@@ -7,19 +7,19 @@ def field(im, r=0): return np.asarray((im.filter(ImageFilter.GaussianBlur(r)) if
 
 def blanket(w=960, h=1216):
     """crimson fleece: star flowers in the middle, a stepped fret and a clover lattice around it, a pink hem"""
-    S = 2; W, H = w * S, h * S; red, dark, cream, pink, rose = (164, 20, 48), (140, 12, 38), (244, 214, 206), (218, 124, 142), (192, 62, 88)
+    S = 2; W, H = w * S, h * S; red, dark, cream, pink, rose = (150, 16, 42), (126, 10, 34), (238, 206, 198), (206, 108, 128), (178, 50, 78)
     im = Image.new("RGB", (W, H), red); d = ImageDraw.Draw(im); L = lambda p, c, k: d.line([(x * S, y * S) for x, y in p], fill=c, width=int(k * S), joint="curve"); R = lambda a, b, c, e, f: d.rectangle((a * S, b * S, c * S, e * S), fill=f); D = lambda x, y, r, c, q=1: d.ellipse(((x - r) * S, (y - r * q) * S, (x + r) * S, (y + r * q) * S), fill=c)
     def clover(x, y, r, c, a=0):
         for k in range(4): t = a + k * np.pi / 2; D(x + np.cos(t) * r * .62, y + np.sin(t) * r * .62, r * .42, c)
         D(x, y, r * .34, c); L([(x - r * 1.05, y - r * 1.05), (x + r * 1.05, y + r * 1.05)], c, r * .13); L([(x + r * 1.05, y - r * 1.05), (x - r * 1.05, y + r * 1.05)], c, r * .13)
     # band of clover lattice right round, between cream lines
-    a, b = 128, 252
+    a, b = 134, 206
     R(a, a, w - a, h - a, cream); R(a + 9, a + 9, w - a - 9, h - a - 9, dark); 
     n = 11; m = 15; cw, ch = (w - 2 * a) / n, (h - 2 * a) / m
     for i in range(n):
         for j in range(m):
-            if 1 < i < n - 2 and 1 < j < m - 2: continue
-            x, y = a + (i + .5) * cw, a + (j + .5) * ch; clover(x, y, 23, cream, 0 if (i + j) % 2 else np.pi / 4)
+            if 0 < i < n - 1 and 0 < j < m - 1: continue
+            x, y = a + (i + .5) * cw, a + (j + .5) * ch; clover(x, y, 21, cream, 0 if (i + j) % 2 else np.pi / 4)
             t = np.linspace(0, 1, 13); L([(x - cw / 2 + cw * q, y - ch / 2 + 7 * np.sin(q * 6.283)) for q in t], pink if (i + j) % 2 else cream, 6); L([(x - cw / 2 + 7 * np.sin(q * 6.283), y - ch / 2 + ch * q) for q in t], pink if (i + j) % 2 else cream, 6)
     R(b - 12, b - 12, w - b + 12, h - b + 12, cream); R(b - 3, b - 3, w - b + 3, h - b + 3, red)
     # outer stepped fret
@@ -40,7 +40,7 @@ def blanket(w=960, h=1216):
         for q, l in ((a + .5, 1.9), (a + 1.0, 1.6), (a + .05, 1.6)): L([(x, y), (x + np.cos(q) * r * l * .8, y + np.sin(q) * r * l * .8)], pink, 5); leaf(x + np.cos(q) * r * l * .55, y + np.sin(q) * r * l * .55, q + .5, r * .75, pink); leaf(x + np.cos(q) * r * l * .75, y + np.sin(q) * r * l * .75, q - .5, r * .65, rose)
         for k in range(8): leaf(x, y, a + k * np.pi / 4, r * (1 if k % 2 else .82), cream)
         D(x, y, r * .15, red); [L([(x + np.cos(a + (k + .5) * np.pi / 4) * r * .22, y + np.sin(a + (k + .5) * np.pi / 4) * r * .22), (x + np.cos(a + (k + .5) * np.pi / 4) * r * .5, y + np.sin(a + (k + .5) * np.pi / 4) * r * .5)], pink, 2) for k in range(8)]
-    for i, (x, y, r, a) in enumerate([(.38, .33, 56, .2), (.61, .36, 46, 2.2), (.46, .47, 48, 1.1), (.64, .52, 58, 3.4), (.36, .58, 54, 5.2), (.52, .65, 46, .6), (.64, .70, 44, 4.2), (.40, .71, 40, 2.6)]): flower(x * w, y * h, r, a)
+    for i, (x, y, r, a) in enumerate([(.36, .30, 62, .2), (.64, .29, 50, 2.2), (.50, .39, 54, 1.1), (.67, .47, 62, 3.4), (.34, .50, 58, 5.2), (.50, .57, 48, .6), (.66, .66, 56, 4.2), (.37, .70, 60, 2.6), (.53, .74, 46, 3.6)]): flower(x * w, y * h, r, a)
     # hem
     for k, c in ((44, (186, 58, 104)), (6, (172, 44, 90))): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, H - k * S, W, H), (0, 0, k * S, H), (W - k * S, 0, W, H))]
     a = blur(arr(im.resize((w, h), Image.LANCZOS)), .9); n = noise(h, w, 3, 5, 2)[..., None]; return np.clip(a * (1 + .045 * n + .02 * noise(h, w, 60, 6, 3)[..., None]), 0, 1)

@@ -2,17 +2,18 @@
 import * as THREE from 'three';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { plants } from './plants.js';
+import { WIND, WIND_GLSL, windAt, windUniforms, tickWind } from './wind.js'; export { WIND };
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const { sin, cos, PI, abs, min, max, hypot, floor } = Math;
-export const SUN = new THREE.Vector3(-.42, .235, .88).normalize(), WIND = new THREE.Vector3(.93, 0, -.36).normalize();
+export const SUN = new THREE.Vector3(-.42, .235, .88).normalize();
 const mix = (a, b, t) => a + (b - a) * t, sat = x => min(1, max(0, x)); export const smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // ---- where the house stands: the sand is levelled there, and indoors the floor is whatever house.js says it is
 export const HOME = { x: 2, z: -26, x0: -11.6, z0: -7.6, x1: 7.8, z1: 6.2, y: 0 };
-let floorAt = null; export const setFloor = f => { floorAt = f; };
+let floorAt = null, floorK = 1; export const setFloor = f => { floorAt = f; };   // floorK: 0 while the house is gone (see world.away)
 export const padDist = (x, z) => hypot(max(HOME.x + HOME.x0 - x, 0, x - HOME.x - HOME.x1), max(HOME.z + HOME.z0 - z, 0, z - HOME.z - HOME.z1));
-export function height(x, z) { const d = padDist(x, z); if (d > 9) return dune(x, z); const k = smooth(1, 9, d), g = HOME.y + (dune(x, z) - HOME.y) * k, f = d < .1 && floorAt ? floorAt(x, z) : null; return f === null ? g : f; }
+export function height(x, z) { const d = padDist(x, z); if (d > 9) return dune(x, z); const k = smooth(1, 9, d), g = HOME.y + (dune(x, z) - HOME.y) * k, f = d < .1 && floorAt ? floorAt(x, z) : null; return f === null ? g : g + (f - g) * floorK; }
 function dune(x, z) {
   const a = x * .024 + 1.25 * sin(z * .0135 + .7) + .5 * sin(x * .017 - z * .021), c = .5 + .5 * sin(a + .35 * sin(a));
   const r = hypot(x, z - 60), m = smooth(330, 820, r), q = abs(sin(x * .0061 + 1.7 * sin(z * .0047))) * abs(sin(z * .0073 + 1.3 * sin(x * .0052) + 1.)), f = abs(sin(x * .021 + z * .017 + 2. * sin(z * .013)));   // the ring of bare mountains
@@ -39,7 +40,7 @@ THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth;var
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogDepth=-mvPosition.z;vFogDir=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
 uniform vec3 fogColor;uniform float fogDensity;varying float vFogDepth;varying vec3 vFogDir;
-vec3 dustCol(vec3 d){float s=max(dot(d,vec3(${SUN.toArray().map(v => v.toFixed(4))})),0.);return fogColor*(.80+.25*s)+vec3(1.0,.62,.30)*(.13*pow(s,5.)+.16*pow(s,42.));}
+vec3 dustCol(vec3 d){float s=max(dot(d,vec3(${SUN.toArray().map(v => v.toFixed(4))})),0.);return fogColor*(.80+.25*s+vec3(1.515,1.192,.75)*(.13*pow(s,5.)+.16*pow(s,42.)));}
 #endif`;
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 {float L=length(vFogDir);vec3 d=vFogDir/L;float hy=cameraPosition.y+vFogDir.y*.5;float k=fogDensity*(1.+.9*exp(-max(hy-2.,0.)*.12));gl_FragColor.rgb=mix(gl_FragColor.rgb,dustCol(d),1.-exp(-L*k));}
@@ -49,24 +50,50 @@ export function createWorld(scene, renderer) {
   scene.fog = new THREE.FogExp2(new THREE.Color(.66, .52, .40), .0021);
   // ---- sky
   const S = SUN.toArray().map(v => v.toFixed(4)).join();
-  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDisc: { value: 1 }, uWarm: { value: 0 } }, vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;uniform float uDisc,uWarm;${NOISE}
+  const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDisc: { value: 1 }, uWarm: { value: 0 }, uTime, uFog: { value: scene.fog.color }, uMood: { value: 0 }, uC: { value: new THREE.Vector3(1, .3, .2) }, uDawn: { value: 0 }, uFill: { value: 1 } }, vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
+    fragmentShader: `varying vec3 d;uniform float uDisc,uWarm,uTime,uMood,uDawn,uFill;uniform vec3 uFog,uC;${NOISE}
+    float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+    // the dream sky of a fight: the feeling's own colour at the horizon, night above it, stars, and the sun behind a dark moon
+    vec3 dusk(vec3 v,float s,vec3 hz){float y=v.y;vec3 c=mix(hz,uC*.105+vec3(.018,.018,.052),smoothstep(0.,.26,y));c=mix(c,uC*.012+vec3(.004,.006,.022),smoothstep(.10,.80,y));
+     float lane=exp(-pow(dot(v,normalize(vec3(.55,.42,.40)))*3.2,2.)),dust=fbm(v.xz*4.2+v.y*6.+3.);c+=(uC*.10+vec3(.05,.05,.085))*lane*smoothstep(.30,.85,dust)*smoothstep(.05,.35,y);
+     float st=0.;for(int i=0;i<2;i++){vec3 q=v*(i==0?64.:130.),e=floor(q);float h=h31(e+float(i)*7.);if(h>(i==0?.978:.968)){vec3 o=vec3(h31(e+3.1),h31(e+5.7),h31(e+9.2))*.5+.25;float r=length(q-e-o);st+=(i==0?2.6:1.)*(.35+.65*fract(h*311.))*smoothstep(i==0?.13:.17,.0,r)*(.72+.28*sin(uTime*(1.+3.*fract(h*77.))+h*900.));}}c+=mix(vec3(1.),uC*.6+.55,.35)*st*smoothstep(.02,.18,y)*uDisc*1.6;
+     float cl=fbm(v.xz/(y+.13)*vec2(.75,1.5)+vec2(uTime*.004,2.))*smoothstep(.02,.12,y)*(1.-smoothstep(.22,.55,y));c=mix(c,uC*(.17+.8*pow(s,4.))+vec3(.022,.014,.032),.55*smoothstep(.40,.78,cl*1.25));
+     float a=acos(min(s,1.)),R=.058,ry=fbm(vec2(atan(v.y-.235,dot(v,vec3(.90,0.,.43)))*3.,a*5.-uTime*.02));vec3 cor=uC*.75+vec3(.42,.36,.30);c+=cor*(1.7*exp(-max(a-R,0.)*46.)+.42*exp(-max(a-R,0.)*9.)*(.35+1.3*ry))*uDisc;
+     float dsk=smoothstep(R+.0025,R-.0025,a);c=mix(c,uC*.012+.004,dsk*uDisc);c+=(vec3(1.)+cor)*2.4*exp(-pow((a-R)*340.,2.))*uDisc;c+=vec3(9.,6.2,3.6)*dsk*smoothstep(.3,1.,uDawn)*uDisc;return c;}
     void main(){vec3 v=normalize(d);float y=v.y,s=max(dot(v,vec3(${S})),0.);
-     vec3 hz=vec3(.66,.52,.40)*(.80+.25*s)+vec3(1.,.62,.30)*(.13*pow(s,5.)+.16*pow(s,42.));
+     vec3 hz=uFog*(.80+.25*s+vec3(1.515,1.192,.75)*(.13*pow(s,5.)+.16*pow(s,42.)));
      vec3 zen=vec3(.10,.215,.42),midc=vec3(.40,.47,.53);vec3 c=mix(hz,midc,smoothstep(0.,.24,y));c=mix(c,zen,smoothstep(.12,.85,y));
      c+=vec3(1.,.66,.36)*(.30*pow(s,7.)+.55*pow(s,60.));
      float cl=fbm(vec2(atan(v.x,v.z)*2.2+3.,y*17.+atan(v.x,v.z)))*smoothstep(.03,.16,y)*(1.-smoothstep(.2,.62,y));c=mix(c,vec3(.95,.72,.52)*(.7+.9*pow(s,3.)),.42*smoothstep(.48,.78,cl*1.25));
      c+=uDisc*(vec3(30.,17.,8.)*smoothstep(.99985,.99994,s)+vec3(3.2,1.8,.8)*pow(s,1400.));
-     if(y<0.){c=mix(hz,vec3(.46,.30,.18),(1.-smoothstep(-.25,0.,y)));}
-     gl_FragColor=vec4(c*mix(vec3(1.),vec3(1.10,.97,.78),uWarm),1.);
+     if(uMood>.002)c=mix(c,dusk(v,s,hz),uMood);
+     if(y<0.){c=mix(hz,mix(vec3(.46,.30,.18),uC*.11+vec3(.055,.045,.05),uMood),(1.-smoothstep(-.25,0.,y)));}
+     gl_FragColor=vec4(c*uFill*mix(vec3(1.),vec3(1.10,.97,.78),uWarm*(1.-uMood)),1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
     }` });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), skyMat); sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
-  { const es = new THREE.Scene(), m = skyMat.clone(); m.uniforms.uDisc.value = 0; m.uniforms.uWarm.value = 1; m.toneMapped = false; const b = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m); b.frustumCulled = false; es.add(b);
-    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, 0, .05, 5).texture; scene.environmentIntensity = 1.0; }
+  const es = new THREE.Scene(), em = skyMat.clone(); em.uniforms.uDisc.value = 0; em.uniforms.uWarm.value = 1; em.toneMapped = false; { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), em); b.frustumCulled = false; es.add(b); }
+  // every material points at one live reflection atlas; when the sky changes it is cross-faded from a snapshot to the new sky, so nothing has to be swapped or recompiled
+  const pmrem = new THREE.PMREMGenerator(renderer), dayEnv = pmrem.fromScene(es, 0, .05, 5), atlas = () => { const t = new THREE.WebGLRenderTarget(dayEnv.width, dayEnv.height, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }); t.texture.mapping = THREE.CubeUVReflectionMapping; t.texture.name = 'PMREM.live'; return t; };
+  const live = atlas(); let snapEnv = null, newEnv = null; const bm = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, uniforms: { a: { value: null }, b: { value: null }, k: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D a,b;uniform float k;void main(){gl_FragColor=mix(texture2D(a,u),texture2D(b,u),k);}' }), bq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bm), bc = new THREE.Camera(); bq.frustumCulled = false;
+  const blend = (a, b, k, to) => { const rt = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; bm.uniforms.a.value = a.texture; bm.uniforms.b.value = b.texture; bm.uniforms.k.value = k; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(to); renderer.render(bq, bc); renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = sh; };
+  blend(dayEnv, dayEnv, 1, live); scene.environment = live.texture; scene.environmentIntensity = 1.0;
   // ---- sun
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .66, .38), 5.4); sun.castShadow = true; const q = innerWidth < 800 ? 2048 : 4096; sun.shadow.mapSize.set(q, q); const c = sun.shadow.camera; c.left = c.bottom = -20; c.right = c.top = 20; c.near = 1; c.far = 260; sun.shadow.bias = -.0002; sun.shadow.normalBias = .018; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
+
+  // ---- mood(k, colour, secs, dawn): 0 is the ordinary day, 1 the dream dusk in that colour (linear r, g, b); dawn 0..1 lets the hidden sun through. The whole light slides there in 'secs'.
+  const tint = new THREE.Vector3(1, 1, 1), su = skyMat.uniforms, DAY = { m: 0, d: 0, c: [1, .3, .2], fog: [.66, .52, .40], fd: .0021, sun: [1, .66, .38], si: 5.4, t: [1, 1, 1] }, cp = o => ({ ...o, c: [...o.c], fog: [...o.fog], sun: [...o.sun], t: [...o.t] }); let eye = [1, 1, 1], now = cp(DAY), was = now, aim = DAY, mk = 1, ms = 1, skyKey = '';
+  const lay = () => { su.uMood.value = now.m; su.uDawn.value = now.d; su.uC.value.fromArray(now.c); scene.fog.color.setRGB(...now.fog); scene.fog.density = now.fd; sun.color.setRGB(...now.sun.map((v, i) => v * eye[i])); sun.intensity = now.si; tint.fromArray(now.t); };
+  const glow = new THREE.PointLight(0xffffff, 0, 16, 1.6); scene.add(glow);   // what floats in front of them lights them; always there, so no material is ever recompiled for it
+  function mood(k, colour, secs = 0, dawn = 0) {
+    const c = colour ? (colour.isColor ? colour.toArray() : [...colour]) : [...now.c], lum = c[0] * .3 + c[1] * .55 + c[2] * .15, deep = c.map(v => max(.1 * lum, lum + (v - lum) * (.92 + .75 * min(...c) / max(...c, 1e-3)))), top = max(...deep, 1e-3), n = deep.map(v => v / top),   /* pale colours a little deeper than they are, or the dusk is only grey */ f = [.022, .020, .036], pale = [1, .90, .92], T = k <= 0 ? { ...cp(DAY), c: n } : { m: k, d: dawn, c: n, fog: n.map((v, i) => mix(DAY.fog[i], v * (.085 + .39 * dawn) + f[i], k)), fd: mix(DAY.fd, .0032, k), sun: n.map((v, i) => mix(DAY.sun[i], v * .26 + pale[i] * .74, k)), si: mix(DAY.si, 2.6 + 1.2 * dawn, k), t: n.map(v => mix(1, v * .32 + .16, k)) };
+    const key = T.m + T.c.map(v => v.toFixed(2)).join() + dawn; was = cp(now); aim = T; mk = secs > 0 ? 0 : 1; ms = max(.01, secs);
+    if (key !== skyKey || k <= 0) { skyKey = key; snapEnv ??= atlas(); blend(live, live, 1, snapEnv); if (newEnv) { newEnv.dispose(); newEnv = null; }
+      if (k > 0) { const e = em.uniforms, fog = new THREE.Color(...T.fog); e.uFog.value = fog; e.uMood.value = k; e.uC.value.fromArray(T.c); e.uFill.value = mix(1, 1.6 + dawn * .15, k); newEnv = pmrem.fromScene(es, 0, .05, 5); } }
+    if (mk === 1) { now = cp(T); lay(); blend(newEnv ?? dayEnv, newEnv ?? dayEnv, 1, live); }
+  }
+  function slide(dt) { if (mk >= 1) return; mk = min(1, mk + dt / ms); const k = mk * mk * (3 - 2 * mk), a = was, b = aim, L = (x, y, o) => { for (let i = 0; i < 3; i++) o[i] = mix(x[i], y[i], k); }; now.m = mix(a.m, b.m, k); now.d = mix(a.d, b.d, k); now.fd = mix(a.fd, b.fd, k); now.si = mix(a.si, b.si, k); L(a.c, b.c, now.c); L(a.fog, b.fog, now.fog); L(a.sun, b.sun, now.sun); L(a.t, b.t, now.t); lay(); blend(snapEnv, newEnv ?? dayEnv, k, live); if (mk >= 1 && b.m <= 0 && newEnv) { newEnv.dispose(); newEnv = null; skyKey = ''; } }
 
   // ---- dunes: a grid that follows the player, denser near him; heights and normals come from H()
   const n = 300, gp = new Float32Array(n * n * 3), gi = new Uint32Array((n - 1) * (n - 1) * 6);
@@ -116,21 +143,21 @@ export function createWorld(scene, renderer) {
 
   // ---- wind-blown sand: streaks hugging the surface, animated entirely on the GPU
   const SN = 2400, st = new THREE.InstancedBufferGeometry(); st.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); st.setIndex([0, 1, 2, 0, 2, 3]); const seed = new Float32Array(SN * 4).map(Math.random); st.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); st.instanceCount = SN;
-  const wv = `vec3(${WIND.toArray().map(v => v.toFixed(3))})`;
-  const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, uC }, vertexShader: `attribute vec4 seed;uniform float uTime;uniform vec2 uC;varying float a;varying vec2 q;${HGLSL}
-    void main(){float B=34.;float gust=.65+.35*sin(uTime*.5+seed.z*2.);float sp=5.+7.*seed.w;vec2 w=${wv}.xz;vec2 p=seed.xy*B*2.+w*sp*uTime;p=mod(p-uC+B,2.*B)-B+uC;
-     float hi=.02+pow(seed.z,5.)*1.7;p+=vec2(-w.y,w.x)*.25*sin(uTime*2.+seed.x*40.);vec3 c=vec3(p.x,H(p)+hi+.03*sin(uTime*5.+seed.y*60.),p.y);vec3 c2=vec3(p.x+w.x*.3,H(p+w*.3)+hi,p.y+w.y*.3);
+  const wv = `vec3(${WIND.toArray().map(v => v.toFixed(5))})`;   // the grains fly at their own steady speed; how many are lifted, and where they drift sideways, is the same gust that bows the plants (wind.js)
+  const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, uC, uTint: { value: tint }, ...windUniforms }, vertexShader: `attribute vec4 seed;uniform float uTime;uniform vec2 uC;varying float a;varying vec2 q;${HGLSL}${WIND_GLSL}
+    void main(){float B=34.;float sp=4.+5.*seed.w;vec2 w=${wv}.xz;vec2 p=seed.xy*B*2.+w*sp*uTime;p=mod(p-uC+B,2.*B)-B+uC;
+     vec3 air=windAt(p);float gust=smoothstep(.12+.45*seed.y,.45+.55*seed.y,air.z)*1.15;float hi=.02+pow(seed.z,5.)*1.7*(.35+.9*air.z);p+=vec2(-w.y,w.x)*(.10*sin(uTime*2.+seed.x*40.)+.9*dot(air.xy,vec2(-w.y,w.x)));vec3 c=vec3(p.x,H(p)+hi+.03*sin(uTime*5.+seed.y*60.),p.y);vec3 c2=vec3(p.x+w.x*.3,H(p+w*.3)+hi,p.y+w.y*.3);
      vec3 dir=normalize(c2-c),vw=normalize(cameraPosition-c),sd=normalize(cross(dir,vw));float D=distance(cameraPosition,c);float len=.05+.16*seed.w,wd=max(.0016,D*.00075);
      a=gust*(.12+.5*seed.x)*(1.-smoothstep(B*.5,B,length(p-uC)))*smoothstep(.4,1.6,D);q=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(c+dir*position.x*len+sd*position.y*wd,1.);}`,
-    fragmentShader: `varying float a;varying vec2 q;void main(){float k=(1.-q.x*q.x)*(1.-q.y*q.y);gl_FragColor=vec4(vec3(1.25,.86,.52),a*k);
+    fragmentShader: `varying float a;varying vec2 q;uniform vec3 uTint;void main(){float k=(1.-q.x*q.x)*(1.-q.y*q.y);gl_FragColor=vec4(vec3(1.25,.86,.52)*uTint,a*k);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
   const sm_ = new THREE.Mesh(st, sm); sm_.frustumCulled = false; scene.add(sm_);
   // low drifting dust sheets + puffs from footfalls share a soft sprite
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; { const g = cv.getContext('2d'), im = g.createImageData(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const r = hypot(x - 64, y - 64) / 64, nn = .6 + .25 * sin(x * .13 + 2 * sin(y * .07)) + .2 * sin(y * .19 + x * .05), i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = 255 * sat((1 - r) ** 1.6 * nn); } g.putImageData(im, 0, 0); }
-  const soft = new THREE.CanvasTexture(cv), puffs = Array.from({ length: 36 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: new THREE.Color(.95, .68, .43), transparent: true, opacity: 0, depthWrite: false, fog: false })); s.visible = false; s.userData = { t: 9 }; scene.add(s); return s; }); let pk = 0;
-  function puff(x, z, k) { for (let i = 0; i < 3; i++) { const s = puffs[pk++ % puffs.length]; s.visible = true; s.userData = { t: 0, k, vx: WIND.x * (.5 + Math.random() * .7) + (Math.random() - .5) * .3, vz: WIND.z * (.5 + Math.random() * .7) + (Math.random() - .5) * .3, r: Math.random() * 6 }; s.position.set(x, height(x, z) + .05, z); } }
+  const soft = new THREE.CanvasTexture(cv), puffs = Array.from({ length: 36 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: new THREE.Color(.95, .68, .43), transparent: true, opacity: 0, depthWrite: false, fog: false })); s.visible = false; s.userData = { t: 9 }; scene.add(s); return s; }), air = {}; let pk = 0;
+  function puff(x, z, k) { const w = windAt(x, z, undefined, air); for (let i = 0; i < 3; i++) { const s = puffs[pk++ % puffs.length]; s.visible = true; s.userData = { t: 0, k, vx: w.x * (.30 + Math.random() * .35) + (Math.random() - .5) * .3, vz: w.z * (.30 + Math.random() * .35) + (Math.random() - .5) * .3, r: Math.random() * 6 }; s.position.set(x, height(x, z) + .05, z); } }
 
   // ---- weathered solids: noise colour, sand gathered on upward faces and near the ground
   const solid = (col, col2, o = {}) => { const m = new THREE.MeshStandardMaterial({ roughness: o.rough ?? .9, metalness: o.metal ?? 0, side: o.two ? THREE.DoubleSide : THREE.FrontSide });
@@ -182,15 +209,19 @@ export function createWorld(scene, renderer) {
     for (let k = 0; k < 3; k++) { const N = 90, o = new THREE.InstancedMesh(mk(k * 2.1 + 1), rockM, N); for (let i = 0; i < N; i++) { const cl = floor(rnd() * 14), ca = cl * 2.4, cr = 14 + cl * 15, sc = i % 30 === 0 ? 1 + rnd() * 1.2 : .05 + rnd() ** 3 * .6; let x = sin(ca) * cr + (rnd() - .5) * 17, z = 30 + cos(ca) * cr + (rnd() - .5) * 17; if (hypot(x, z) < 5) x += 9; if (padDist(x, z) < 4 + sc) { x += 34; z -= 12; } M.compose(P.set(x, height(x, z) - sc * .18, z), Q.setFromEuler(new THREE.Euler(rnd() * .5, rnd() * 6.3, rnd() * .5)), One.set(sc * (.8 + rnd() * .5), sc * (.7 + rnd() * .5), sc)); o.setMatrixAt(i, M); if (sc > .3) block(x, z, sc * 1.05); } o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); }
   }
   One.set(1, 1, 1);
-  const flora = plants(scene, { height, padDist, uTime, colliders, solid, solids, smooth });
+  const flora = plants(scene, { height, padDist, colliders, solid, solids, smooth });
   // ---- exact hits against the static meshes
   scene.updateMatrixWorld(true); const ray = new THREE.Raycaster(); for (const o of solids) { o.geometry.computeBoundingSphere(); o.geometry.computeBoundsTree(); o.computeBoundingSphere?.(); } ray.firstHitOnly = true; const _m = new THREE.Matrix3();
   function hit(from, dir, far) { ray.set(from, dir); ray.near = 0; ray.far = far; let best = null; for (const o of solids) { const r = []; o.raycast(ray, r); for (const h of r) if (!best || h.distance < best.d) { best = { d: h.distance, n: h.face.normal, o: h.object, i: h.instanceId }; } } if (best) { { const mw = best.i === undefined ? best.o.matrixWorld : new THREE.Matrix4().fromArray(best.o.instanceMatrix.array, best.i * 16).premultiply(best.o.matrixWorld); best.n = best.n.clone().applyNormalMatrix(_m.getNormalMatrix(mw)); } if (best.n.dot(dir) > 0) best.n.negate(); } return best; }
   const snap = new THREE.Vector3();
-  return { detail: 1, indoors: false, colliders, solids, hit, print, puff, sun, sky, skyMat, dunes, resolve: null, update(dt, p) {
+  const puffC = [.95, .68, .43];
+  return { detail: 1, indoors: false, colliders, solids, hit, print, puff, sun, sky, skyMat, dunes, resolve: null, sunFrame: null, eyeSun(c) { eye = c; lay(); }, get day() { return now; }, mood, glow, get dusk() { return now.m; }, get shifting() { return mk < 1; },   // true while the light slides: only then does the sky's reflection atlas change
+     get away() { return 1 - floorK; }, set away(k) { floorK = 1 - k; },   // away 1: the ground where the house stood is bare sand
+    update(dt, p) {
+    slide(dt);
     sm_.visible = !this.indoors;
-    flora(p, this.detail); uTime.value += dt; uC.value.set(p.x, p.z);
-    snap.copy(p).multiplyScalar(4).round().divideScalar(4); sun.target.position.copy(snap); sun.position.copy(snap).addScaledVector(SUN, 130);
-    for (const s of puffs) if (s.visible) { const u = s.userData; u.t += dt; const a = u.t / .9; if (a > 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.z += u.vz * dt; s.position.y += (.22 - .12 * a) * dt; s.scale.setScalar((.10 + .55 * a) * (.7 + .5 * u.k)); s.material.opacity = .30 * u.k * (1 - a) * smooth(0, .12, a); s.material.rotation = u.r + a; }
+    flora(p, this.detail); uTime.value += dt; tickWind(uTime.value); uC.value.set(p.x, p.z);
+    if (this.sunFrame) this.sunFrame(sun); else { snap.copy(p).multiplyScalar(4).round().divideScalar(4); sun.target.position.copy(snap); sun.position.copy(snap).addScaledVector(SUN, 130); }   // indoors house/light.js frames the shadows
+    for (const s of puffs) if (s.visible) { const u = s.userData; u.t += dt; const a = u.t / .9; if (a > 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.z += u.vz * dt; s.position.y += (.22 - .12 * a) * dt; s.scale.setScalar((.10 + .55 * a) * (.7 + .5 * u.k)); s.material.color.setRGB(puffC[0] * tint.x, puffC[1] * tint.y, puffC[2] * tint.z); s.material.opacity = .30 * u.k * (1 - a) * smooth(0, .12, a); s.material.rotation = u.r + a; }
   } };
 }

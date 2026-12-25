@@ -47,7 +47,7 @@ export default { id: 'fear', colour: [.62, .80, .86], create(THREE, gltf) {
     .replace('#include <map_fragment>', `vec2 eu=vMapUv-.5;float er=length(eu)/.25;if(er<1.){float k=pow(er,uPup);eu*=k/max(er,1e-4);}vec4 sampledDiffuseColor=texture2D(map,eu+.5);diffuseColor.rgb*=sampledDiffuseColor.rgb;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.25,.62,.22)*diffuseColor.rgb*1.1,uHeal*sampledDiffuseColor.a);
       float lz=atan(vL.x,vL.z),le=atan(vL.y,length(vL.xz)),lh=sqrt(max(0.,1.-lz*lz/(vS.z*vS.z))),lu=vS.x*lh+.02,ll=-(vS.y+.02)*lh+.012,ls=ll+mix(.28,.14,uHeal)*(lu-ll),lc=vS.w,ea=fwidth(le)*.8+.004;
       float up=le-mix(lu+.32,ls,lc),lo=mix(ll-.32,ls,lc)-le,lid=lc<.002?0.:max(smoothstep(-ea,ea,up),smoothstep(-ea,ea,lo)),near=min(abs(up),abs(lo));
-      vec3 lk=mix(mix(vec3(.47,.24,.21),vec3(.60,.42,.36),smoothstep(.0,.45,near)),mix(vec3(.70,.45,.33),vec3(.80,.565,.42),smoothstep(.0,.35,near)),uHeal);lk*=1.-.16*exp(-pow((up-.62)/.05,2.))*(1.-uHeal);
+      vec3 lk=mix(mix(vec3(.47,.24,.21),vec3(.60,.42,.36),smoothstep(.0,.45,near)),mix(vec3(.74,.45,.32),vec3(.86,.57,.40),smoothstep(.0,.35,near)),uHeal);lk*=1.-.16*exp(-pow((up-.62)/.05,2.))*(1.-uHeal);
       lk=mix(lk,vec3(.13,.055,.045),smoothstep(mix(.075,.065,uHeal)+ea,.01,up)*step(-ea,up)*smoothstep(.98,.60,abs(lz)/vS.z)*mix(.9,.72,uHeal));
       diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*step(.002,lc)*smoothstep(.22,.0,-up)),lk,lid);`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.50,lid);')
