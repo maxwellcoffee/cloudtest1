@@ -10,7 +10,7 @@ as long as no room, the sky or this file's settings changed (--reuse takes them 
   3. sample points (texels, vertices, and a coarse grid of points in the air of every room) are baked in Cycles as swarms of tiny squares that no ray can see: first coarsely with
      whole light paths, then finely with a single bounce onto a house that glows with the first result
   4. noise is smoothed inside each surface only, then graded (paint white, corners and what lies under furniture deeper) and written: <part>.webp (12 bits of light in two halves,
-     two colour ratios) + <part>.bin, grid.bin, gloss.webp (what a polished floor mirrors), a panorama per room for reflections and for the people, index.json
+     two colour ratios) + <part>.json, grid.json (zlib in base64: a file nobody can look into keeps the page from being shared), gloss.webp (what a polished floor mirrors), a panorama per room for reflections and for the people, index.json
 play/house/light.js reads it. A mesh that no longer matches (name, counts, checksum) falls back to the grid."""
 import bpy, json, math, os, pathlib, pickle, re, subprocess, sys, time, hashlib, struct, io, zlib
 import numpy as np
@@ -52,6 +52,9 @@ NODE = r'''const{chromium}=require('playwright'),http=require('http'),fs=require
 const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:64,height:64}});p.setDefaultTimeout(400000);p.on('pageerror',e=>{console.log('page error',e.message);process.exit(1)});p.on('console',m=>m.type()==='error'&&!/404/.test(m.text())&&console.log(m.text().slice(0,300)));
 if(web){await p.route('**/three-mesh-bvh@**',r=>r.fulfill({path:web+'/b/package/build/index.module.js',contentType:'text/javascript'}));await p.route('**/cdn.jsdelivr.net/npm/three@0.180.0/**',r=>r.fulfill({path:web+'/t/package/'+r.request().url().split('three@0.180.0/')[1],contentType:'text/javascript'}))}
 await p.goto('http://localhost:'+srv.address().port+'/lab.html');await p.waitForFunction('self.ready');fs.writeFileSync(out,await p.evaluate('self.result'));await b.close();srv.close()})().catch(e=>{console.log(e);process.exit(1)});'''
+def pack(name, z):
+    import base64; t = json.dumps({"what": "baked light, zlib then base64", "data": base64.b64encode(z).decode()}); (OUT / f"{name}.json").write_text(t); return len(t)
+
 def capture():
     f = WORK / "capture.json"
     if "--no-capture" not in ARG:
@@ -646,7 +649,7 @@ def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO, COV=None, lifted=F
                     c = at[0][cid]; r = np.nonzero(U[:, 1] == cid)[0]; p = o.p[U[r, 0]]; x = c.x + .5 + (p @ c.U - c.lo[0]) / c.step[0]; y = c.y + .5 + (p @ c.W - c.lo[1]) / c.step[1]; uv[new[r]] = np.stack([np.clip(np.round(x / AW * 65535), 0, 65500), np.clip(np.round(y / AH * 65535), 0, 65500)], 1)
                 e["lm"] = [len(src), put(src.astype(np.uint32)), len(pt), put(pt.astype(np.uint32)), put(ni[pt].astype(np.uint32)), put(uv)]
             info["meshes"][o.key] = e
-        z = zlib.compress(bytes(blob), 9); (OUT / f"{part}.bin").write_bytes(z); info["bytes"] = len(blob); total += len(z); log(part, "range", info["R"], "vertex data", round(len(z) / 1e3), "kB", "picture", round((OUT / f"{part}.webp").stat().st_size / 1e3) if pic is not None else 0, "kB")
+        z = zlib.compress(bytes(blob), 9); pack(part, z); info["bytes"] = len(blob); total += len(z); log(part, "range", info["R"], "vertex data", round(len(z) / 1e3), "kB", "picture", round((OUT / f"{part}.webp").stat().st_size / 1e3) if pic is not None else 0, "kB")
     blob = bytearray(); ok = valid[first:]
     for id, (ax, sl) in grid.items():
         sl = slice(sl.start - first, sl.stop - first); n = [len(a) for a in ax]; g = G[:, sl].mean(0); g = grade(g, np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3).repeat(6, 0)).reshape(*n, 6, 3); o_ = ok[sl].reshape(*n, 6).mean(-1) > .7
@@ -654,7 +657,7 @@ def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO, COV=None, lifted=F
             if o_.all() or not o_.any(): break
             p = np.pad(g * o_[..., None, None], ((1, 1),) * 3 + ((0, 0),) * 2); m = np.pad(o_.astype(float), 1); s_ = sum(np.roll(p, d, a) for a in range(3) for d in (-1, 1))[1:-1, 1:-1, 1:-1]; c = sum(np.roll(m, d, a) for a in range(3) for d in (-1, 1))[1:-1, 1:-1, 1:-1]; new = ~o_ & (c > 0); g[new] = s_[new] / c[new][:, None, None]; o_ = o_ | new
         R = float(np.quantile(g, .998) * 1.1); idx["rooms"][id] = dict(o=[round(float(a[0]), 3) for a in ax], s=[round(float(a[1] - a[0]), 4) for a in ax], n=n, R=round(R, 4), at=len(blob)); blob.extend(enc(g, R).tobytes())
-    (OUT / "grid.bin").write_bytes(zlib.compress(bytes(blob), 9)); total += (OUT / "grid.bin").stat().st_size; strip = []; gloss = []
+    total += pack("grid", zlib.compress(bytes(blob), 9)); strip = []; gloss = []
     for id in PLAN["rooms"]: p = np.maximum(pan[id], 0); R_ = PLAN["rooms"][id]; p = grade(p, np.broadcast_to(np.array(((R_["x0"] + R_["x1"]) / 2, R_["y"] + 1.35, (R_["z0"] + R_["z1"]) / 2)), p.shape)); R = float(np.quantile(p, .999)); idx["panos"][id] = dict(R=round(R, 4), row=len(strip)); gloss.append((sheen(p), R)); strip.append(np.clip(np.round(np.cbrt(np.clip(p / R, 0, 1)) * 255), 0, 255).astype(np.uint8))
     a = np.concatenate(strip); Image.fromarray(a).save(OUT / "panos.webp", quality=92, method=6); idx["pano"] = [a.shape[1], strip[0].shape[0]]; g = np.concatenate([np.clip(np.round(np.cbrt(np.clip(p / R, 0, 1)) * 255), 0, 255).astype(np.uint8) for p, R in gloss]); Image.fromarray(g).save(OUT / "gloss.webp", quality=92, method=6); idx["gloss"] = [g.shape[1], gloss[0][0].shape[0]]; total += (OUT / "gloss.webp").stat().st_size; total += (OUT / "panos.webp").stat().st_size
     (OUT / "index.json").write_text(json.dumps(idx, separators=(",", ":"))); total += (OUT / "index.json").stat().st_size; log("light of the house written:", round(total / 1e6, 2), "MB,", QUALITY)

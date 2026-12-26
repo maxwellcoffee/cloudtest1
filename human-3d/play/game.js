@@ -15,7 +15,7 @@ const PLUGINS = ['moves', 'arms', 'audio', 'demons', 'fight', 'story', 'dog'];  
 const KEEP = 'two-in-the-desert', kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? undefined; } catch { return undefined; } }, forget = () => { try { localStorage.removeItem(KEEP); } catch { /* private window */ } };   // the day survives a closed tab
 
 async function fetchBytes(url, onPart) {   // real progress; the response may carry no length, so the known size is the fallback
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const total = +r.headers.get('content-length') || 14e6, rd = r.body.getReader(), parts = []; let n = 0;
+  let r; for (let n = 0; ; n++) { r = await fetch(url).catch(() => null); if (r?.ok || r?.status === 404 || n > 3) break; await new Promise(f => setTimeout(f, 400 * 2 ** n)); } if (!r?.ok) throw new Error(url + ' ' + (r?.status ?? 'offline')); const total = +r.headers.get('content-length') || 14e6, rd = r.body.getReader(), parts = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onPart(min(1, n / total)); }
   onPart(1); return new Blob(parts).arrayBuffer();
 }
