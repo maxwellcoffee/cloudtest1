@@ -1,6 +1,6 @@
 // South half of the living room: the orange couch, the cards on the table, the harp, the recliner, the cabinet, the sheepskin.
 import { applyWind, leafWeights } from '../wind.js';
-import { fur } from './fur.js';
+import { fur, strands } from './fur.js';
 const { sin, cos, PI, exp, min, max, abs, hypot, sqrt } = Math, W = -PI / 2, CX = 1.36, CZ = 2.54, CA = 112 * PI / 180, soft = t => t * t * (3 - 2 * t);
 export default {
   colliders: [
@@ -57,12 +57,18 @@ export default {
     { const hide = n => { let m = null; N(n)?.traverse(o => { if (o.isMesh) m ??= o; }); return m; }, grown = (n, o) => { const m = hide(n); if (m) fur(G, m, { root0: part.root, name: 'fur_' + n, ...o }); };
       const under = p => { const [sx, sz] = SEAT; return p.x > sx - .285 && abs(p.z - sz) < .285; }, cx = 4.98, cz = 2.545;   // the woven seat presses the wool flat
       const swirl = (x, z) => sin(x * 5.1 + 1.7 * sin(z * 4.3)) + .7 * sin(z * 7.9 - x * 3.1 + 2);
-      // the sheepskin: long creamy wool in thick locks, lying outwards and in slow swirls, parted deep between the lobes
-      grown('sheepskin', { len: .092, layers: 32, tuft: .030, lift: .74, lean: .95, grav: .25, gap: 1.05, wave: .012, tip: [240, 222, 182], root: [158, 130, 90], stain: [222, 196, 138], from: [.6, .3, -.5], comb: (p, n, f) => { const x = (p.x - cx) / .93, z = (p.z - cz) / .50, r = min(1.1, hypot(x, z * .9)), a = swirl(p.x, p.z) * 1.1; f.x = f.x * .5 + x * (.3 + r ** 5) + .42 * cos(a); f.z = f.z * .5 + z * (.3 + r ** 5) + .42 * sin(a); return under(p) ? .04 : 1 - .35 * min(1, r ** 7); } });
-      // the shaggy cushion: longer, softer, curly; it falls from a crown in the middle over the sides
-      grown('shag', { len: .125, layers: 40, tuft: .034, lift: .60, lean: 1.0, grav: .45, gap: .85, wave: .010, uneven: .30, tip: [252, 246, 224], root: [170, 150, 114], stain: [238, 222, 174], from: [.6, .3, -.5], comb: (p, n, f) => { const x = p.x - 5.26, z = p.z - .50, r = hypot(x, z) + .02, e = min(1, r / .20), a = swirl(p.x * 1.6, p.z * 1.6) * .8; f.x += x / r * (.25 + .75 * e) + .45 * (1 - .6 * e) * cos(a); f.z += z / r * (.25 + .75 * e) + .45 * (1 - .6 * e) * sin(a); return 1.05 - .15 * e; } });
+      const locks = (n, o) => { const m = hide(n); if (m) strands(G, m, { root0: part.root, name: 'hair_' + n, ...o }); };
+      // the sheepskin: long creamy wool in locks of very different length, lying in slow swirls every way, dark down at the roots, thinning out over the edge. A low dense pile below, single hairs above
+      const skin = (p, n, f) => { const x = (p.x - cx) / .93, z = (p.z - cz) / .50, r = min(1.1, hypot(x, z * .9)), a = swirl(p.x, p.z) * 2.2 + 2.4 * sin(p.x * 13 + 3 * sin(p.z * 11)); f.x = f.x * .7 + x * (.12 + .8 * r ** 6) + .62 * cos(a); f.z = f.z * .7 + z * (.12 + .8 * r ** 6) + .62 * sin(a); return under(p) ? .04 : 1; };
+      grown('sheepskin', { len: .058, layers: 12, tuft: .024, lift: .74, lean: .9, grav: .25, gap: .9, wave: .016, tip: [214, 194, 154], root: [120, 98, 66], stain: [196, 170, 118], from: [.6, .3, -.5], comb: skin });
+      locks('sheepskin', { n: 20000, per: 15, len: .088, vary: .42, spread: .017, width: .0015, seg: 4, curl: .011, lift: .60, lean: .95, grav: .30, pull: .72, stray: .10, tip: [247, 232, 200], root: [140, 114, 76], stain: [226, 200, 148], comb: skin, floor: .012 });
+      // the shaggy cushion: hair two hands long, messy, falling from a crown in the middle and hanging over its sides, bright where the sun reaches it
+      const shag = (p, n, f) => { const x = p.x - 5.26, z = p.z - .50, r = hypot(x, z) + .02, e = min(1, r / .22), a = swirl(p.x * 1.6, p.z * 1.6) * 1.4 + 1.8 * sin(p.x * 19 + p.z * 13); f.x += x / r * (.15 + .85 * e) + .55 * (1 - .55 * e) * cos(a); f.z += z / r * (.15 + .85 * e) + .55 * (1 - .55 * e) * sin(a); return 1; };
+      grown('shag', { len: .055, layers: 12, tuft: .028, lift: .60, lean: 1.0, grav: .45, gap: .8, wave: .014, tip: [250, 244, 224], root: [168, 150, 116], stain: [238, 226, 190], from: [.6, .3, -.5], comb: shag });
+      locks('shag', { n: 13000, per: 18, len: .125, vary: .38, spread: .018, width: .0022, seg: 6, curl: .013, lift: .42, lean: .85, grav: .95, pull: .78, stray: .05, bright: 1.16, tip: [255, 254, 246], root: [190, 172, 138], stain: [246, 236, 206], comb: shag, floor: .035 });
       grown('seatfur', { len: .050, layers: 16, tuft: .026, lift: .8, lean: .7, grav: .4, tip: [226, 212, 182], root: [146, 124, 92] });
-      nap('chairthrow', 4, .012, (P, Q, i) => { const x = P[i] - 3.57, z = P[i + 2] - 2.42, k = .616 * x + .788 * z; return Q[i + 1] > .25 || (.616 * Q[i] + .788 * Q[i + 2]) * (k > -.27 && P[i + 1] > .4 ? -1 : 1) < .15; }); }
+      // the plush throw on the yellow chair: short thick nap, one warm tone
+      grown('chairthrow', { len: .014, layers: 9, tuft: .011, lift: .95, lean: .45, grav: .30, gap: .22, wave: .006, hair: .6, uneven: .30, hide: .9, dark: .80, tip: [240, 231, 214], root: [216, 205, 185], stain: [232, 222, 203], from: [-.5, .6, -.4] }); }
 
     // the woven panel hangs on the front door and swings with it
     const cloth = N('door_textile'); let tries = 0; const hang = () => { const d = H.parts.shell?.node('front_door'); if (!cloth || !d) return tries++ < 5; H.group.updateMatrixWorld(true); const r = d.rotation.y; d.rotation.y = d.userData.rest ?? 0; d.updateMatrixWorld(true); d.attach(cloth); d.rotation.y = r; return false; };

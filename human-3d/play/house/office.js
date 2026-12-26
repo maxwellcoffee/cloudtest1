@@ -8,7 +8,7 @@ export default {
   colliders: [
     { x: -5.75, z: 1.30, w: 1.48, d: 1.42, h: 2.4 }, { x: -6.12, z: 2.76, w: 2.20, d: 1.46, h: .72 },                       // closet, bed
     { x: -5.58, z: 3.64, w: .96, d: .17, h: 1.94 }, { x: -5.12, z: 4.2, w: .08, d: 1.0, h: 1.94 },                          // the two screens
-    { x: -6.20, z: 4.46, w: 1.88, d: .94, h: .30 }, PILE, CHAIR, { x: -8.44, z: 4.74, w: .50, d: .30, h: .76 },             // pink mattress, futons, chair, heater
+    { x: -6.20, z: 4.46, w: 1.88, d: .94, h: .30 }, PILE, CHAIR, { x: -8.58, z: 4.74, w: .50, d: .30, h: .76 },             // pink mattress, futons, chair, heater
     { x: -9.23, z: 1.14, w: .62, d: .50, h: .82 }, { x: -9.29, z: 2.18, w: .50, d: 1.52, h: .92 }, { x: -8.97, z: 1.80, w: .18, d: .62, h: .62 },   // red cabinets, lap board
     { x: -9.15, z: 3.96, w: .78, d: 1.94, h: DESK + .02 }                                                                    // desk
   ],

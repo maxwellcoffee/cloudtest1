@@ -118,9 +118,9 @@ def altar():
     q_ = np.concatenate(k.rest); sx, sz = cut_(q_[:, 0], q_[:, 1]); k.L = [np.where(np.abs(ks) + np.abs(kc) > 0, np.hypot(sx[c[:, 0]] - sx[c[:, 1]], sz[c[:, 0]] - sz[c[:, 1]]), L) for c, L, ks, kc in zip(k.c, k.L, k.ks, k.kc)]
     F_ = k.run(solids, 2.8, CACHE, "altar", thick=.0066, dist=.002, mu=.5, damp=1.5, ver=2)[0]; F_ = D.gsmooth(F_, 4)
     G = D.resample(F_, 84, 138, 2); px = (1024, 640); size = (B, A); x_, y_ = np.meshgrid((np.arange(px[1]) + .5) / px[1] * B, (np.arange(px[0]) + .5) / px[0] * A)
-    fine = D.creases(*px, size, 210, (.03, .22), (.0016, .0050), .20, 3, bend=5) + D.hem(*px, size, "rbt", .011, .0011, .0011, 4)   # crumples from the cupboard, a narrow sewn hem
+    fine = D.creases(*px, size, 150, (.05, .22), (.0024, .0050), .11, 3, bend=5) + D.hem(*px, size, "rbt", .011, .0011, .0011, 4)   # crumples from the cupboard, a narrow sewn hem
     for q, t, d_ in ((.33, 0, 1), (.655, 0, -1), (.27, 1, 1), (.50, 1, -1), (.73, 1, 1)): e = ((x_ / B if t == 0 else y_ / A) - q) * (B if t == 0 else A) + .0025 * np.sin(y_ * 9 + x_ * 7 + q * 9); fine += .0006 * d_ * np.exp(-(e / .0042) ** 2) * (.55 + .45 * D.slow(*px, 60, int(q * 99)))   # and the lines where it lay folded
-    op = D.seen(F_, reach=.16, rays=40); th = D.threads(*px, size, .0016, .011, .3, 4, .012) * D.up(D.lie(F_, (.55, .35, .75), .20), *px); edge = np.minimum(np.minimum(B - x_, y_), A - y_); th = th * (1 - .10 * np.exp(-((edge - .011) / .0012) ** 2)) * np.where(edge < .010, .965, 1) * (1 + .13 * np.exp(-edge / .05) * (D.up(F_[..., 1], *px) < TOP - .10))   # the doubled hem is a shade fuller, one layer near it lets a little light through
+    op = D.seen(F_, reach=.16, rays=40); th = D.threads(*px, size, .0016, .011, .3, 4, .012) * D.up(D.lie(F_, (.55, .35, .75), .07), *px); edge = np.minimum(np.minimum(B - x_, y_), A - y_); th = th * (1 - .10 * np.exp(-((edge - .011) / .0012) ** 2)) * np.where(edge < .010, .965, 1) * (1 + .13 * np.exp(-edge / .05) * (D.up(F_[..., 1], *px) < TOP - .10))   # the doubled hem is a shade fuller, one layer near it lets a little light through
     m = mat("altar_cloth", rough=.86, image=image("altar_c", D.dyed((240, 170, 190), op, th * (1 - .16 * D.cavity(fine, size, (.004, .012), (.0006, .0018))), .85, (.12, .85, .62), px)), normal=image("altar_n", D.folds_down(F_, G, px, fine + D.weave(*px, size, .0034, .00006, 6), size, 1.), True), two=True); c = D.sheet("altar_cloth", D.B(G), m, thick=.0022, lip=1, back=.007, crisp=True); log("cloth", G.reshape(-1, 3).min(0).round(3), G.reshape(-1, 3).max(0).round(3), "open", op.min().round(2), op.mean().round(2))
     return c
 
@@ -327,8 +327,7 @@ def doors():   # strikes on the jambs, latches in the door edges, and a small th
 
 def wear():
     """the passage everybody squeezes through with bags and a hoover: scuffed skirting, bare spots low on the door casings, on both faces"""
-    X.skirt((-6.40, -1.519), (-5.12, -1.519), .16, (0, 1), matte, 21, per=1.3)
-    for k, (x, a) in enumerate(((-6.502, 1), (-7.318, -1))): X.edge_wear(x, -1.511, (a, 0), (0, 1), .17, 1.25, matte, 30 + k, 9); X.edge_wear(x, -1.689, (a, 0), (0, -1), .17, 1.1, matte, 34 + k, 7)
+    return      # small dark chips and scuffs on white paint broke up into dashed pixels from the side; the woodwork stays clean and white
 # ---------------------------------------------------------------- all of it
 altar(); log("altar"); altar_things(); log("altar things"); print_(); flower(); scroll(); log("walls"); laundry(); log("laundry"); robe(); bag(); lamp(); switch(); doors(); wear(); log("all")
 VIEWS = {"door": ((-4.95, 1.80, -.80), (-7.5, 1.02, -.28), 74), "altar": ((-6.62, 1.68, -.36), (-7.5, 1.02, -.32), 66), "close": ((-6.95, 1.18, -.34), (-7.5, .94, -.33), 40), "scroll": ((-6.0, 1.62, .15), (-5.75, 1.10, -1.53), 66), "north": ((-6.95, 1.75, .30), (-5.95, .85, -1.55), 70), "south": ((-6.35, 1.65, -1.25), (-6.2, 1.10, .55), 78), "west": ((-6.2, 1.70, -.35), (-7.53, 1.45, .12), 60), "basket": ((-5.75, 1.45, -.55), (-5.58, .5, -1.32), 50), "bag": ((-5.9, 1.2, -.5), (-5.5, .75, .5), 60), "shell": ((-7.02, 1.10, -.34), (-7.42, .86, -.335), 40)}

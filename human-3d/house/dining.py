@@ -108,8 +108,26 @@ def atlas(n=1024):
     d.polygon([(12, 470), (100, 330), (150, 400), (190, 350), (244, 470)], fill=(110, 60, 82)); d.ellipse([150, 280, 200, 330], fill=(250, 226, 160)); d.ellipse([320, 310, 390, 385], fill=(188, 40, 58)); d.ellipse([378, 310, 448, 385], fill=(188, 40, 58)); d.polygon([(326, 368), (442, 368), (384, 446)], fill=(188, 40, 58)); out[:h, h:] = np.asarray(q, np.float32)[::-1] / 255; return out
 
 # ---------------------------------------------------------------- materials
-yel = mat("vinyl_yellow", (.86, .585, .0025), .36, normal=image("grain", grain(), True), scale=9); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=bpy.data.images["grain"], scale=9)
-for m_, k_ in ((yel, .28), (wht, .30)): [setattr(n.inputs["Strength"], "default_value", k_) for n in m_.node_tree.nodes if n.type == "NORMAL_MAP"]   # smooth vinyl: the grain only just breaks the highlight
+def chair_relief(W_=1024, H_=512):
+    """how the yellow vinyl is drawn in along its seams. Upper half: the shell, u from arm front to arm front, v up the inside, over the roll, down to the seam. Lower half: the seat, u round its edge, v from its foot to the middle"""
+    from scipy.ndimage import gaussian_filter as gf
+    r = np.random.default_rng(21); h = np.zeros((H_, W_)); M = H_ // 2; px, ps, pt = 1.42 / W_, .62 / (M * .92), .46 / (M * .92); u = np.arange(W_) + .5
+    def pull(y0, sgn, n, reach, deep, w, base, per=False, where=None):       # tucks that start at a seam (row y0), run away from it (sgn) and fade; no two alike
+        for _ in range(n):
+            x = r.uniform(0, W_) if where is None else np.clip(r.normal(*where), 6, W_ - 6); L = reach * r.lognormal(0, .55); k = w * r.uniform(.6, 1.6); d = deep * r.uniform(.35, 1.25); bend = r.normal(0, 7); jj = np.arange(max(2, int(L * 2.4)))
+            for j in jj:
+                y = y0 + sgn * j
+                if not base <= y < base + M: break
+                t = j / L; dx = u - x - bend * t * t; dx = (dx + W_ / 2) % W_ - W_ / 2 if per else dx; h[y] += d * np.exp(-t * t * 1.6) * (1 - math.exp(-j / 1.5)) * (np.exp(-(dx / k) ** 2) - .55 * np.exp(-((dx - k * 1.5) / (k * 1.1)) ** 2))
+    sy = lambda v: M + int(M * (.04 + .92 * v)); ty = lambda v: int(M * (.04 + .92 * v))
+    pull(sy(.985), -1, 96, 15, .00075, 3.6, M); pull(sy(.66), 1, 30, 16, .0005, 5.5, M); pull(sy(.02), 1, 44, 24, .0008, 5, M)
+    for c in (.31, .69): pull(sy(.70), 1, 13, 34, .0011, 6, M, where=(c * W_, 34)); pull(sy(.60), -1, 9, 60, .0009, 9, M, where=(c * W_, 40))      # the vinyl gathers where the round back turns into the arms
+    pull(ty(.36), 1, 120, 13, .00075, 3.6, 0, True); pull(ty(.30), -1, 70, 8, .0005, 3.4, 0, True)
+    for c in (.02, .72, .985, .70): pull(ty(.36), 1, 9, 40, .0012, 6, 0, True, where=(c * W_ % W_, 16))
+    big = gf(r.normal(0, 1, (H_, W_)), (15, 26), mode="wrap"); h += big / np.abs(big).max() * .0014; fine = gf(r.normal(0, 1, (H_, W_)), (.8, 1.3), mode="wrap"); h += fine / fine.std() * .000010
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px); gy = np.gradient(h, axis=0); gy[M:] /= ps; gy[:M] /= pt; gx[M:, [0, -1]] = 0; flat = np.zeros(H_, bool); flat[int(M * .975):int(M * 1.03)] = True; gx[flat] = gy[flat] = 0; q = np.stack([-gx, -gy, np.ones_like(h)], -1); q /= np.linalg.norm(q, axis=-1, keepdims=True); return (q * .5 + .5).astype(np.float32)
+yel = mat("vinyl_yellow", (.86, .585, .0025), .36, normal=image("creases", chair_relief(), True)); wht = mat("vinyl_white", (.74, .70, .60), .42, normal=image("grain", grain(), True), scale=9)
+for m_, k_ in ((yel, 1.), (wht, .30)): [setattr(n.inputs["Strength"], "default_value", k_) for n in m_.node_tree.nodes if n.type == "NORMAL_MAP"]   # smooth vinyl: the grain only just breaks the highlight
 lam = mat("laminate", (.62, .455, .265), .22); edge = mat("edge", (.80, .50, .008), .30); blk = mat("lacquer", (.010, .009, .010), .22); scr = mat("screen", rough=.28, image=image("screen", screen_art()))
 fan = mat("straw", rough=.85, image=image("straw", straw_art())); sil = mat("silk", rough=.48, image=silk_img, two=True); prt = mat("print", rough=.8, image=image("print", atlas()), two=True)
 met = mat("steel", (.62, .60, .57), .25, 1); glass = mat("jar_glass", (.86, .93, .92), .06, alpha=.22); cry = mat("crystal", (.92, .95, 1.), .05, alpha=.62, emit=(1, .82, .55, .0001)); mir = mat("mirror", (.80, .72, .60), .06, 1); gilt = mat("gilt", (.36, .19, .062), .45, .55)
@@ -152,6 +170,8 @@ def rumple(o, amp, f, seed=0):
 
 chair_a, chair_b = [], []
 # ---------------------------------------------------------------- the yellow barrel chairs
+def flat_uv(o):
+    o.data.uv_layers or o.data.uv_layers.new(name="UVMap"); d = o.data.uv_layers.active.data; d.foreach_set("uv", np.full(len(d) * 2, .5, np.float32)); return o
 def chair(x, z, ry):
     """local frame: front looks +z; built around the origin on the floor, then moved"""
     M = Matrix.Translation(P(x, F, z)) @ Matrix.Rotation(math.radians(ry), 4, "Z"); parts = []; N = 46
@@ -168,19 +188,24 @@ def chair(x, z, ry):
         sec = [(0, lowI + (h - .045 - lowI) * q_, float(np.interp(q_, (0, .38, .76, 1), (0, .010, .012, .004)))) for q_ in np.linspace(0, 1, 11)] + [(-.004, h - .018, 0)] + [(T / 2 - (T / 2 + .006) * cos(t), h - .012 + .026 * sin(t), 0) for t in (.5, 1.1, 1.75, 2.4)] + [(T + .008, h - .030, 0), (T + .009, h - .058, 0), (T + .004, h - .078, 0), (T - .004, h - .082, 0), (T - .001, h - .092, 0), (T, lowO + (h - lowO) * .55, .004), (T - .010, lowO + (h - lowO) * .25, 0), (T - .022, lowO + .03, -.006), (T - .026, lowO, 0)]
         for o, y, puff in sec: k = (y - lowI) / (h - lowI); q = p + n * (o + (-puff if o < T * .4 else puff) + lean * max(0, k) * (1.0 if abs(s) < .5 else 1 - ss(.5, .95, abs(s)) * .8)); q.x *= 1 - .17 * float(ss(.53, .80, y)); row.append(bm.verts.new((q.x, q.y, y)))
         rows.append(row)
+    vs_ = np.array([0.] + [(rows[N // 2][j + 1].co - rows[N // 2][j].co).length for j in range(20)]).cumsum(); vs_ /= vs_[-1]
     for i in range(N):
-        for j in range(len(rows[0]) - 1): f = bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])); f.material_index = 1 if j >= 20 else 0; [setattr(l[uv], "uv", (a * .035, l.vert.co.z)) for l, a in zip(f.loops, (i, i + 1, i + 1, i))]
+        for j in range(len(rows[0]) - 1): f = bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])); f.material_index = 1 if j >= 20 else 0; [setattr(l[uv], "uv", (a * .035, l.vert.co.z) if j >= 20 else (a / N, .5 + .5 * (.04 + .92 * vs_[j + b]))) for l, a, b in zip(f.loops, (i, i + 1, i + 1, i), (0, 0, 1, 1))]
     for row in (rows[0], rows[-1]):                                                        # arm fronts, slightly pillowed
         c = sum((v.co for v in row), Vector()) / len(row); c.z -= .02; cv = bm.verts.new(c + Vector((0, -.012, 0))); mid = [bm.verts.new(v.co.lerp(c, .16) + Vector((0, -.010, 0))) for v in row]; L = len(row)
-        for j in range(L): k = (j + 1) % L; f = bm.faces.new((row[j], row[k], mid[k], mid[j])); g = bm.faces.new((mid[j], mid[k], cv)); [setattr(l[uv], "uv", (l.vert.co.x, l.vert.co.z)) for q in (f, g) for l in q.loops]
+        for j in range(L): k = (j + 1) % L; f = bm.faces.new((row[j], row[k], mid[k], mid[j])); g = bm.faces.new((mid[j], mid[k], cv)); [setattr(l[uv], "uv", (.5, .5)) for q in (f, g) for l in q.loops]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new("shell"); bm.to_mesh(me); me.shade_smooth(); me.materials.append(yel); me.materials.append(wht); o = bpy.data.objects.new("chair_shell", me); bpy.context.collection.objects.link(o); o = subsurf(o, 1); parts.append(o)
-    piping = lambda pts, closed=False, r=.0045: parts.append(tube("piping", [(q[0], q[2], -q[1]) for q in pts], r, yel, 6, closed, res=2)); lo = [tuple(r[-1].co) for r in rows]; piping([(a, b, c + .004) for a, b, c in lo[::2]], r=.008); piping([tuple(r[20].co) for r in rows[::2]], r=.004)
+    piping = lambda pts, closed=False, r=.0045: parts.append(flat_uv(tube("piping", [(q[0], q[2], -q[1]) for q in pts], r, yel, 6, closed, res=2))); lo = [tuple(r[-1].co) for r in rows]; piping([(a, b, c + .004) for a, b, c in lo[::2]], r=.008); piping([tuple(r[20].co) for r in rows[::2]], r=.004)
     for row in (rows[0], rows[-1]): piping([(v.co.x, v.co.y - .004, v.co.z) for v in row[::2]] + [(row[-1].co.x, row[-1].co.y - .004, row[-1].co.z)])
     bm.free()
     # seat: a boxy cushion that follows the shell
-    out = [U(s, .262, .232, .262)[0] for s in np.linspace(-1, 1, 34)]; out = [Vector((q.x, -q.y, 0)) for q in out]; a, b = out[-1], out[0]; out += [a.lerp(b, t) + Vector((0, -.018 * sin(pi * t), 0)) for t in np.linspace(.06, .94, 12)]; ctr = Vector((0, 0, 0)); bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); prof = [(.90, .314), (.985, .320), (1., .336), (1., .372), (.988, .378), (1.002, .386), (1.004, .415), (.995, .436), (.97, .447), (.86, .459), (.6, .468), (.3, .470)]; R = [[bm.verts.new((q.x * k, q.y * k, y)) for q in out] for k, y in prof]; L = len(out); cv = bm.verts.new((0, 0, .470)); cb = bm.verts.new((0, 0, .314))
+    out = [U(s, .262, .232, .262)[0] for s in np.linspace(-1, 1, 34)]; out = [Vector((q.x, -q.y, 0)) for q in out]; a, b = out[-1], out[0]; out += [a.lerp(b, t) + Vector((0, -.018 * sin(pi * t), 0)) for t in np.linspace(.06, .94, 12)]; ctr = Vector((0, 0, 0)); bm = bmesh.new(); uv = bm.loops.layers.uv.new("UVMap"); prof = [(.90, .314), (.985, .320), (1., .336), (1., .372), (.988, .378), (1.002, .386), (1.004, .415), (.995, .436), (.97, .447), (.90, .456), (.76, .462), (.56, .462), (.34, .460), (.14, .459)]; R = [[bm.verts.new((q.x * k, q.y * k, y)) for q in out] for k, y in prof]; L = len(out); cv = bm.verts.new((0, 0, .459)); cb = bm.verts.new((0, 0, .314))
     for j in range(len(R) - 1): [bm.faces.new((R[j][i], R[j][(i + 1) % L], R[j + 1][(i + 1) % L], R[j + 1][i])) for i in range(L)]
-    [bm.faces.new((R[-1][i], R[-1][(i + 1) % L], cv)) for i in range(L)]; [bm.faces.new((R[0][(i + 1) % L], R[0][i], cb)) for i in range(L)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); uvbox(bm); parts.append(from_bm("seat", bm, yel)); piping([(q.x * 1.003, q.y * 1.003, .440) for q in out[33:] + out[:1]], r=.0045); piping([(q.x * 1.003, q.y * 1.003, .380) for q in out[33:] + out[:1]], r=.0045)
+    [bm.faces.new((R[-1][i], R[-1][(i + 1) % L], cv)) for i in range(L)]; [bm.faces.new((R[0][(i + 1) % L], R[0][i], cb)) for i in range(L)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); sl = np.array([0.] + [math.hypot((k1 - k0) * .25, y1 - y0) for (k0, y0), (k1, y1) in zip(prof, prof[1:])]).cumsum(); sl = np.r_[sl, sl[-1] + .035] / (sl[-1] + .035); bm.verts.index_update(); ix_ = {q: (j, i) for j, w_ in enumerate(R) for i, q in enumerate(w_)}; ix_[cv] = (len(R), None); ix_[cb] = (0, None)
+    for f in bm.faces:
+        I = [ix_[l.vert] for l in f.loops]; js = [i for _, i in I if i is not None]; hi = max(js) == L - 1 and min(js) == 0
+        for l, (j, i) in zip(f.loops, I): l[uv].uv = ((sum((q + L if hi and q == 0 else q) for q in js) / len(js) if i is None else L if hi and i == 0 else i) / L, .5 * (.04 + .92 * sl[j]))
+    parts.append(from_bm("seat", bm, yel)); piping([(q.x * 1.003, q.y * 1.003, .440) for q in out[33:] + out[:1]], r=.0045); piping([(q.x * 1.003, q.y * 1.003, .380) for q in out[33:] + out[:1]], r=.0045)
     # tapered white legs on casters
     for sx in (-1, 1):
         for sz in (-1, 1):
@@ -271,7 +296,7 @@ def snack(x, z, ry, w=.150, h=.115):      # foil-lined paper bag, half empty, ly
     o = grid("snack", w, h, 26, 20, vc, (0, 0, 0), 0); q = [o]; n1 = fbm(21, 27, 4, 3, 71); n2 = fbm(21, 27, 9, 2, 72); v = np.array([k.co for k in o.data.vertices]); u, t = v[:, 0] / w * 2, v[:, 1] / h * 2; i = np.clip(((u + 1) * 13).round().astype(int), 0, 26); j = np.clip(((t + 1) * 10).round().astype(int), 0, 20); e = np.clip((1 - np.abs(u) ** 6) * (1 - np.abs(t) ** 4), 0, 1); y = .002 + e ** .7 * (.036 + .005 * n1[j, i] + .0022 * n2[j, i] + .0018 * np.sin(u * 26 + 3 * t)) * (1 - .45 * np.clip(u, 0, 1)); v[:, 2] = np.maximum(y, .0015); v[:, 0] += .004 * n2[j, i]; v[:, 1] *= 1 - .10 * np.abs(u) ** 3; [setattr(k, "co", c) for k, c in zip(o.data.vertices, v)]
     co = tint(o, (.5, .3, .2)).data.color_attributes["Col"]; li = np.array([l.vertex_index for l in o.data.loops]); a, b = u[li, None], t[li, None]; c = np.where(np.abs(a) > .86, (.62, .60, .56), np.where(np.abs(b + .1) < .34, (.70, .58, .40), (.44, .16, .055))); c = np.where((np.hypot(a - .25, b + .1) < .27), (.30, .16, .06), c); co.data.foreach_set("color", np.c_[c * (1 + .12 * n1[j, i][li, None]), np.ones(len(c))].astype(np.float32).ravel()); o.matrix_world = Matrix.Translation(P(tx(x), TOP + .0004, tz(z))) @ Matrix.Rotation(math.radians(ry), 4, "Z"); return o
 snack(.215, .075, 28)
-for x, z, s, c in [(.02 + rng.normal(0, .16), -.05 + rng.normal(0, .20), rng.uniform(.0009, .0024), ((.42, .24, .09), (.55, .38, .18), (.20, .10, .04))[rng.integers(3)]) for _ in range(34)]: math.hypot(x + .27, z + .24) > .17 and tint(ball("crumb", s, (tx(x), TOP + s * .55, tz(z)), vc, 1, (1.2, .7, .9), rng.uniform(0, 360)), c)
+for x, z, s, c in [(.02 + rng.normal(0, .16), -.05 + rng.normal(0, .20), rng.uniform(.0009, .0024), ((.42, .24, .09), (.55, .38, .18), (.20, .10, .04))[rng.integers(3)]) for _ in range(12)]: math.hypot(x + .27, z + .24) > .17 and tint(ball("crumb", s, (tx(x), TOP + s * .55, tz(z)), vc, 1, (1.2, .7, .9), rng.uniform(0, 360)), c)
 tint(cyl("cork", .011, .028, (tx(-.300), TOP + .011, tz(-.420)), vc, n=12, rz=90, base=False), (.42, .27, .14)); tint(tube("band", [(tx(-.20) + .024 * cos(t) * (1 + .3 * sin(2 * t)), TOP + .0016, tz(-.47) + .019 * sin(t)) for t in np.arange(12) * pi / 6], .0010, vc, 5, True, res=2), (.50, .22, .08))
 def pouch(x, z, ry, L=.30, nu=30, nv=24):
     """a long soft bag lying open: a sagging tube, slit along the top, with a metal zip on each lip"""

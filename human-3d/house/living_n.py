@@ -5,6 +5,7 @@ Run: bash $S/run.sh v/bin/python -u .../house/living_n.py            (export)
 """
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
+import things as TH
 from PIL import Image as PI, ImageDraw, ImageFilter
 from scipy.ndimage import zoom, gaussian_filter
 ARG = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a); DRAFT = "draft" in sys.argv; WANT = ARG.get("groups", "").split(",") if ARG.get("groups") else None
@@ -400,7 +401,7 @@ def music():
     knobs(L, np.linspace(.08, .28, 6), [-.128], .0707, .006); [L.append(tint(box("fader", .006, .008, .012, (-.12 + k * .016, .0465, .066 + r.uniform(-.008, .008)), matte, bevel=.001, seg=1), LH("e2e2e2"))) for k in range(9)]
     W1, B1 = keyboard(L, w - .05, .108, .042, .122, 22); W2, B2 = keyboard(L, .40, .062, .0705, -.066, 19, 2); at = (.455, LY, -2.98); group([*L, *W2, *B2], at, 86); group([*W1, *B1], at, 86); ix("synth", *L, *W2, *B2); o = ix("synth_keys", *W1, *B1)
     # white studio monitor with the yellow cone, facing east
-    M = Matrix.Translation(P(.38, LY, -2.35)) @ Matrix.Rotation(math.radians(80), 4, "Z"); S = [tint(cyl("well", .071, .03, (0, .125, .1351 - .030), matte, rx=90, n=30, bevel=0, base=False), LH("101012")), tint(box("spk", .245, .375, .27, (0, 0, 0), gloss, bevel=.022, seg=4), LH("eceef2")), tint(put(lathe("ring", [(.085, 0), (.082, .009), (.074, .011), (.070, .008), (.070, 0)], (0, 0, 0), gloss, 40), (0, .125, .1345), rx=90), LH("1b1b1d")), tint(cyl("tw", .034, .010, (0, .285, .132), gloss, rx=90, n=28, bevel=.003, base=False), LH("202022")), tint(ball("dome", .015, (0, .285, .134), gloss, 2, (1, 1, .6)), LH("0e0e10")), tint(box("port", .115, .017, .010, (0, .030, .131), matte, bevel=.004), LH("0a0a0b")), tint(box("led", .012, .006, .006, (.0, .222, .1345), gloss, bevel=.001, seg=1), LH("dfe3ea"))]
+    M = Matrix.Translation(P(.38, LY, -2.35)) @ Matrix.Rotation(math.radians(80), 4, "Z"); S = [tint(cyl("well", .071, .03, (0, .125, .1351 - .030), matte, rx=90, n=30, bevel=0, base=False), LH("101012")), TH.monitor(.245, .375, .27, gloss, LH("eceef2")), tint(put(lathe("guide", [(.047, 0), (.0455, .0022), (.043, .0014), (.030, -.0060), (.0165, -.0095), (.0165, -.002)], (0, 0, 0), gloss, 36), (0, .285, .1352), rx=90), LH("161618")), tint(box("name", .040, .0045, .0012, (.052, .058, .1350), gloss, bevel=0), LH("8d8f94")), tint(put(lathe("ring", [(.085, 0), (.082, .009), (.074, .011), (.070, .008), (.070, 0)], (0, 0, 0), gloss, 40), (0, .125, .1345), rx=90), LH("1b1b1d")), tint(ball("dome", .0150, (0, .285, .1280), gloss, 2, (1, 1, .55)), LH("3a3a3e")), tint(box("port", .115, .017, .010, (0, .030, .131), matte, bevel=.004), LH("0a0a0b")), tint(box("led", .012, .006, .006, (.0, .222, .1345), gloss, bevel=.001, seg=1), LH("dfe3ea"))]
     cone = lathe("cone", [(.0715, .006), (.067, .0085), (.060, .006), (.026, .0015), (.022, .0045), (0, .004)], (0, 0, 0), gloss, 36); me = cone.data; tint(cone, LH("e6cf1e")); a = me.color_attributes["Col"].data
     for p in me.polygons:
         q = math.hypot(p.center.x, p.center.y); c = "171719" if q < .024 or q > .060 else "e4cd1a"

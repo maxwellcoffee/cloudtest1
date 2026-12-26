@@ -4,7 +4,7 @@ from kit import *
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
-import drape as D
+import drape as D, things as TH
 start("movement"); F = room("movement")["y"]; N = -4.93; W = -4.93; rng = np.random.default_rng(7)
 lin = lambda h: tuple(((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)); rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 
@@ -46,8 +46,11 @@ def rooster():  # a small oil sketch: a guide picture, then a few thousand brush
         for _ in range(count):
             x, y = r.random() * n, r.random() * h; c = guide[int(y), int(x)] * (1 + r.normal(0, .07)) + r.normal(0, 5, 3); a = ang[int(y), int(x)] + r.normal(0, .5) + (1.2 if y < .5 * h else .3); dx, dy = np.cos(a) * ln / 2, np.sin(a) * ln / 2; d.line([(x - dx, y - dy), (x + dx, y + dy)], fill=tuple(int(q) for q in np.clip(c, 0, 255)), width=int(wd * (.6 + .7 * r.random())))
     a = np.asarray(out).astype(float)[::-1] / 255; return (a * .86 + a.mean(-1, keepdims=True) * .14) * .93
-def basket():
-    n = 256; k = 8; Y, X = np.meshgrid(np.arange(n) / n * k, np.arange(n) / n * k, indexing="ij"); fy, fx = Y % 1, X % 1; odd = (np.floor(X) + np.floor(Y)) % 2; a = np.where(odd > 0, np.sin(fy * np.pi) * (.6 + .4 * np.sin(fx * np.pi)), np.sin(fx * np.pi) * (.6 + .4 * np.sin(fy * np.pi))); return ramp(np.clip(a * .8 + .25 * noise(n, n, 40, 40, 41, 2), 0, 1), [(0, "1c1410"), (.4, "57412f"), (1, "9a7d5d")])
+def basket(n=512):   # half a metre of dark seagrass, plaited by hand: no two strands alike, gaps you look through, pale worn backs. Repeats once round the basket
+    r = np.random.default_rng(41); K, J = 34, 17; Y, X = np.meshgrid(np.arange(n // 2) / (n // 2), np.arange(n) / n, indexing="ij"); wob = lambda s_: gaussian_filter(np.random.default_rng(s_).normal(0, 1, (n // 2, n)), (9, 14), mode="wrap") * 22; x, y = X * K + wob(1) * .30, Y * J + wob(2) * .34; out = np.zeros((n // 2, n, 3)) + np.array([.105, .074, .052]); i, j = np.floor(x).astype(int), np.floor(y).astype(int); fx, fy = x - i, y - j; i %= K; j = np.clip(j, 0, J - 1); g = r.random((J, K, 6)); gc = g[j, i]
+    for over in (0, 1):                      # the strands that go under first, then the ones on top
+        up = ((i + j) % 2 == over); a, b = (fx, fy) if over else (fy, fx); w = .40 + .13 * gc[..., 0]; off = (b - .5 - .16 * (gc[..., 1] - .5)) / w; body = np.clip(1 - np.abs(off) ** 3, 0, 1); hump = np.sin(np.pi * np.clip(a, 0, 1)) ** .6; fib = .82 + .18 * np.sin(off * 9 + gc[..., 2] * 9 + a * 3 * (gc[..., 3] - .5)); tone = .62 + .50 * gc[..., 4] ** 1.6; col = np.array([.50, .385, .27]) * tone[..., None] * (1 - .25 * gc[..., 5:6] * np.array([.1, .5, .9])); q = np.clip(body * 2.2, 0, 1) * up * (gc[..., 0] > .06); out = out * (1 - q[..., None]) + col * ((.40 + .60 * body * hump) * fib)[..., None] * q[..., None]
+    return np.clip(out, 0, 1)
 # spines: 64 columns by 4 rows of invented, wordless book backs; row 0 also holds paper
 CC, CR, AT = 48, 4, 1024
 def spines(cols):
@@ -59,21 +62,21 @@ def spines(cols):
     words = "WATER,GARDEN,STONES,HERBAL,ATLAS,WEAVING,DANCE,COLOR,BIRDS,TREES,LIGHT,BREATH,STRETCH,POEMS,DREAMS,SEWING,SKY MAPS,DESERT PLANTS,NIGHT WALKS,FOLDING PAPER,CLAY AND FIRE,MOON CALENDAR,Small Rooms,The Quiet Hour,Letters Home,Salt Road,Soup and Bread,Wild Honey,Rain Book,Old Songs,How to Rest,String Figures,Wool,Natural Dyes,The Open Hand,Seeds,Masks,Rivers,Tea,Bones and Joints,Paper Moon,Kites".split(",")
     im = Image.new("RGB", (AT, AT), "#e9e1cf"); d = ImageDraw.Draw(im); r = np.random.default_rng(9); cw, ch = AT / CC, AT / CR; W_, H_ = 128, 1536; T_ = lambda q: tuple(int(v) for v in np.clip(q, 0, 255)); last = None; order = list(r.permutation(len(words)))
     for i, c in enumerate(cols):
-        c = np.array(c) * 255; L = float(c @ (.21, .72, .07)); pale = L > 128; ink = c * .22 if pale else np.clip(c * .35 + 160, 0, 236); alt = np.clip(c * (.62 if pale else 1.7) + r.normal(0, 26, 3), 14, 245); gilt = np.array((196, 164, 92)); kind = r.choice(5, p=[.24, .30, .18, .14, .14])
-        if last and r.random() < .16: kind, seed, title, fk = *last[:2], words[order[i % len(words)]], last[3]      # the next volume of the same series
+        c = np.array(c) * 255; L = float(c @ (.21, .72, .07)); pale = L > 128; ink = c * .22 if pale else np.clip(c * .35 + 160, 0, 236); alt = np.clip(c * (.62 if pale else 1.7) + r.normal(0, 26, 3), 14, 245); gilt = np.array((196, 164, 92)); kind = r.choice(5, p=[.32, .26, .16, .03, .23])
+        if last and r.random() < .20: kind, seed, title, fk = *last[:2], words[order[i % len(words)]], last[3]      # the next volume of the same series
         else: seed, title, fk = int(r.integers(1 << 30)), words[order[i % len(words)]], int(r.integers(len(fonts)))
         last = (kind, seed, title, fk); q = np.random.default_rng(seed); b = Image.new("RGB", (W_, H_), T_(c)); e = ImageDraw.Draw(b)
         if kind == 0:                                                                # cloth with foil lines
             f = gilt if not pale or q.random() < .5 else ink; [e.rectangle([0, H_ * y, W_, H_ * (y + z)], fill=T_(f)) for y, z in ((.055, .004), (.068, .010), (.90, .010), (.918, .004))]; ink = f; e.rectangle([0, H_ * .10, W_, H_ * (.14 + .1 * q.random())], outline=T_(f), width=4) if q.random() < .4 else None
         elif kind == 1:                                                              # paperback: a strip of its cover picture runs round the back
-            y0, y1 = (0, q.uniform(.16, .34)) if q.random() < .6 else (q.uniform(.62, .72), 1); n = 9; g = q.random((n + 1, 3)) * 90 - 45; ys = np.linspace(H_ * y0, H_ * y1, n + 1); [e.rectangle([0, ys[k], W_, ys[k + 1]], fill=T_(alt + g[k])) for k in range(n)]; [e.ellipse([x - z, y - z * 1.6, x + z, y + z * 1.6], fill=T_(alt * .5 + c * .3 + q.random(3) * 90)) for x, y, z in [(q.random() * W_, q.uniform(H_ * y0, H_ * y1), q.uniform(14, 48)) for _ in range(5)] if H_ * y0 + 60 < y < H_ * y1 - 60]
+            y0, y1 = (0, q.uniform(.16, .34)) if q.random() < .6 else (q.uniform(.62, .72), 1); n = 9; g = q.random((n + 1, 3)) * 90 - 45; ys = np.linspace(H_ * y0, H_ * y1, n + 1); [e.rectangle([0, ys[k], W_, ys[k + 1]], fill=T_(alt * .55 + c * .45 + g[k] * .55)) for k in range(n)]; sl = q.uniform(-1.6, 1.6); [e.polygon([(0, y), (W_, y + sl * W_ * .5), (W_, y + sl * W_ * .5 + z), (0, y + z * w_)], fill=T_(alt * .5 + c * .45 + g[k] * .8)) for k, (y, z, w_) in enumerate([(q.uniform(H_ * y0, H_ * y1), q.uniform(20, 120), q.uniform(.3, 1.4)) for _ in range(4)]) if H_ * y0 + 150 < y < H_ * y1 - 220]; b.paste(b.filter(ImageFilter.GaussianBlur(9)))
         elif kind == 2: e.rectangle([0, 0, W_, H_ * q.uniform(.10, .22)], fill=T_(alt)); e.rectangle([0, H_ * .93, W_, H_], fill=T_(alt))
         elif kind == 3: y = q.uniform(.30, .42); e.rectangle([0, H_ * y, W_, H_ * (y + .26)], fill=T_(np.clip(alt * .3 + (170 if not pale else 24), 0, 240))); ink = (np.array((30, 28, 28)) if not pale else np.array((225, 220, 208)))
-        z = int(q.uniform(56, 88)) if len(title) < 13 else int(q.uniform(46, 64)); F_ = font(fk, z); tw, th = [int(v) for v in ImageDraw.Draw(b).textbbox((0, 0), title, font=F_)[2:]]; t = Image.new("L", (tw + 8, th + 14), 0); ImageDraw.Draw(t).text((4, 2), title, font=F_, fill=255); t = t.rotate(-90, expand=True); y = int(H_ * (.32 if kind == 3 else q.uniform(.24, .34))); b.paste(T_(ink), ((W_ - t.width) // 2, y), t)
-        if q.random() < .75: z = 40; F_ = font(fk, z); w = "".join(chr(97 + int(k)) for k in q.integers(0, 26, int(q.integers(4, 8)))).capitalize(); tw = int(e.textlength(w, font=F_)); t = Image.new("L", (tw + 6, z + 14), 0); ImageDraw.Draw(t).text((3, 2), w, font=F_, fill=205); t = t.rotate(-90, expand=True); b.paste(T_(ink), ((W_ - t.width) // 2, min(int(H_ * .86) - t.height, H_ - t.height)), t)      # who wrote it: too small to read
+        z = int(q.uniform(44, 74)) if len(title) < 13 else int(q.uniform(38, 54)); F_ = font(fk, z); tw, th = [int(v) for v in ImageDraw.Draw(b).textbbox((0, 0), title, font=F_)[2:]]; t = Image.new("L", (tw + 8, th + 14), 0); ImageDraw.Draw(t).text((4, 2), title, font=F_, fill=255); t = t.rotate(-90, expand=True); y = int(H_ * (.32 if kind == 3 else q.uniform(.24, .34))); b.paste(T_(ink), ((W_ - t.width) // 2, y), t)
+        if q.random() < .75: z = 40; F_ = font(fk, z); sy = "ba do fen gar hal kin lor mi nel or pe quin ra sol tam ul ven wes yo zel".split(); w = "".join(sy[int(k)] for k in q.integers(0, 20, int(q.integers(2, 4)))).capitalize(); tw = int(e.textlength(w, font=F_)); t = Image.new("L", (tw + 6, z + 14), 0); ImageDraw.Draw(t).text((3, 2), w, font=F_, fill=205); t = t.rotate(-90, expand=True); b.paste(T_(ink), ((W_ - t.width) // 2, min(int(H_ * .86) - t.height, H_ - t.height)), t)      # who wrote it: too small to read
         if q.random() < .6: e.ellipse([W_ * .32, H_ * .945, W_ * .68, H_ * .945 + W_ * .36], fill=T_(ink)) if q.random() < .5 else e.rectangle([W_ * .34, H_ * .945, W_ * .66, H_ * .968], outline=T_(ink), width=6)
-        if r.random() < .07: e.rectangle([0, H_ * .80, W_, H_ * .87], fill=T_((226, 222, 206))); [e.line([(18, H_ * (.815 + .017 * k)), (W_ * r.uniform(.5, .85), H_ * (.815 + .017 * k))], fill=(90, 86, 80), width=7) for k in range(3)]   # a shelf mark
-        a = np.asarray(b).astype(float); hh = np.arange(H_)[:, None] / H_; ww = np.arange(W_)[None] / W_; nz = gaussian_filter(r.normal(0, 1, (H_, W_)), (26, 3)); nz /= abs(nz).max(); worn = np.clip(1 - np.minimum(hh, 1 - hh) / (.012 + .02 * r.random()) + nz * .9, 0, 1) * (.55 if not pale else .25)
+        if r.random() < .015: e.rectangle([0, H_ * .80, W_, H_ * .87], fill=T_((226, 222, 206))); [e.line([(18, H_ * (.815 + .017 * k)), (W_ * r.uniform(.5, .85), H_ * (.815 + .017 * k))], fill=(90, 86, 80), width=7) for k in range(3)]   # a shelf mark
+        a = np.asarray(b).astype(float); a = a * .90 + c * .10; hh = np.arange(H_)[:, None] / H_; ww = np.arange(W_)[None] / W_; nz = gaussian_filter(r.normal(0, 1, (H_, W_)), (26, 3)); nz /= abs(nz).max(); worn = np.clip(1 - np.minimum(hh, 1 - hh) / (.010 + .035 * r.random() ** 2) + nz * .9, 0, 1) * (.62 if not pale else .30); sun_ = r.uniform(0, .16) * np.clip(1 - hh * r.uniform(1.2, 3), 0, 1)[..., None]; a = a * (1 - sun_) + (a.mean(2, keepdims=True) * .6 + 78) * sun_; worn = np.maximum(worn, np.clip(nz * 2.4 - 1.25, 0, 1) * .30)
         if kind in (1, 2) and r.random() < .7: worn = np.maximum(worn, sum(np.exp(-((ww - x - .02 * np.sin(hh * 9 + x * 40)) / .012) ** 2) * v for x, v in [(r.uniform(.15, .85), r.uniform(.12, .42)) for _ in range(3)]))     # creases from reading
         rub = np.clip(c * .5 + 118, 0, 238) if not pale else np.array((168, 158, 140)); a = a * (1 - worn[..., None]) + rub * worn[..., None]; a *= (1 + .05 * nz[..., None]) * (1 - .10 * r.random() * hh[..., None]) * (1 - .34 * np.clip(abs(ww * 2 - 1) - .72, 0, 1)[..., None] / .28)      # light falls off towards both joints
         x0, y0 = (i % CC) * cw, (i // CC) * ch; X0_, X1_ = round(x0), round(x0 + cw); im.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((X1_ - X0_, int(ch)), Image.LANCZOS), (X0_, int(y0)))
@@ -87,7 +90,7 @@ def spines(cols):
     return np.asarray(im).astype(float)[::-1] / 255
 
 wood = mat("birch", image=image("birch", birch()), rough=.42); matte = vcol(); gloss = vcol("gloss", .20); mats = mat("yogamat", image=image("yogamat", marble()), rough=.82); silkm = mat("silk", (.0135, .013, .0155), .50, two=True); nylon = mat("nylon", (.014, .014, .016), .8); steel = mat("steel", (.40, .43, .46), .34, .75); chrome = mat("chrome", (.75, .75, .74), .16, 1.); red = mat("locker", (.64, .028, .021), .36)
-dancem = mat("dancer", (.36, .0012, .018), .36, .20); yan = mat("yantra", image=image("yantra", yantra()), rough=.6); oil = mat("rooster", image=image("rooster", rooster()), rough=.5); fur = mat("fur", (.80, .77, .72), 1., two=True); shade = mat("shade", (.80, .72, .58), .9, two=True, emit=(1, .62, .30, 0.)); brass = mat("brass", (.62, .40, .13), .26, 1.); weave = mat("basket", image=image("basket", basket()), rough=.85, scale=7)
+dancem = mat("dancer", (.36, .0012, .018), .36, .20); yan = mat("yantra", image=image("yantra", yantra()), rough=.6); oil = mat("rooster", image=image("rooster", rooster()), rough=.5); fur = mat("fur", (.80, .77, .72), 1., two=True); shade = mat("shade", (.80, .72, .58), .9, two=True, emit=(1, .62, .30, 0.)); brass = mat("brass", (.62, .40, .13), .26, 1.); weave = mat("basket", image=image("basket", basket()), rough=.85, two=True)
 def mesh(name, v, f, m, uv=None, smooth=True, fix=True):
     bm = bmesh.new(); V = [bm.verts.new(P(*p)) for p in v]; L = bm.loops.layers.uv.new("UVMap")
     for q in f:
@@ -152,10 +155,10 @@ cols, BK = [], []; special = {(0, 1): "book_red", (1, 6): "book_blue", (2, 26): 
 for y, rid, a, b, groups in ROWS:
     L, C_ = [], []
     for n, cs, hr, th, l0, l1 in groups:
-        hs = [rng.uniform(*hr) for _ in range(n)]; [(L.append((h, th * rng.uniform(.62, 1.55), math.radians(l0 + (l1 - l0) * j / max(1, n - 1)))), C_.append(jig(cs[rng.integers(len(cs))], .022))) for j, h in enumerate(hs)]
+        hs = [rng.uniform(*hr) for _ in range(n)]; [(L.append((h, th * rng.uniform(.62, 1.55), math.radians(l0 + (l1 - l0) * j / max(1, n - 1) + rng.normal(0, .55 if l0 or l1 else .30)))), C_.append(jig(cs[rng.integers(len(cs))], .022))) for j, h in enumerate(hs)]
     lo, hi = .5, 2.2
     for _ in range(22): k = (lo + hi) / 2; lo, hi = (k, hi) if shelve(L, a, k)[1] < b else (lo, k)
-    for i, ((h, t, q), x) in enumerate(zip(L, shelve(L, a, lo)[0])): cols.append(C_[i]); BK.append((special.get((rid, i)), X0 + x, y, q, h, t * lo - .0004, rng.uniform(.135, .19), ZB + DEEP - .030 - rng.uniform(0, .034) * (rng.random() < .75), len(cols) - 1))
+    for i, ((h, t, q), x) in enumerate(zip(L, shelve(L, a, lo)[0])): cols.append(C_[i]); BK.append((special.get((rid, i)), X0 + x, y, q, h, t * lo - .0004, rng.uniform(.135, .19), ZB + DEEP - .026 - (rng.uniform(0, .046) if rng.random() < .8 else 0), len(cols) - 1))
     log("shelf", rid, len(L), "books, thickness x", round(lo, 2))
 cols.append(np.array([.55, .74, .80]))
 assert len(cols) <= CC * (CR - 1), len(cols)
@@ -166,12 +169,14 @@ def book(h, t, d, i):      # stands on y=0, back towards +z at z=0, x 0..t; retu
         b = len(V); V.extend([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
         for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3), (0, 2, 6, 4)):
             Fc.append([b + j for j in q]); U.append([cu((V[b + j][0] - x0) / (x1 - x0), (V[b + j][1] - y0) / (y1 - y0)) if kind == "s" else cu(.12, .46 + .08 * V[b + j][1] / h) if kind == "c" else (.02 + .2 * (V[b + j][2] - z0) / (z1 - z0), .02 + .2 * (V[b + j][0] - x0) / (x1 - x0)) for j in q])
-    e = .0022; slab(0, e, 0, h, -d, -.002, "c"); slab(t - e, t, 0, h, -d, -.002, "c"); slab(e, t - e, .003, h - .004, -d + .005, -.003, "p")
-    b = len(V); n = 4
-    for yy in (0, h):
-        for j in range(n): a = j / (n - 1); V.append((a * t, yy, -.002 + .22 * min(t, .03) * math.sin(math.pi * a)))
-    for j in range(n - 1): Fc.append([b + j, b + j + 1, b + n + j + 1, b + n + j]); U.append([cu(j / (n - 1), 0), cu((j + 1) / (n - 1), 0), cu((j + 1) / (n - 1), 1), cu(j / (n - 1), 1)])
-    for r in (0, n): Fc.append([b + r + j for j in range(n)][::(-1 if r == 0 else 1)]); U.append([cu(.1, .5)] * n)
+    hard = (i * 7 + 3) % 10 < 5; e = .0026 if hard else .0008; o_ = .0042 if hard else .0005; dent = .0024 if hard else .0008                       # boards that stand over the block, or a soft cover cut flush with it
+    slab(0, e, 0, h, -d, -.0015, "c"); slab(t - e, t, 0, h, -d, -.0015, "c"); slab(e, t - e, o_ * .8, h - o_, -d + o_ + .0006, -.003, "p")
+    b = len(V); X_ = np.array((0, .06, .17, .34, .5, .66, .83, .94, 1.)) if hard else np.array((0, .10, .3, .5, .7, .90, 1.)); n = len(X_); full = .20 * min(t, .034) if hard else .09 * min(t, .03); bow = np.sin(math.pi * X_) ** .7 * full - (.0022 * (np.isin(np.arange(n), (1, n - 2)) if hard else 0)); sag = np.sin(math.pi * X_)
+    for k_, yy in enumerate((0, .5, 1)):
+        for j in range(n): V.append((X_[j] * t, yy * h + (dent * .5 * sag[j] if k_ == 0 else -dent * sag[j] if k_ == 2 else 0), -.0012 + bow[j] * (1 if k_ == 1 else .92)))
+    for k_ in (0, 1):
+        for j in range(n - 1): q = b + k_ * n + j; Fc.append([q, q + 1, q + n + 1, q + n]); U.append([cu(X_[j], k_ / 2), cu(X_[j + 1], k_ / 2), cu(X_[j + 1], k_ / 2 + .5), cu(X_[j], k_ / 2 + .5)])
+    for r in (0, 2 * n): Fc.append([b + r + j for j in range(n)][::(-1 if r == 0 else 1)]); U.append([cu(.1, .5)] * n)
     return np.array(V), Fc, U
 def bookmesh(name, parts, flat_open=False):
     bm = bmesh.new(); L = bm.loops.layers.uv.new("UVMap")
@@ -181,8 +186,9 @@ def bookmesh(name, parts, flat_open=False):
         for q, u in zip(Fc, U):
             g = bm.faces.new([vs[i] for i in q]); [setattr(l[L], "uv", c) for l, c in zip(g.loops, u)]; g.normal_update()
             if not flat_open and g.normal.dot(g.calc_center_median() - c0) < 0: g.normal_flip()
+            g.smooth = len(q) == 4 and not flat_open and len(U) > 24 and U.index(u) >= 18
     if flat_open: bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return from_bm(name, bm, bookm, smooth=False)
+    o = from_bm(name, bm, bookm, smooth=False); return o if flat_open else sharp(o, 38)
 allb = []
 for name, x, y, q, h, t, d, z, i in BK:
     V, Fc, U = book(h, t, d, i); c, s = math.cos(q), math.sin(q); V = np.stack([x + V[:, 0] * c + V[:, 1] * s + (t * 0 if q >= 0 else -h * s * 0), y + (V[:, 1] * c - V[:, 0] * s) + max(0, t * s) + .0005, z + V[:, 2]], 1)
@@ -192,6 +198,10 @@ def flatbook(x, y, z, ry, c_i, h=.24, t=.02, d=.17):   # lying down
     V, Fc, U = book(h, t, d, c_i); V = np.stack([V[:, 2] + d / 2, V[:, 0], V[:, 1] - h / 2], 1); a = math.radians(ry); allb.append((np.stack([x + V[:, 0] * math.cos(a) + V[:, 2] * math.sin(a), y + V[:, 1], z - V[:, 0] * math.sin(a) + V[:, 2] * math.cos(a)], 1), Fc, U))
 flatbook(X0 + .10, LEV[3], ZB + .235, 97, 2, .25, .012, .05); flatbook(X1 - .13, TOP, ZB + .50, 8, len(cols) - 1, .30, .010, .22)
 bookmesh("books", allb)
+gm = np.random.default_rng(303)                                       # what sticks out of books that are read: ribbons, torn slips, a card
+for name, x, y, q, h, t, d, z, i in BK:
+    if name or gm.random() > .17 or h > .262: continue
+    u, w_, up = t * gm.uniform(.3, .7), min(t * .7, gm.uniform(.006, .022)), gm.uniform(.006, .022); zz = z - gm.uniform(.03, .10); X = [(u + k * .0003, h - .02 + (up + .02) * v + .003 * gm.random() * v, zz + s_ * w_ / 2 + v * .003) for k in (0, 1) for v in (0, 1) for s_ in (-1, 1)]; c, s = math.cos(q), math.sin(q); X = [(x + a * c + b * s, y + b * c - a * s + max(0, t * s), e) for a, b, e in X]; TH.skin("slip", X, [(0, 1, 3, 2), (4, 6, 7, 5), (2, 3, 7, 6)], ((.62, .58, .48), (.66, .52, .16), (.50, .10, .12), (.30, .46, .56), (.70, .68, .64))[gm.integers(5)], matte, False)
 # an open book, hidden until somebody reads: node origin at its spine
 def openbook():
     V, Fc, U = [], [], []; n = 10; D, H = .155, .23
@@ -212,8 +222,7 @@ for k in range(3):
     tx = (-.05, -.15, .25)[k]; hub = (tx, (.5, .42, .48)[k]); [T_((tx + r.normal(0, .025), 0), (tx + r.normal(0, .03), 1), 0, .0022) for _ in range(4 if k else 3)]
     for j in range((8, 15, 13)[k]): sd = 1 if j % 2 else -1; e = (sd, r.random()) if j % 3 else (sd * r.random(), 1 if r.random() < .5 else 0); T_((hub[0], hub[1] + r.normal(0, .10)) if k else (tx, .95 - .1 * j), e, .06 * r.random())
     if k == 2: tint(ball("knot", .017, pt(*hub, .008), matte, 2, (1.3, 1, .7)), (.42, .012, .03))
-g = lathe("gourd", [(.001, 0), (.06, .004), (.090, .035), (.098, .080), (.086, .130), (.064, .168), (.055, .195), (.055, .225), (.046, .252), (.026, .272), (.009, .284), (.007, .305), (.001, .307)], (X0 + .30 + 2 * .315 - .055, LEV[4] + .001, ZB + .175), matte, n=40)
-g = subsurf(g, 1); soften(g, .006, 90, 3); tint(g, (.74, .69, .56)); tint(cyl("stem", .005, .03, (X0 + .872, LEV[4] + .305, ZB + .178), matte, r2=.003, n=8, rz=18), (.36, .27, .14))
+TH.hen((X0 + .985, LEV[4] + .001, ZB + .182), .40, matte, 232, mr=gloss)      # her red lies in the glossy mesh: art.js takes every red in the matte one there for the string picture
 # small things on the shelves
 yarn = lambda at, r, c, seed: [tint(soften(ball("yarn", r, at, matte, 3), r * .05, 160, seed), c)] + [tint(sweep("yw", [(at[0] + r * 1.01 * (math.cos(a) * u[0] + math.sin(a) * v[0]), at[1] + r * 1.01 * (math.cos(a) * u[1] + math.sin(a) * v[1]), at[2] + r * 1.01 * (math.cos(a) * u[2] + math.sin(a) * v[2])) for a in np.linspace(0, 6.3, 12)], .0022, matte, n=3, step=.02), tuple(np.array(c) * q)) for s in range(9) for q in [(.75 + .5 * ((s * 7) % 5) / 5)] for M in [np.linalg.qr(np.random.default_rng(seed * 31 + s).normal(size=(3, 3)))[0]] for u, v in [(M[0], M[1])]]
 yarn((X0 + .70, LEV[3] + .044, ZB + DEEP - .040), .046, (.50, .012, .022), 1)
@@ -232,8 +241,10 @@ def fallen(name, w, d, at, c, seed, ry=0, gather=.78, amp=.03, on=(), thick=.004
     ca, sa = math.cos(math.radians(ry)), math.sin(math.radians(ry)); a, b = a + .012 * q(3), b + .012 * q(4); X = np.stack([at[0] + a * ca + b * sa, at[1] + .012 + max([0] + [o[1] for o in on]) + h, at[2] - a * sa + b * ca], -1)
     desk = D.sd_box((at[0], at[1] - .05, ZB + .32), (1, .05, .32), .004); rr = X[..., 1]; X[..., 1] = rr - .010; V = D.drop(X, (w, d), [desk] + [D.sd_height(o[0], base=at[1] - .01, lift=thick + .006) for o in on] + list(under), BUILD.parent / "w_house" / "movement", name.replace(" ", "_"), steps=36, bend=bend * .15, thick=.008, dist=thick * .9, mu=1., damp=.86)
     a_, b_ = np.meshgrid(np.linspace(-1, 1, n + 1), np.linspace(-1, 1, m + 1)); L = D.gsmooth(D.sample(V, .5 + a_ / 2 * (1 - .03 * np.abs(b_) ** 7), .5 + b_ / 2 * (1 - .03 * np.abs(a_) ** 7)), 1); L = D.above(L, [o_[0] for o_ in on], thick + .004) if on else L; o = D.sheet(name, D.B(L), matte, thick=thick, lip=1, back=.010); o.data.materials.clear(); tint(o, c); D.hollows(o, L, .7, .009, 8); return L, float(V[..., 1].max() - at[1])
-bagv = fallen("canvas bag", .34, .23, (X0 + .20, TOP, ZB + .45), (.74, .70, .60), 3, 14, .60, .030, thick=.006, n=21); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
-silk1 = fallen("silk scrap", .40, .26, (X0 + .53, TOP, ZB + .45), (.62, .46, .10), 8, -16, .70, .020, thick=.005, n=22); silk2 = fallen("scrap2", .23, .16, (X0 + .54, TOP, ZB + .47), (.72, .60, .20), 9, -8, .70, .016, on=[silk1], thick=.005, n=20)
+bagv = fallen("canvas bag", .30, .21, (X0 + .20, TOP, ZB + .45), (.74, .70, .60), 3, 14, .93, .006, thick=.005, n=21, bend=.5); tint(sweep("handle", [(X0 + .10, TOP + .02, ZB + .50), (X0 + .055, TOP + .010, ZB + .56), (X0 + .09, TOP + .008, ZB + .60), (X0 + .15, TOP + .018, ZB + .545)], .006, matte, n=6, flat=.35), (.70, .66, .55))
+def paper(name, w, d, at, c, ry, seed, curl=.012, h0=.001, nx=14, nz=10):   # a sheet of coloured paper laid down: thin, straight edges, one corner a little up, the memory of a fold
+    a, b = np.meshgrid(np.linspace(-.5, .5, nx + 1), np.linspace(.5, -.5, nz + 1)); q = D.slow(nz + 1, nx + 1, 5, seed); k = np.clip(a * .8 + b * .6 - .30, 0, 1); y = h0 + .0010 * (1 + q) + curl * (k / .4) ** 2 + .0016 * np.exp(-((a - .06) / .05) ** 2); r = math.radians(ry); V = np.stack([at[0] + a * w * math.cos(r) + b * d * math.sin(r), at[1] + y, at[2] - a * w * math.sin(r) + b * d * math.cos(r)], -1); o = D.sheet(name, D.B(V), matte, thick=.0007, lip=1, back=.004); o.data.materials.clear(); tint(o, c); return V, float(y.max())
+silk1 = paper("silk scrap", .30, .21, (X0 + .53, TOP, ZB + .45), (.66, .50, .10), -14, 8); silk2 = paper("scrap2", .21, .148, (X0 + .56, TOP, ZB + .47), (.76, .64, .22), 9, 9, h0=.0060)
 fallen("leaf", .27, .17, (X0 + .48, TOP, ZB + .345), (.20, .11, .04), 12, 25, .62, .036, on=[silk1, silk2], thick=.007, n=21, bend=.35); fallen("clear", .20, .13, (X0 + .78, TOP, ZB + .40), (.40, .34, .33), 14, 12, .74, .014, thick=.004, n=16)
 tint(lathe("glue", [(.001, 0), (.021, .001), (.022, .010), (.022, .085), (.017, .102), (.009, .110), (.008, .122), (.0035, .142), (.001, .143)], (X0 + .74, TOP, ZB + .50), gloss, n=20), (.78, .74, .62), gloss); tint(cyl("gluecap", .0225, .016, (X0 + .74, TOP + .004, ZB + .50), gloss, n=20), (.10, .06, .22), gloss)
 q = tape((X0 + .845, TOP, ZB + .475), .055, .038, (.46, .28, .66)); tint(cyl("tapehole", .034, .030, (X0 + .845, TOP + .001, ZB + .475), gloss, n=20), (.62, .50, .72), gloss); tape((X0 + .255, TOP, ZB + .325), .036, .045, (.72, .55, .05))
@@ -262,14 +273,13 @@ mug((X0 + .36, TOP, ZB + .565), (.10, .25, .27), 200)
 bag = ball("bag", .19, (X0 + .33, F, ZB + .26), matte, 4, (1.15, .72, .9))
 for v in bag.data.vertices: v.co.z = max(v.co.z, -.115) + .115
 bag = soften(bag, .022, 34, 5) or bag; bag = mod(bag, "DECIMATE", ratio=.30); tint(bag, (.016, .016, .018)); [tint(sweep("bagh", [(X0 + .22, F + .21, ZB + .26 + s), (X0 + .28, F + .30, ZB + .27 + s), (X0 + .38, F + .30, ZB + .27 + s), (X0 + .44, F + .21, ZB + .26 + s)], .008, matte, n=6, flat=.4), (.015, .015, .018)) for s in (-.03, .05)]
-bs = box("basket", .30, .27, .27, (X1 - .25, F, ZB + .24), weave, bevel=.03, seg=3); sweep("brim", [(X1 - .25 + a * .145, F + .272, ZB + .24 + b * .13) for a, b in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))], .012, weave, n=6, step=.03); tint(box("binside", .25, .004, .22, (X1 - .25, F + .272, ZB + .24), matte, bevel=0), (.02, .015, .012)); D.hollows(tint(D.sheet("cloth in basket", D.B(D.gsmooth(np.stack(np.broadcast_arrays(*(lambda U, V_: (X1 - .25 + U * .24, F + .275 + .016 * np.sin(11 * U * 2 + 5 * V_ * 2 + 1) + .014 * np.sin(17 * V_ - 9 * U) + .035 * np.clip(1 - 4 * (U ** 2 + V_ ** 2), 0, 1), ZB + .24 + V_ * .21))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1), 1)), matte, thick=.006, lip=1, back=.015), (.10, .09, .16)), np.stack(np.broadcast_arrays(*(lambda U, V_: (U, F + .275 + .016 * np.sin(22 * U + 10 * V_ + 1) + .014 * np.sin(17 * V_ - 9 * U), V_))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1))
+bx_, bz_ = X1 - .25, ZB + .24; q_ = np.random.default_rng(5); nb, hb = 56, 15; T_b, V_b = np.meshgrid(np.arange(nb + 1) / nb, np.linspace(0, 1, hb)); a_ = T_b * 2 * math.pi - math.pi / 4; cs, sn = np.cos(a_), np.sin(a_); k_ = (np.abs(cs) ** 7 + np.abs(sn) ** 7) ** (-1 / 7); e_ = np.stack([cs, sn, V_b * 2], -1).reshape(-1, 3); bl = TH.n3(e_, 2.2, 4).reshape(a_.shape) * .0045 + .006 * np.sin(V_b * math.pi)
+Rx, Rz = .143 + bl + .006 * V_b, .129 + bl + .005 * V_b; Xb = np.stack([bx_ + k_ * cs * Rx, F + .268 * V_b + .004 * V_b * TH.n3(e_, 1.6, 9).reshape(a_.shape), bz_ + k_ * sn * Rz], -1); Ub = np.stack([T_b * 2.0, V_b * .5 + .003], -1); mesh("basket", Xb.reshape(-1, 3), TH.rows(hb, nb + 1, False), weave, Ub.reshape(-1, 2)); rim = Xb[-1, :-1]
+for lay_, (dr, dy) in enumerate(((.003, .002), (-.004, .006), (.001, .010))): c_ = np.array([bx_, 0, bz_]); mesh("brim", *(lambda p, n=5: (np.vstack([p + .0062 * (np.cos(t) * (p - c_) / np.linalg.norm((p - c_) * [1, 0, 1], axis=1)[:, None] * [1, 0, 1] + np.sin(t) * np.array([0, 1., 0])) for t in np.arange(n) * 2 * math.pi / n]), [(j * nb + i, j * nb + (i + 1) % nb, ((j + 1) % n) * nb + (i + 1) % nb, ((j + 1) % n) * nb + i) for j in range(n) for i in range(nb)]))(rim + (rim - c_) * [1, 0, 1] * dr * 6 + np.array([0, dy, 0]) + np.c_[0 * rim[:, 0], .0022 * np.sin(np.arange(nb) * 1.9 + lay_ * 2), 0 * rim[:, 0]]), weave, np.stack([np.tile(np.arange(nb) / nb * 2, 5), np.repeat(np.arange(5) * .012 + .3 + .05 * lay_, nb)], 1))
+tint(box("binside", .25, .004, .22, (X1 - .25, F + .272, ZB + .24), matte, bevel=0), (.02, .015, .012)); D.hollows(tint(D.sheet("cloth in basket", D.B(D.gsmooth(np.stack(np.broadcast_arrays(*(lambda U, V_: (X1 - .25 + U * .24, F + .275 + .016 * np.sin(11 * U * 2 + 5 * V_ * 2 + 1) + .014 * np.sin(17 * V_ - 9 * U) + .035 * np.clip(1 - 4 * (U ** 2 + V_ ** 2), 0, 1), ZB + .24 + V_ * .21))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1), 1)), matte, thick=.006, lip=1, back=.015), (.10, .09, .16)), np.stack(np.broadcast_arrays(*(lambda U, V_: (U, F + .275 + .016 * np.sin(22 * U + 10 * V_ + 1) + .014 * np.sin(17 * V_ - 9 * U), V_))(*np.meshgrid(np.linspace(-.5, .5, 25), np.linspace(.5, -.5, 23)))), -1))
 
 # ---- the red rope in its pail, spilling over the floor
-px, pz = -4.70, -3.42; tint(lathe("pail", [(.001, .002), (.105, .002), (.110, .01), (.128, .26), (.136, .268), (.136, .280), (.126, .280), (.118, .262), (.100, .02), (.001, .02)], (px, F, pz), gloss, n=36), (.016, .016, .018), gloss); tint(lathe("label", [(.1155, .07), (.1245, .19)], (px, F, pz), matte, n=36), (.52, .52, .53)); RED = (.46, .008, .028)
-r = np.random.default_rng(12)
-def loops(n, rad, y0, y1, seed, k=7): rr = np.random.default_rng(seed); a = rr.random() * 6.28; return [(px + math.cos(a + i * 6.28 / k) * rad * rr.uniform(.68, 1.08), F + y0 + (y1 - y0) * i / (n * k) + rr.normal(0, .012), pz + math.sin(a + i * 6.28 / k) * rad * rr.uniform(.68, 1.08)) for i in range(n * k)]
-for s, (n, rad, y0, y1) in enumerate(((2, .10, .22, .25), (3, .115, .25, .30), (3, .118, .28, .33), (3, .10, .31, .37), (2, .07, .35, .40))): tint(sweep("rope", loops(n, rad, y0, y1, 60 + s), .0105, matte, n=6, step=.014, lay=170, strands=2), tuple(np.array(RED) * r.uniform(.8, 1.15)))
-for s in range(3): d = .035 * (s - 1); tint(sweep("ropeend", [(px + .03, F + .365, pz + .02 + d), (px + .10, F + .35 + .01 * s, pz + .11 + d * .6), (px + .125, F + .24, pz + .155 + d), (px + .13 + d, F + .10, pz + .185 + d), (px + .11 + d * .7, F + .013, pz + .24 + d), (px + .02 + d, F + .012, pz + .33 + .5 * d), (px + .06 - d, F + .012, pz + .42 - d), (px - .03 + 1.5 * d, F + .012, pz + .47 + d), (px + .05, F + .012 + .012 * s, pz + .52 + d)], .0105, matte, n=6, step=.014, lay=170, strands=2), tuple(np.array(RED) * (.9 + .12 * s)))
+px, pz = -4.70, -3.42; TH.rope_pail(px, F, pz, matte, gloss)
 
 # ---- the leaning mirror's black frame (the glass is the engine's)
 mr = next(m for m in PLAN["mirrors"] if m["id"] == "m_movement"); mx, my, mz = mr["at"]; mw, mh = mr["w"], mr["h"]; Mm = Matrix.Translation(P(mx, my, mz)) @ Matrix.Rotation(math.radians(mr["yaw"]), 4, "Z") @ Matrix.Rotation(math.radians(-mr["tilt"]), 4, "X")
@@ -427,12 +437,17 @@ def pack(path):   # normals as bytes, colours as shorts: a third of the size, re
                 if k == "NORMAL": redo[i] = "h" if p["material"] in sharpn or redo.get(i) == "h" else "b"
                 if k == "COLOR_0": redo[i] = "c"
                 if k == "TEXCOORD_0": redo[i] = "u"
+    still = {}      # 16-bit positions (a tenth of a millimetre) for what never moves; the node carries the size
+    for nd in j["nodes"]:
+        if "mesh" not in nd or not nd["name"].startswith("movement_") or nd.get("extras", {}).get("ix") or {"translation", "rotation", "scale", "matrix"} & set(nd): continue
+        ids = {p["attributes"]["POSITION"] for p in j["meshes"][nd["mesh"]]["primitives"]}; lo = np.min([acc[i]["min"] for i in ids], 0); hi = np.max([acc[i]["max"] for i in ids], 0); c = (lo + hi) / 2; q = float((hi - lo).max() / 2 * 1.0001); nd["translation"], nd["scale"] = c.tolist(), [q] * 3; still.update({i: (c, q) for i in ids})
     out = bytearray(); views = []
     def put(raw, src=None, stride=0): v = {q: w for q, w in (src or {}).items() if q == "target"}; v.update(buffer=0, byteOffset=len(out), byteLength=len(raw)); stride and v.update(byteStride=stride); out.extend(raw + bytes(-len(raw) % 4)); views.append(v); return len(views) - 1
     seen = {}
     for i, a in enumerate(acc):
         v = bv[a["bufferView"]]; raw = D[v["byteOffset"]:v["byteOffset"] + v["byteLength"]]; kind = redo.get(i)
-        if kind and a["componentType"] == 5126:
+        if i in still: x = np.frombuffer(raw, np.float32).reshape(a["count"], 3); x = np.round((x - still[i][0]) / still[i][1] * 32767).astype(np.int16); a.update(componentType=5122, normalized=True, min=x.min(0).tolist(), max=x.max(0).tolist()); a["bufferView"] = put(np.c_[x, np.zeros(len(x), np.int16)].tobytes(), v, 8)
+        elif kind and a["componentType"] == 5126:
             x = np.frombuffer(raw, np.float32).reshape(a["count"], -1)
             if kind == "u":      # picture coordinates between 0 and 1 fit in shorts as well
                 if x.min() < 0 or x.max() > 1: a["bufferView"] = put(raw, v)

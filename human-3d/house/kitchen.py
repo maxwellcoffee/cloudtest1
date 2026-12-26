@@ -1,7 +1,7 @@
 """The kitchen: painted cabinets, gas stove, the long white counter with the pink sink, the dark island with the steel water filter, fridge, broom, bottles."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from kit import *
-import clutter as X
+import clutter as X, things as TH
 start("kitchen"); F = room("kitchen")["y"]; WX, SZ = -4.93, 5.53            # floor, west wall face, south wall face
 rng = np.random.default_rng(7)
 def C(h): c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); return tuple(np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))   # "a09a88" -> linear
@@ -281,7 +281,7 @@ tx0, tx1, td = WX, -4.275, .40; tz = SZ - td; bx(tx0 + .01, tx1 - .012, 0, .06, 
 panel(tx0 + .03, tx1 - .014, 1.135, 2.175, tz, tz - .021, "-z", "door0"); panel(tx0 + .03, tx1 - .014, .075, 1.105, tz, tz - .021, "-z", "door3", flip=False, turn=(tx0 + .03, tz, 2.2)); bx(tx0 + .03, tx1 - .014, 1.106, 1.134, tz + .002, tz - .002, flat, DARK, 0); ring((tx1 - .065, 1.27, tz - .021), "-z"); ring((tx1 - .065, .93, tz - .045), "-z")
 # what stands on the butcher block
 rcx, rcz = -3.80, SZ - .30
-lt("rice", [(0, 0), (.100, 0), (.112, .012), (.122, .06), (.124, .13), (.120, .165), (.121, .172), (.116, .178), (.112, .200), (.090, .226), (.050, .238), (0, .240)], (rcx, cty, rcz), gloss, C("efede6"), 44); lt("rl", [(.1235, .163), (.1245, .168), (.1235, .173)], (rcx, cty, rcz), chrome, None, 44)
+lt("rice", [(0, 0), (.100, 0), (.112, .012), (.122, .06), (.124, .13), (.120, .165), (.121, .172), (.116, .178), (.112, .200), (.090, .226), (.050, .238), (0, .240)], (rcx, cty, rcz), gloss, C("efede6"), 34); lt("rl", [(.1235, .163), (.1245, .168), (.1235, .173)], (rcx, cty, rcz), chrome, None, 34)
 o = tint(tube("rh", [(rcx + .055, F + cty + .228, rcz), (rcx + .045, F + cty + .262, rcz), (rcx, F + cty + .275, rcz), (rcx - .045, F + cty + .262, rcz), (rcx - .055, F + cty + .228, rcz)], .012, gloss, 8), C("efede6"), gloss)
 bx(rcx - .040, rcx + .040, cty + .045, cty + .125, rcz - .115, rcz - .1285, gloss, C("d5d2ca"), .008, 2); bx(rcx - .022, rcx + .022, cty + .092, cty + .112, rcz - .125, rcz - .130, gloss, C("2c3236"), .002); tint(cyl("rb", .010, .006, (rcx, F + cty + .068, rcz - .126), gloss, n=16, rx=90), C("d2622e"), gloss)
 bottle((-3.655, cty, SZ - .075), .034, .30, C("1c1a12"), neck=.36, cap=C("2a1414")); bottle((-3.715, cty, SZ - .06), .031, .27, C("2c2410"), neck=.30, cap=C("b8a070")); bottle((-3.985, cty, SZ - .22), .036, .29, C("20301a"), neck=.34, cap=C("1f1f1f"), label=9, lab=(.12, .72))
@@ -293,7 +293,7 @@ lx, lz = -4.02, bz + .14; o1 = lt("lidg", [(.108, .006), (.095, .020), (.05, .03
 def outlet(x, y, z, face): d = .0055; s = (.036, d) if face == "-z" else (d, .036); bx(x - s[0], x + s[0], y - .058, y + .058, z - s[1], z + s[1], gloss, C("e8e2d2"), .003, 2); [bx(x - s[0] * .5 - (.004 if face == "+x" else 0), x + s[0] * .5 + (.004 if face == "+x" else 0), y + k - .015, y + k + .015, z - s[1] * (.5 if face == "+x" else 1.5), z + s[1] * .5, gloss, C("d4ccba"), .002) for k in (-.026, .026)]
 outlet(-4.17, 1.32, SZ - .002, "-z"); outlet(-2.755, 1.05, SZ - .002, "-z"); tint(tube("cord", [(-2.755, F + 1.03, SZ - .012), (-2.752, F + .95, SZ - .03), (-2.775, F + .70, SZ - .022), (-2.745, F + .42, SZ - .03), (-2.80, F + .20, SZ - .03), (-2.88, F + .14, SZ - .04)], .0035, flat, 6), BLACK); tint(tube("cord2", [(-4.17, F + 1.30, SZ - .012), (-4.12, F + 1.20, SZ - .04), (-4.05, F + 1.10, SZ - .03), (-3.92, F + .96, SZ - .06), (-3.86, F + .93, SZ - .14)], .0035, flat, 6), C("d8d2c6"))
 # bin and a white bag by the stove
-lt("bin", [(0, 0), (.125, 0), (.130, .01), (.138, .34), (.140, .345), (.140, .365), (.10, .395), (.03, .41), (0, .412)], (-2.655, 0, SZ - .17), steel, None, 40)
+lt("bin", [(0, 0), (.125, 0), (.130, .01), (.138, .34), (.140, .345), (.140, .365), (.10, .395), (.03, .41), (0, .412)], (-2.655, 0, SZ - .17), steel, None, 34)
 def bag(u, v): a = u * 2 * math.pi; r = (.125 + .012 * math.sin(a * 5) * v + .006 * math.sin(a * 11 + v * 9)) * (1 - .10 * (1 - v) ** 3) * (1 + .10 * math.sin(v * 3.1)); return -2.545 + r * .9 * math.cos(a), F + .30 * v + .02 * math.sin(a * 3) * v, SZ - .47 + r * .95 * math.sin(a)
 o = sheet(lambda u, v: bag(1 - u, v), 40, 12, cloth, 15); lt("bagt", [(0, .24), (.11, .25)], (-2.545, 0, SZ - .47), flat, C("6a7a58"), 20)
 
@@ -369,9 +369,10 @@ o.matrix_world = Matrix.Translation(P(WX + .004, F + pyy, pzz)) @ Matrix.Rotatio
 tint(tube("spoon", [(WX + .02, F + 1.40, 2.40), (WX + .02, F + 1.16, 2.405)], .0055, flat, 6, res=1), C("7a4a2c")); tint(ball("spoonb", .026, (WX + .024, F + 1.13, 2.405), flat, 2, (.35, 1.5, 1)), C("7a4a2c"))
 # on the counter, south end to north end
 cy = .912; ex, ez = cf - .16, 4.10
-lt("enam", [(0, .004), (.105, 0), (.120, .012), (.128, .085), (.134, .092), (.131, .094), (.122, .086), (.114, .016), (0, .012)], (ex, cy, ez), gloss, C("1b5fae"), 48); lt("enami", [(.1315, .0945), (.123, .088), (.1155, .018), (.0, .0135)], (ex, cy, ez), gloss, C("e9e9e6"), 48).data.flip_normals()
+lt("enam", [(0, .004), (.105, 0), (.120, .012), (.128, .085), (.134, .092), (.1315, .0945)], (ex, cy, ez), gloss, C("1b5fae"), 34); lt("enami", [(.1315, .0945), (.123, .088), (.1155, .018), (.0, .0135)], (ex, cy, ez), gloss, C("e9e9e6"), 34)      # white inside; the points run inwards, so its faces look inwards already
 for s in (-1, 1): tint(tube("eh", [(ex - .03, F + cy + .078, ez + s * .126), (ex - .026, F + cy + .080, ez + s * .160), (ex + .026, F + cy + .080, ez + s * .160), (ex + .03, F + cy + .078, ez + s * .126)], .0075, gloss, 8), C("1b5fae"), gloss)
-lt("mc", [(0, .004), (.046, 0), (.050, .006), (.056, .095), (.059, .098), (.054, .097), (.046, .008), (0, .008)], (cf - .10, cy, 3.83), clear, C("d9c9c4"), 30); lt("mcl", [(0, .042), (.050, .042), (.047, .008), (0, .007)][::-1], (cf - .10, cy, 3.83), gloss, C("8c4a3e"), 30); tint(tube("mch", [(cf - .10, F + cy + .085, 3.885), (cf - .10, F + cy + .082, 3.93), (cf - .10, F + cy + .03, 3.93), (cf - .10, F + cy + .022, 3.882)], .006, blue, 6), C("b89a94"), blue)
+gx_, gz_ = cf - .105, 3.835; lt("mc", [(0, .0030), (.056, .0010), (.0665, .0050), (.0725, .0160), (.0742, .0500), (.0750, .0860), (.0785, .0925), (.0800, .0955), (.0772, .0958), (.0735, .0880), (.0722, .0500), (.0700, .0175), (.0630, .0088), (0, .0075)], (gx_, cy, gz_), clear, C("dcd2cc"), 30); lt("mcr", [(.0790, .0948), (.0806, .0956), (.0797, .0968), (.0776, .0962)], (gx_, cy, gz_), gloss, C("cfd2d0"), 30); lt("mcf", [(.052, .0006), (.062, .0004), (.0665, .0030), (.0560, .0034)], (gx_, cy, gz_), gloss, C("a7a8a4"), 30)      # a small glass saucepan with this morning's tea in it
+lt("mcl", [(0, .0085), (.0615, .0095), (.0685, .0180), (.0708, .0460)], (gx_, cy, gz_), blue, C("6e3a2c"), 30); TH.brew("mct", gx_, F + cy + .0452, gz_, .0709, C("6b3a2d"), gloss, 5, 30); hd = np.array([.50, 0, .866]); tint(tube("mch", [(gx_ + hd[0] * q_, F + cy + y_, gz_ + hd[2] * q_) for q_, y_ in ((.0755, .070), (.090, .0765), (.118, .080), (.165, .0835), (.198, .0845))], .0088, gloss, 10), C("2a1715"), gloss); tint(tube("mcb", [(gx_ + math.cos(t_) * .0768, F + cy + .079, gz_ + math.sin(t_) * .0768) for t_ in np.linspace(0, 2 * math.pi, 14, endpoint=False)], .0016, chrome, 4, True, res=1), C("c8c8c8"), gloss)
 bottle((WX + .10, cy, 4.12), .037, .30, C("120d10"), neck=.40, cap=C("3a1016"), label=10, lab=(.15, .60)); lt("grind", [(0, 0), (.026, 0), (.027, .01), (.022, .06), (.026, .12), (.024, .19), (.018, .215), (0, .218)], (WX + .11, cy, 4.02), gloss, BLACK, 22)
 o = box("tin", .085, .155, .06, (WX + .08, F + cy, 3.90), decor, ry=80, bevel=.004); cell(o, 9, True); o = box("bagp", .075, .19, .13, (WX + .20, F + cy, 3.70), decor, ry=64, bevel=.010, seg=3); cell(o, 11, True); o = box("bagp2", .12, .16, .09, (WX + .10, F + cy, 3.62), decor, ry=100, bevel=.012, seg=3); cell(o, 11, True)
 o = ball("loaf", .075, (WX + .30, F + cy + .052, 3.60), decor, 3, (.75, .72, 1.35), 24); cell(o, 12, True); lt("jar", [(0, 0), (.040, 0), (.042, .006), (.042, .10), (.036, .112), (.036, .118), (0, .118)], (WX + .11, cy, 3.46), clear, C("cfd8d4"), 24); lt("jarf", [(0, .003), (.039, .003), (.039, .078), (0, .082)], (WX + .11, cy, 3.46), flat, C("b9935a"), 20); lt("jarl", [(0, .117), (.038, .117), (.038, .134), (0, .135)], (WX + .11, cy, 3.46), gloss, C("b8b8b8"), 20)
@@ -401,7 +402,7 @@ def ycloth(u, v):
     if s < L: x, y = lip - L + s, F + cy + .0045 + .004 * max(0, math.sin(u * 14 + v * 9)) * (.4 + v)
     else: q = s - L; x, y = lip + min(q * .4, .007) + .010 * q / .2 * math.sin(u * 16), F + cy - q + .001 - .02 * math.sin(u * 4) * q / .2
     return x, y, z
-sheet(ycloth, 26, 30, cloth, 0, rep=(1.6, 1.8)); lt("wpl", [(0, .004), (.07, 0), (.10, .012), (.125, .026), (.122, .029), (.095, .017), (0, .012)], (WX + .43, cy + .008, 1.32), gloss, C("6b3c22"), 40); scatter((WX + .43, cy + .018, 1.32), .055, 5, .026, [C("c8662a"), C("d38a35"), C("b9502a")], 3, gloss, (1, .95, 1), 2)
+sheet(ycloth, 26, 30, cloth, 0, rep=(1.6, 1.8)); lt("wpl", [(0, .004), (.07, 0), (.10, .012), (.125, .026), (.122, .029), (.095, .017), (0, .012)], (WX + .43, cy + .008, 1.32), gloss, C("6b3c22"), 32); scatter((WX + .43, cy + .018, 1.32), .055, 5, .026, [C("c8662a"), C("d38a35"), C("b9502a")], 3, gloss, (1, .95, 1), 2)
 
 # ---------------------------------------------------------------- broom on the closet door
 bzp, byp = 4.81, 1.23                                                                  # where the bristles are tied
@@ -564,7 +565,7 @@ for k in range(46):
 me = bpy.data.meshes.new("dry"); me.from_pydata(V, [], Fc); me.uv_layers.new(name="UVMap"); o = bpy.data.objects.new("dry", me); bpy.context.collection.objects.link(o); K = np.array(K); paint(o, lambda p: K, fl2); o = cell(box("tbx", .22, .11, .30, (WX + .36, F + fh, .70), decor, ry=4, bevel=.004), 15, True)
 
 qs = np.random.default_rng(32)
-for x0, x1, z0, z1, y, n, cs in ((bx0 + .03, bx1 - .03, bz, SZ - .12, cty, 26, ("6b4423", "d9b98a", "a87a45")), (ix0 + .06, ix1 - .06, iz0 + .10, iz1 - .10, ity, 60, ("caa77a", "8d6a44", "e0d3b8", "5f7a3a")), (WX + .10, cf - .02, 3.3, 4.2, cy, 34, ("7a5230", "c9a26a", "5a4a3a", "8a3a20"))):
+for x0, x1, z0, z1, y, n, cs in ((bx0 + .03, bx1 - .03, bz, SZ - .12, cty, 26, ("6b4423", "d9b98a", "a87a45")), (ix0 + .06, ix1 - .06, iz0 + .10, iz1 - .10, ity, 60, ("caa77a", "8d6a44", "e0d3b8", "5f7a3a"))):      # none on the white counter: there they read as dots
     c0 = [(qs.uniform(x0, x1), qs.uniform(z0, z1)) for _ in range(4)]
     for _ in range(n): x, z = c0[qs.integers(4)] + qs.normal(0, .075, 2); r = qs.uniform(.0008, .0026); tint(ball("crumb", r, (x, F + y + r * .5, z), flat, 1, (1.2, .65, .9), qs.uniform(0, 180)), C(cs[qs.integers(len(cs))])) if x0 < x < x1 and z0 < z < z1 else None
 if __name__ == "__main__":
@@ -573,4 +574,4 @@ if __name__ == "__main__":
             while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
     from contact import contact
     contact([("island", F + ity, ix0, ix1, iz0, iz1), ("block", F + cty, bx0 - .015, bx1 + .006, bz - .032, SZ), ("counter", F + cy, WX + .024, cf + .035, cz0, cz1), ("board", F + bt, cbx - .16, cbx + .16, cbz - .21, cbz + .21)], window=(.15, 1))
-    finish(quality=70)
+    finish(quality=68)

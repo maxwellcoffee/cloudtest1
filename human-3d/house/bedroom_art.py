@@ -6,50 +6,47 @@ from living_s_art import rgb, arr, pil, noise, normal, strokes, canvas_tex, fabr
 blur = lambda a, r: arr(pil(a).filter(ImageFilter.GaussianBlur(r)))
 def field(im, r=0): return np.asarray((im.filter(ImageFilter.GaussianBlur(r)) if r else im).convert("L"), np.float32) / 255
 
-def blanket(w=1440, h=1824, out=(808, 1024)):
-    """crimson fleece, one unit a millimetre: star flowers in the middle, a stepped fret and a clover lattice around it, a narrow hem. The cloth is the same in all four quarters, so only one is stored: twice as sharp"""
-    S = 1.5; W, H = int(w * S), int(h * S); red, dark, cream, pink, rose = (126, 0, 31), (100, 0, 23), (222, 176, 170), (182, 76, 98), (148, 24, 52)
-    im = Image.new("RGB", (W, H), red); d = ImageDraw.Draw(im); L = lambda p, c, k: d.line([(x * S, y * S) for x, y in p], fill=c, width=int(k * S), joint="curve"); R = lambda a, b, c, e, f: d.rectangle((a * S, b * S, c * S, e * S), fill=f); D = lambda x, y, r, c, q=1: d.ellipse(((x - r) * S, (y - r * q) * S, (x + r) * S, (y + r * q) * S), fill=c)
+def blanket(w=1460, h=1900, out=(840, 1088)):
+    """crimson fleece, one unit a millimetre: star flowers with leaves strewn over the field, a clover lattice band and a stepped fret around them, a mauve hem. The cloth is the same in all four quarters, so only one is stored: twice as sharp"""
+    S = 2.; W, H = int(w / 2 * S), int(h / 2 * S); red, dark, cream, pink, rose, mauve = (132, 6, 38), (108, 2, 30), (226, 184, 182), (192, 92, 116), (160, 36, 66), (142, 48, 94)
+    im = Image.new("RGB", (W, H), red); d = ImageDraw.Draw(im); L = lambda p, c, k: d.line([(x * S, y * S) for x, y in p], fill=c, width=max(1, int(k * S)), joint="curve"); R = lambda a, b, c, e, f: d.rectangle((a * S, b * S, c * S, e * S), fill=f); D = lambda x, y, r, c, q=1: d.ellipse(((x - r) * S, (y - r * q) * S, (x + r) * S, (y + r * q) * S), fill=c); rg = np.random.default_rng(5); w2, h2 = w / 2, h / 2
     def clover(x, y, r, c, a=0):
-        for k in range(4): t = a + k * np.pi / 2; D(x + np.cos(t) * r * .62, y + np.sin(t) * r * .62, r * .42, c)
-        D(x, y, r * .34, c); L([(x - r * 1.05, y - r * 1.05), (x + r * 1.05, y + r * 1.05)], c, r * .13); L([(x + r * 1.05, y - r * 1.05), (x - r * 1.05, y + r * 1.05)], c, r * .13)
-    # band of clover lattice right round, between cream lines
-    a, b = 134, 206
-    R(a, a, w - a, h - a, cream); R(a + 9, a + 9, w - a - 9, h - a - 9, dark); 
-    n = 11; m = 15; cw, ch = (w - 2 * a) / n, (h - 2 * a) / m
-    for i in range(n):
-        for j in range(m):
-            if 0 < i < n - 1 and 0 < j < m - 1: continue
-            x, y = a + (i + .5) * cw, a + (j + .5) * ch; clover(x, y, 21, cream, 0 if (i + j) % 2 else np.pi / 4)
-            t = np.linspace(0, 1, 13); L([(x - cw / 2 + cw * q, y - ch / 2 + 7 * np.sin(q * 6.283)) for q in t], pink if (i + j) % 2 else cream, 6); L([(x - cw / 2 + 7 * np.sin(q * 6.283), y - ch / 2 + ch * q) for q in t], pink if (i + j) % 2 else cream, 6)
-    R(b - 12, b - 12, w - b + 12, h - b + 12, cream); R(b - 3, b - 3, w - b + 3, h - b + 3, red)
-    # outer stepped fret
+        for k in range(4): t = a + k * np.pi / 2; D(x + np.cos(t) * r * .60, y + np.sin(t) * r * .60, r * .40, c)
+        D(x, y, r * .30, c)
+        for k in range(4): t = a + (k + .5) * np.pi / 2; L([(x, y), (x + np.cos(t) * r, y + np.sin(t) * r)], c, r * .16)
+    def lattice(x0, y0, x1, y1, n, m):   # wavy bars with a clover in every window
+        cw, ch = (x1 - x0) / n, (y1 - y0) / m; t = np.linspace(0, 1, 13)
+        for i in range(n):
+            for j in range(m):
+                x, y = x0 + (i + .5) * cw, y0 + (j + .5) * ch; clover(x, y, min(cw, ch) * .36, cream if (i + j) % 2 else pink, 0 if (i + j) % 2 else np.pi / 4)
+                for (px, py) in (((-.5, 0), (0, -.5)), ((0, -.5), (.5, 0)), ((.5, 0), (0, .5)), ((0, .5), (-.5, 0))): L([(x + cw * (px[0] * (1 - q) + py[0] * q) + 3 * np.sin(q * 6.28), y + ch * (px[1] * (1 - q) + py[1] * q) + 3 * np.sin(q * 6.28)) for q in t], cream, 5)
+    def leaf(x, y, a, l, c, fat=.23):
+        t = np.linspace(0, 1, 14); u = np.stack([t * l, np.sin(t * np.pi) * l * fat], 1); v = np.stack([t[::-1] * l, -np.sin(t[::-1] * np.pi) * l * fat], 1); q = np.concatenate([u, v]); ca, sa = np.cos(a), np.sin(a); d.polygon([((x + p * ca - r * sa) * S, (y + p * sa + r * ca) * S) for p, r in q], fill=c)
+    def flower(x, y, r, a, turn=1):
+        t = np.linspace(0, 1, 9); pts = [(x + np.cos(a + turn * (.7 + .9 * q)) * r * (.3 + 1.9 * q), y + np.sin(a + turn * (.7 + .9 * q)) * r * (.3 + 1.9 * q)) for q in t]; L(pts, pink, 3.4)
+        for k, (px, py) in enumerate(pts[3:]): th = np.arctan2(pts[k + 3][1] - pts[k + 2][1], pts[k + 3][0] - pts[k + 2][0]); leaf(px, py, th + (.8 if k % 2 else -.8), r * (.72 - .05 * k), (cream, pink, (208, 140, 150))[k % 3], .26)
+        for k in range(6): leaf(x, y, a + k * np.pi / 3 + rg.normal(0, .05), r * rg.uniform(.92, 1.10), cream, .30)
+        D(x, y, r * .13, red); [L([(x + np.cos(a + (k + .5) * np.pi / 3) * r * .18, y + np.sin(a + (k + .5) * np.pi / 3) * r * .18), (x + np.cos(a + (k + .5) * np.pi / 3) * r * .42, y + np.sin(a + (k + .5) * np.pi / 3) * r * .42)], rose, 2.2) for k in range(6)]
+    # the band of lattice right round, between cream lines
+    a, b = 176, 286; R(a, a, w, h, cream); R(a + 6, a + 6, w, h, dark); lattice(a + 8, a + 8, a + 8 + (w2 - a - 8), b, 8, 2); lattice(a + 8, b, b, h2, 2, 11); R(b, b, w, h, cream); R(b + 6, b + 6, w, h, red)
+    # the stepped fret outside it, a flower bud in every bay
     def fret(inset, amp, c, k):
         for hz in (0, 1):
-            LL = (w if hz == 0 else h) - 2 * inset; n = 5 if hz == 0 else 7; p = LL / n; pts = []
-            for i in range(n): s = inset + i * p; pts += [(s, 0), (s + p * .22, 0), (s + p * .34, amp * .55), (s + p * .34, amp), (s + p * .5, amp * 1.0), (s + p * .66, amp), (s + p * .66, amp * .55), (s + p * .78, 0)]
-            pts.append((inset + LL, 0))
-            for sd in (0, 1):
-                q = [(x, inset + y - amp / 2) if sd == 0 else (x, (h if hz == 0 else w) - inset - y + amp / 2) for x, y in pts]; L(q if hz == 0 else [(y, x) for x, y in q], c, k)
-    fret(88, 50, pink, 22); fret(88, 50, cream, 9)
-    # inner octagon outline
-    o = [(b + 90, b + 26), (w - b - 90, b + 26), (w - b - 90, b + 62), (w - b - 26, b + 62), (w - b - 26, h - b - 62), (w - b - 90, h - b - 62), (w - b - 90, h - b - 26), (b + 90, h - b - 26), (b + 90, h - b - 62), (b + 26, h - b - 62), (b + 26, b + 62), (b + 90, b + 62)]
-    L(o + o[:2], pink, 20); L(o + o[:2], cream, 9)
-    def leaf(x, y, a, l, c):
-        t = np.linspace(0, 1, 14); u = np.stack([t * l, np.sin(t * np.pi) * l * .23], 1); v = np.stack([t[::-1] * l, -np.sin(t[::-1] * np.pi) * l * .23], 1); q = np.concatenate([u, v]); ca, sa = np.cos(a), np.sin(a); d.polygon([((x + p * ca - r * sa) * S, (y + p * sa + r * ca) * S) for p, r in q], fill=c)
-    def flower(x, y, r, a):
-        for q, l in ((a + .5, 1.9), (a + 1.0, 1.6), (a + .05, 1.6)): L([(x, y), (x + np.cos(q) * r * l * .8, y + np.sin(q) * r * l * .8)], pink, 5); leaf(x + np.cos(q) * r * l * .55, y + np.sin(q) * r * l * .55, q + .5, r * .75, pink); leaf(x + np.cos(q) * r * l * .75, y + np.sin(q) * r * l * .75, q - .5, r * .65, rose)
-        for k in range(8): leaf(x, y, a + k * np.pi / 4, r * (1 if k % 2 else .82), cream)
-        D(x, y, r * .15, red); [L([(x + np.cos(a + (k + .5) * np.pi / 4) * r * .22, y + np.sin(a + (k + .5) * np.pi / 4) * r * .22), (x + np.cos(a + (k + .5) * np.pi / 4) * r * .5, y + np.sin(a + (k + .5) * np.pi / 4) * r * .5)], pink, 2) for k in range(8)]
-    for x, y, r, a in ((408, 420, 58, .2), (596, 372, 48, 2.2), (560, 566, 62, 1.1), (386, 640, 50, 3.4), (640, 742, 52, 5.2), (462, 812, 60, .6)): flower(x, y, r, a)
-    # hem
-    for k, c in ((27, (150, 34, 74)), (5, (128, 22, 60))): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, H - k * S, W, H), (0, 0, k * S, H), (W - k * S, 0, W, H))]
-    im = im.crop((0, 0, W // 2, H // 2)); w, h = out; a = arr(im.resize((w, h), Image.LANCZOS)); rg = np.random.default_rng(5)
+            LL = (w2 if hz == 0 else h2) - inset; n = 3 if hz == 0 else 4; p = LL / n; pts = []
+            for i in range(n): s = inset + i * p; pts += [(s, 0), (s + p * .16, 0), (s + p * .16, amp * .5), (s + p * .30, amp * .5), (s + p * .30, amp), (s + p * .70, amp), (s + p * .70, amp * .5), (s + p * .84, amp * .5), (s + p * .84, 0)]
+            pts.append((inset + LL, 0)); q = [(x, inset + y) for x, y in pts]; L(q if hz == 0 else [(y, x) for x, y in q], c, k)
+    fret(78, 74, pink, 15); fret(78, 74, cream, 7)
+    for i in range(4): x = 78 + (i + .5) * (h2 - 78) / 4; clover(100, x, 17, cream, np.pi / 4); x = 78 + (i + .5) * (w2 - 78) / 3; clover(x, 100, 17, cream, np.pi / 4)
+    # the field: star flowers, no two turned alike; in the middle of the blanket the lattice again, in a stepped shield
+    for x, y, r, q, t in ((372, 380, 50, .2, 1), (560, 356, 44, 2.2, -1), (470, 520, 52, 1.1, -1), (668, 500, 46, 4.0, 1), (356, 640, 46, 3.4, 1), (560, 660, 50, 5.2, 1), (404, 806, 52, .6, -1), (566, 838, 40, 2.6, 1), (350, 924, 42, 4.4, 1)): flower(x, y, r, q, t)
+    q = [(w2 + 5, 700), (662, 700), (662, 762), (612, 762), (612, h2 + 5), (w2 + 5, h2 + 5)]; d.polygon([(x * S, y * S) for x, y in q], fill=dark); L(q[:5], pink, 14); L(q[:5], cream, 6); lattice(668, 770, w2, h2, 1, 3); clover(w2 - 22, 735, 20, cream); clover(638, 800, 17, pink); clover(638, 860, 17, cream); clover(638, 920, 17, pink)
+    for k, c in ((40, dark), (37, mauve)): [d.rectangle(q, fill=c) for q in ((0, 0, W, k * S), (0, 0, k * S, H))]
+    w, h = out; a = arr(im.resize((w, h), Image.LANCZOS))
     # the pile: the drawing frays by a hair, and the nap lies one way here and the other way there
     from scipy.ndimage import map_coordinates
-    yy, xx = np.mgrid[0:h, 0:w]; jx, jy = (gaussian_filter(rg.normal(0, 1, (h, w)), 1.3) * 3.6 + gaussian_filter(rg.normal(0, 1, (h, w)), 9) * 34 for _ in range(2)); a = np.stack([map_coordinates(a[..., k], [yy + jy, xx + jx], order=1, mode="nearest") for k in range(3)], -1)
-    a = blur(a, .45); fib = gaussian_filter(rg.normal(0, 1, (h, w)), .7); fib = fib / fib.std(); lie = noise(h, w, (70, 34), 6, 3); st = noise(h, w, (26, 5), 7, 2)
-    return np.clip(a * (1 + .055 * fib + .085 * lie + .045 * st)[..., None], 0, 1)
+    yy, xx = np.mgrid[0:h, 0:w]; jx, jy = (gaussian_filter(rg.normal(0, 1, (h, w)), 1.2) * 3.2 + gaussian_filter(rg.normal(0, 1, (h, w)), 9) * 26 for _ in range(2)); a = np.stack([map_coordinates(a[..., k], [yy + jy, xx + jx], order=1, mode="nearest") for k in range(3)], -1)
+    a = blur(a, .4); fib = gaussian_filter(rg.normal(0, 1, (h, w)), .7); fib = fib / fib.std(); lie = noise(h, w, (70, 34), 6, 3); st = noise(h, w, (26, 5), 7, 2)
+    return np.clip(a * (1 + .060 * fib + .085 * lie + .045 * st)[..., None], 0, 1)
 def fleece_n(s=256): return normal(noise(s, s, 5, 3, 3), .55)
 def linen_n(s=256):
     y, x = np.mgrid[0:s, 0:s]; w = np.sin(x * np.pi / 2) * np.sin(y * np.pi / 2); return normal(w * .35 + noise(s, s, (3, 30), 2, 2) * .35 + noise(s, s, (30, 3), 3, 2) * .35 + noise(s, s, 60, 4, 2) * .3, .45)

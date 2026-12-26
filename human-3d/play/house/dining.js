@@ -5,12 +5,12 @@ const wrap = a => Math.atan2(sin(a), cos(a));
 const CHAIR = { a: { home: [-1.80, 2.36, .035], open: [-1.97, 2.00, PI / 2], tea: [-1.83, 2.44, .36], by: [-1.24, 1.93], post: { x: -1.80, z: 2.36, r: .30, h: .95 } }, b: { home: [-1.20, 2.79, -2.409], open: [-.95, 2.97, PI], tea: [-1.01, 3.11, -1.72], by: [-.88, 2.28], post: { x: -1.20, z: 2.79, r: .30, h: .95 } } };
 
 import { contact } from './contact.js';
-import { sheen } from './sheen.js';
+import { sheen, vinyl } from './sheen.js';
 export default {
   colliders: [{ x: -1.80, z: 3.25, r: .57, h: .92 }, CHAIR.a.post, CHAIR.b.post, { x: -1.16, z: 3.98, r: .31, h: .95 }, { x: -.33, z: 5.24, r: .21, h: 1.3 },
     { x: -.24, z: 1.77, w: .34, d: .60, h: 1.96 }, { x: -.155, z: 2.155, w: .17, d: .17, h: 1.96 }],   // the screen
   setup(G, part) {
-    contact(G, part); sheen(G, part, [{ mat: 'laminate', at: F + .745, box: [-2.48, 2.57, -1.12, 3.93], high: .30, gloss: [.045, .62], win: 2.1, soft: .20, rough: .22 }]); part.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.name === 'ac') m.color.setScalar(1.75); });      // the air conditioner hangs high under the beams, where the bake finds little light; like the painted wall behind it, it is seen as bright as it is
+    contact(G, part); sheen(G, part, [{ mat: 'laminate', at: F + .745, box: [-2.48, 2.57, -1.12, 3.93], high: .30, gloss: [.045, .62], win: 2.5, soft: .20, rough: .22, wide: .45, sky: [.36, .84, 1.75] }]); vinyl(part, 'vinyl_yellow'); part.root.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.name === 'ac') m.color.setScalar(1.75); });      // the air conditioner hangs high under the beams, where the bake finds little light; like the painted wall behind it, it is seen as bright as it is
     const { THREE, ui } = G, other = () => G.me === G.him ? G.her : G.him, N = n => part.node(n), at = (x, y, z) => G.house.at(x, y, z), play = (n, o, gain = .6) => G.audio?.play?.(n, { at: o, gain }), did = (id, c = null) => G.emit('did', 'dining:' + id, c), tasks = new Set();
     // f(0..1) every frame for s seconds of game time; it lives in this room's group space (house metres)
     const tween = (s, f) => new Promise(done => { let t = 0; const g = dt => { t = min(1, t + dt / s); f(t); if (t >= 1) { tasks.delete(g); done(); } }; tasks.add(g); });
@@ -39,7 +39,7 @@ export default {
     const head = w => (w.b?.head ? w.b.head.getWorldPosition(V3()) : w.pos.clone().setY(w.pos.y + 1.5)).add(V3(0, .05, 0)), toward = (v, dy = 0) => { const e = G.cam.position; return [Math.atan2(v.x - e.x, v.z - e.z), Math.atan2(e.y - v.y, Math.hypot(v.x - e.x, v.z - e.z)) + dy]; };
 
     // lemon yellow is stronger than sRGB paint can be once the tone curve has softened it: the vinyl and the table edge get a colour a little outside it (blue below zero)
-    root.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === 'vinyl_yellow') m.color.setRGB(1.05, .735, -.20); else if (m.name === 'edge') m.color.setRGB(1.0, .67, -.15); if (/^vinyl_/.test(m.name)) m.shadowSide = THREE.DoubleSide; });   // the thin shell casts from both faces: with back faces only, sun came through it as a row of bright teeth
+    root.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === 'vinyl_yellow') m.color.setRGB(1.05, .735, -.13); else if (m.name === 'edge') m.color.setRGB(1.0, .67, -.15); if (/^vinyl_/.test(m.name)) m.shadowSide = THREE.DoubleSide; });   // the thin shell casts from both faces: with back faces only, sun came through it as a row of bright teeth
 
     // ---- steam: a few soft puffs, shared by the pot and the cups
     const puffs = []; { const m = new THREE.SpriteMaterial({ map: puffTex([[0, .55], [.3, .42], [.65, .14], [1, 0]]), color: 0xe9e4dc, toneMapped: false, transparent: true, opacity: 0, depthWrite: false }); for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(m.clone()); s.visible = false; root.add(s); puffs.push({ s, t: i / 9, src: i % 3 }); } }

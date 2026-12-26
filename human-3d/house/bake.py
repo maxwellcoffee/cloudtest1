@@ -402,13 +402,18 @@ GAP = .16                                                                       
 C_FLOOR, C_THING = .55, .35                                                          # how much furniture (see cover()) shades a floor and other furniture. Paint has P_TOUCH instead, a narrow one: the light found
 # on a wall already knows the sofa before it, and counting it three times over (as cover, as crease, as contrast) drew soot halos a foot wide round everything that stood by a white wall
 PAINTED = {}                                                                         # id -> how bright the slow light on its paint is, against the air in the middle
-PLANK = dict(movement=(1.38, 1.40, 1.53), dining=(1.95, 1.8, 1.55), kitchen=(1.38, 1.22, 1.08), hall=(.96, .89, .78), bathroom=(1.02, 1.0, 1.04)); PLANK_SOFT = .62   # the dark boards: light that white walls and a white ceiling send down, more than the brown paint of the capture did; measured against the stills room by room, with their tint. And how much contrast is left between a lit and a hidden stretch
-CARPET = dict(living=(.73, .77, .84), office=(.76, .80, .87), bedroom=(.68, .72, .79))     # the same for the carpet: a floor of dark wool stays clearly darker, and cooler, than white walls, and sun on it stands out
+PLANK = dict(movement=(1.11, 1.12, 1.21), dining=(1.62, 1.50, 1.34), kitchen=(1.38, 1.22, 1.08), hall=(.96, .89, .78), bathroom=(1.02, 1.0, 1.04)); PLANK_SOFT = .62   # the dark boards: light that white walls and a white ceiling send down, more than the brown paint of the capture did; measured against the stills room by room, with their tint. And how much contrast is left between a lit and a hidden stretch
+CARPET = dict(living=(.43, .455, .50), office=(.76, .80, .87), bedroom=(.68, .72, .79))     # the same for the carpet: a floor of dark wool stays clearly darker, and cooler, than white walls, and sun on it stands out
 ROOM = {}                                                                            # id -> level, white balance
 # material: how much more or less light it gets than it should, the least it gets (of the level of its room), and what is left of that on its underside. The field stones and the mortar deep between them would be
 # black holes beside a white wall; the beams are dark and heavy in the video, their undersides darkest
 TRIM_LIGHT = {"stoneN": (1.7, .50, 1), "stoneE": (1.7, .50, 1), "beam": (1.25, 0, .55)}
 WEAK = dict(thing=(.44, .46), paint=(.10, .60))                                      # dark boards send little light back up: how much darker white things, and white walls, get towards such a floor, and from which height (m)
+SLAT = (.52, 1.10)                                                                   # a slat of a blind is dark along its upper edge, under the next one, and light along the lower
+def slatted(o, x):
+    if o.mat != "blind": return x
+    _, w = np.unique(np.round(o.p * 2e3).astype(np.int64), axis=0, return_inverse=True); w = w.ravel(); t = w[o.t]; n = w.max() + 1; c = connected_components(coo_matrix((np.ones(t.size), (np.r_[t[:, 0], t[:, 1], t[:, 2]], np.r_[t[:, 1], t[:, 2], t[:, 0]])), (n, n)), False)[1][w]; m = c.max() + 1
+    y = o.p[:, 1]; lo, hi = np.full(m, 9e9), np.full(m, -9e9); np.minimum.at(lo, c, y); np.maximum.at(hi, c, y); h = (hi - lo)[c]; f = (y - lo[c]) / np.maximum(h, 1e-6); k = SLAT[1] + (SLAT[0] - SLAT[1]) * smoothstep(0, 1, f); return x * np.where((h > .004) & (h < .06), k, 1)[:, None]
 def weak(o, x, p, n):
     w0 = float(o.white.mean()) / (1. if o.part == "shell" else .6); d, h = WEAK["paint" if o.part == "shell" else "thing"]
     if w0 < .05 or o.mat in ("ceiling", "popcorn", "popcorn_soft"): return x
@@ -416,7 +421,8 @@ def weak(o, x, p, n):
     k = 1 - d * min(w0, 1) * (w @ np.array([float(PLAN["rooms"][k]["floor"] == "plank") for k in i])) * (1 - smoothstep(.0, h, q[:, 1] - y)) * (1 - smoothstep(.2, .7, up)); return (x.reshape(-1, 3) * np.where(outside(q), 1, k)[:, None]).reshape(s)
 def trimmed(o, x, p, n):
     x = weak(o, x, p, n)
-    if o.mat == "carpet" and o.part == "shell": q = p.reshape(-1, 3); i, w = rooms_at(q); return (x.reshape(-1, 3) * np.where(outside(q)[:, None], 1, w @ np.array([CARPET.get(k, CARPET["living"]) for k in i]))).reshape(x.shape)
+    if x.ndim == 2 and len(x) == o.n: x = slatted(o, x)
+    if o.mat == "carpet" and o.part == "shell": s_ = x.shape; q = p.reshape(-1, 3); i, w = rooms_at(q); f = np.ones(len(q)) if abs(float(np.median(np.broadcast_to(n, s_).reshape(-1, 3)[:, 1]))) < .8 else rug_shade(q); return (x.reshape(-1, 3) * f[:, None] * np.where(outside(q)[:, None], 1, w @ np.array([CARPET.get(k, CARPET["living"]) for k in i]))).reshape(x.shape)
     if o.mat not in TRIM_LIGHT: return x
     g, low, under = TRIM_LIGHT[o.mat]; s = x.shape; x = x.reshape(-1, 3); inn = ~outside(p.reshape(-1, 3)); l = np.maximum(x @ LUM, 1e-7); f = low * tune(p.reshape(-1, 3))[2]; k = np.hypot(l * g, f) / l * (1 - (1 - under) * smoothstep(.3, .9, -np.broadcast_to(n, s).reshape(-1, 3)[:, 1])); return (x * np.where(inn, k, 1)[:, None]).reshape(s)
 def meet_rooms(G, grid, ok, first):
@@ -430,11 +436,11 @@ def rooms_at(p):
     return ids, w / w.sum(1)[:, None]
 def tune(p):
     ids, w = rooms_at(p); mid = ROOM["_"][0]; ly = w @ np.log([ROOM[i][0] for i in ids]); wb = w @ np.array([ROOM[i][1] for i in ids]); y = np.exp(ly); return y, wb, LEVEL * (y / mid) ** ROOMS
-def grade(x, p, white=None, base=None, ao=None, floor=False, cov=None, crease=None):
+def grade(x, p, white=None, base=None, ao=None, floor=False, cov=None, crease=None, shape_=None):
     """x: light found, p: where (a little in front of the surface). Outside nothing changes."""
     sh = x.shape; x = x.reshape(-1, 3); p = p.reshape(-1, 3); inn = ~outside(p); y, wb, lev = tune(p); warm = wb ** (-WARM * (1 - (0 if white is None else np.broadcast_to(white, sh[:-1]).reshape(-1, 1)))); g = x * wb * warm; l = np.maximum(g @ LUM, 1e-7); r = l / y; k = lev * r ** SOFT; t = np.full(len(x), TINT)
     if white is not None:      # white: 1 for paint, a little less for a white fridge or cloth, 0 for everything with a colour
-        a = np.broadcast_to(white, sh[:-1]).ravel(); ids, w = rooms_at(p); mine = np.exp(w @ np.log([PAINTED.get(i, 1.) for i in ids])) ** P_ROOM; b = r ** .6 if base is None else np.maximum(base.ravel() / y, 1e-6) / mine; pk = LEVEL * (lev / LEVEL) ** .7 * P_LIFT * np.clip(np.hypot(b, .33), 0, 2.2) ** P_SOFT; q = np.ones(len(x)) if base is None else np.maximum(r / (b * mine), .02); c = np.zeros(len(x)) if cov is None or base is None else cov.ravel(); m = P_LEAST * (1 - smoothstep(.85, .98, c)); pk = pk * (pk / P_TOP) ** (P_EVEN - 1) * (1 - P_TOUCH * smoothstep(.25, .72, c)) * np.where(q > 1, q ** P_UP, m + (1 - m) * np.minimum(q, 1) ** P_DOWN); k = np.exp(np.log(k) * (1 - a) + np.log(pk) * a); t = t + (P_TINT - t) * a
+        a = np.broadcast_to(white, sh[:-1]).ravel(); ids, w = rooms_at(p); mine = np.exp(w @ np.log([PAINTED.get(i, 1.) for i in ids])) ** P_ROOM; b = r ** .6 if base is None else np.maximum(base.ravel() / y, 1e-6) / mine; pk = LEVEL * (lev / LEVEL) ** .7 * P_LIFT * np.clip(np.hypot(b, .33), 0, 2.2) ** P_SOFT; q = np.ones(len(x)) if base is None else np.maximum(r / (b * mine), .02); c = np.zeros(len(x)) if cov is None or base is None else cov.ravel(); m = P_LEAST * (1 - smoothstep(.85, .98, c)); pk = pk * (pk / P_TOP) ** (P_EVEN - 1); pk = pk if shape_ is None else pk ** (1 - FORM) * np.exp(w @ np.log([TOP[i] for i in ids]) * FORM) * shape_[0].ravel() * shape_[1].ravel(); pk = pk * (1 - P_TOUCH * smoothstep(.25, .72, c)) * np.where(q > 1, q ** P_UP, m + (1 - m) * np.minimum(q, 1) ** P_DOWN); k = np.exp(np.log(k) * (1 - a) + np.log(pk) * a); t = t + (P_TINT - t) * a
     if floor == "plank": ids, w = rooms_at(p); f = w @ np.array([PLANK.get(i, (1, 1, 1)) for i in ids]); k = lev * r ** PLANK_SOFT * (f @ LUM); g = g * f; l = np.maximum(g @ LUM, 1e-7)
     if ao is not None and floor: k = np.maximum(k * np.clip(ao.ravel(), .1, 1) ** FLOOR, np.minimum(k, lev * UNDER))
     elif ao is not None:   # for paint only the corners of the bare room count: what furniture hides is added back
@@ -442,6 +448,65 @@ def grade(x, p, white=None, base=None, ao=None, floor=False, cov=None, crease=No
     if cov is not None: k = k * np.clip(1 - np.clip(cov.ravel(), 0, 1), .15, 1) ** (C_FLOOR if floor else C_THING if white is None else C_THING * (1 - a))
     if white is not None and not floor: k = np.hypot(k, GAP * lev * (1 - a))
     c = l[:, None] + (g - l[:, None]) * t[:, None]; return np.where(inn[:, None], c * (k / l)[:, None], x).reshape(sh)
+# FORM IN THE WHITE. The light really found on white paint has bounced so often that every wall ends at the same white, and window wall, corner, casing and blind melt into one sheet. So the slow light of the paint
+# follows the windows for the larger part (FORM): what faces them is as white as ever, the wall they sit in and the far end of the ceiling lie lower, everything falls off softly into the corners. Worked out from
+# the plan, not from noisy light, so it has no blotch and no border. TOP: the light of the brightest paint of a room. LOW: what a wall gets that sees no window at all, ceiling. TRIM: casings and skirting on it
+FORM, TOP, LOW, TRIM = .78, dict(living=.52, movement=.50, dining=.47, kitchen=.47, hall=.45, bathroom=.52, office=.50, bedroom=.60), (.44, .50), 1.32
+NOOK = dict(wall=(.34, .40), eave=(.24, .30), ceil=(.34, .45), foot=(.12, .35))       # how much light is gone right in a corner, and over which length (m) it comes back: wall to wall, wall to ceiling, ceiling to wall, wall to floor
+OWN = (.21, 1.4)                                                                     # and how much darker the wall right round a window reads, over which length: the eye is on the window there
+RUG = .75                                                                            # how much of that fall-off a carpet floor shows, too
+EDGE = (.24, .042)                                                                   # the thin soft shade of a casing, a sill or a skirting on the wall beside it, on the side away from the light
+ZONES = [("living",), ("movement", "dining", "kitchen"), ("hall",), ("bathroom",), ("office",), ("bedroom",)]
+def emitters():
+    """per zone: points on its windows (and, weaker, on the openings to brighter rooms), their normals into the room and what they send"""
+    f = globals().get("EMIT"); inn = lambda r, x, z: r["x0"] < x < r["x1"] and r["z0"] < z < r["z1"]
+    if f: return f
+    E = [[] for _ in ZONES]
+    for w in PLAN["walls"]:
+        a, b = np.array(w["a"], float), np.array(w["b"], float); u = (b - a) / np.linalg.norm(b - a)
+        for o in w["open"]:
+            if o["kind"] == "door": continue
+            mid = a + u * (o["s"] + o["e"]) / 2
+            for sg in (1, -1):
+                n = np.array((-u[1], u[0])) * sg; q = mid + n * .4; z = next((i for i, ids in enumerate(ZONES) if any(inn(PLAN["rooms"][k], *q) for k in ids)), None)
+                if z is None: continue
+                S, Y = np.meshgrid(np.linspace(o["s"], o["e"], 13)[1::2], np.linspace(o["y0"], o["y1"], 9)[1::2], indexing="ij"); p = np.stack([a[0] + u[0] * S, Y, a[1] + u[1] * S], -1).reshape(-1, 3); E[z].append((p, np.array((n[0], 0, n[1])), (o["e"] - o["s"]) * (o["y1"] - o["y0"]) / len(p) * (1. if o["kind"] == "window" else .30), o["kind"] == "window"))
+    globals()["EMIT"] = E; return E
+def form(p, n):
+    """p on a face with normal n (one each): share of the light of the brightest paint that it gets"""
+    n = np.broadcast_to(n, p.shape); ids, w = rooms_at(p + n * .1); zone = np.array([next(i for i, z in enumerate(ZONES) if k in z) for k in ids])[w.argmax(1)]; out = np.ones(len(p)); flow = np.zeros_like(p)
+    for z, E in enumerate(emitters()):
+        m = np.nonzero(zone == z)[0]
+        if not len(m) or not E: continue
+        e = np.zeros(len(m)); v = np.zeros((len(m), 3)); q, nn = p[m] + n[m] * .02, n[m]
+        for P_, wn, A_, _ in E:
+            for s_ in P_: d = s_ - q; r2 = (d * d).sum(1) + .12; d /= np.sqrt(r2)[:, None]; g = A_ * np.maximum(-(d @ wn), 0) / r2; v += d * g[:, None]; e += g * np.clip((d * nn).sum(1) * .92 + .08, 0, None) / np.pi
+        top = globals().setdefault("FORM_REF", {}); up = nn[:, 1] < -.6
+        if z not in top: g = e[~up & (np.abs(nn[:, 1]) < .3)]; top[z] = float(np.quantile(g, .80)) if len(g) else float(np.quantile(e, .8)); top[z, 1] = float(np.quantile(e[up], .93)) if up.any() else top[z]      # the first call is the shell, with all its walls
+        t = e / top[z]; t = np.minimum(1.85 * t / (t + .85), 1.12); t = np.where(up, np.minimum(e / top[z, 1], 1) ** .75, t); lo = np.where(up, LOW[1], LOW[0]); f = lo + (1 - lo) * t
+        R = [PLAN["rooms"][k] for k in ZONES[z]]; x0, x1, z0, z1 = min(r["x0"] for r in R), max(r["x1"] for r in R), min(r["z0"] for r in R), max(r["z1"] for r in R); y0, y1 = R[0]["y"], R[0]["ceil"]
+        near = lambda d, k: 1 - NOOK[k][0] * np.exp(-(np.maximum(d, 0) / NOOK[k][1]) ** 1.25); flat_ = np.abs(nn[:, 1]) > .6; onx, onz = np.abs(nn[:, 0]) > .7, np.abs(nn[:, 2]) > .7
+        for d, own in ((q[:, 0] - x0, onx), (x1 - q[:, 0], onx), (q[:, 2] - z0, onz), (z1 - q[:, 2], onz)): f *= np.where(own, 1, np.where(flat_, near(d, "ceil"), near(d, "wall")))
+        for P_, wn, _, win in E:      # the wall this window sits in
+            lo_, hi_ = P_.min(0) - .16, P_.max(0) + .16; own = (np.abs((q - P_[0]) @ wn) < .3) & (nn @ wn > .8) & win; d = np.linalg.norm(np.maximum(np.maximum(lo_ - q, q - hi_), 0) * (1 - np.abs(wn)), axis=1); f *= np.where(own, 1 - OWN[0] * np.exp(-(d / OWN[1]) ** 1.5), 1)
+        f *= np.where(flat_, 1, near(y1 - q[:, 1], "eave") * near(q[:, 1] - y0, "foot")); out[m] = f; flow[m] = v / np.maximum(np.linalg.norm(v, axis=1), 1e-9)[:, None]
+    return out, flow
+def rug_shade(p):
+    """a carpet floor lies a good deal darker along the walls and in the corners the windows do not reach"""
+    k = np.ones(len(p)); q = p.copy(); f, _ = form(p, np.array((0., 1., 0.)))
+    for ids in ZONES:
+        R = [PLAN["rooms"][i] for i in ids]; m = (p[:, 0] > R[0]["x0"] - .1) & (p[:, 0] < R[0]["x1"] + .1) & (p[:, 2] > R[0]["z0"] - .1) & (p[:, 2] < R[0]["z1"] + .1)
+        if m.sum() > 50: k[m] = np.clip(f[m] / np.quantile(f[m], .75), 0, 1.05)
+    return 1 - RUG * (1 - k)
+def beside_trim(p, n, flow, T):
+    """the soft shade a casing throws on the wall: only on the side away from the light, never a line all round"""
+    n = np.broadcast_to(n, p.shape); k = np.ones(len(p))
+    if T is None: return k
+    ok = np.nonzero((np.abs(n[:, 1]) < .3) & np.isfinite(T[0].query(p, k=1, distance_upper_bound=.16)[0]))[0]
+    if not len(ok): return k
+    a = np.array([(lambda h: (0, 0, 9) if h is None else tuple(np.array(h) - q))(T[1](q.tolist())[0]) for q in p[ok]]) * -1; n = n[ok]; through = np.abs((a * n).sum(1) + .03) > .07; a -= n * (a * n).sum(1)[:, None]      # the exact way from the casing to here, along the wall
+    l = flow[ok] - n * (flow[ok] * n).sum(1)[:, None]; own = np.clip(1.5 * np.linalg.norm(l, axis=1) - .3, 0, 1)[:, None]; l = l * own + np.array((.15, .9, 0)) * (1 - own); l -= n * (l * n).sum(1)[:, None]
+    r = np.linalg.norm(a, axis=1); s_ = -(a * l).sum(1) / np.maximum(r * np.linalg.norm(l, axis=1), 1e-6); k[ok] = 1 - EDGE[0] * smoothstep(-.2, .7, s_) * np.exp(-(r / EDGE[1]) ** 1.5 * .5) * ~through; return k
 def slow_light(P, N, X, open_):
     """the light of the wider surroundings on the same face (a wall, a ceiling), so that corners can be told from the general brightness. Works across charts, so it leaves no seams. open_: how much a texel counts; what lies behind or under furniture does not, nor do window frames, or the wall beside them would seem too bright or too dark."""
     ax = np.argmax(np.abs(N), 1); side = ax * 2 + (np.take_along_axis(N, ax[:, None], 1)[:, 0] > 0); cell = .20; ok = open_ > .05; key = np.c_[np.floor(P / cell).astype(np.int64), side]; ids, w = rooms_at(P + N * .1); zone = np.array([0 if i in ("movement", "dining", "kitchen") else 1 + ids.index(i) for i in ids])[w.argmax(1)]; key = np.c_[key, zone]
@@ -450,7 +515,7 @@ def slow_light(P, N, X, open_):
         out = np.zeros(len(at))
         for a in range(0, len(at), 100000): d, i = T.query(at[a:a + 100000], k=min(k, n)); g = np.exp(-(d / sig) ** 2 / 2) * wt[i] + 1e-12 * (d < 1e3); out[a:a + 100000] = (g * val[i]).sum(1) / g.sum(1)
         return out
-    return np.exp(blur(far, blur(q, v, w, .90, 400), np.ones(n), .16, 16))
+    return np.exp(blur(far, blur(q, v, w, .90, 400), np.ones(n), .24, 40))
 def enc(x, R): return np.clip(np.floor(np.sqrt(np.clip(x / R, 0, 1)) * 255 + RNG.random(x.shape)), 0, 255).astype(np.uint8)
 def deep(pic, R):
     """12 bits of brightness and two colour ratios in one lossless picture: no steps on a white wall. Below it lie the low four bits, three rows to one."""
@@ -518,11 +583,14 @@ def seams(M, C, pic, cut, pad):
     W = [c for c in C if c.o.paint and "trim" not in c.o.key and c.ok.sum() > 60]; T = [c for c in C if "trim" in c.o.key]
     if not W or not T: return
     q = [(c.pos[c.ok][::3], cut(c, pic)[1:-1, 1:-1][c.ok][::3]) for c in W]; tree = cKDTree(np.concatenate([a for a, _ in q])); wall = np.concatenate([b for _, b in q]) @ LUM
-    def lift(p, x):
-        d, i = tree.query(p, k=24, distance_upper_bound=.16); ok = np.isfinite(d); m = np.where(ok, wall[np.minimum(i, len(wall) - 1)], 0).sum(1) / np.maximum(ok.sum(1), 1); l = np.maximum(x @ LUM, 1e-6); return x * (np.maximum(l, SEAM * m) / l)[:, None]
+    def lift(p, x, least=SEAM):
+        d, i = tree.query(p, k=24, distance_upper_bound=.16); ok = np.isfinite(d); m = np.where(ok, wall[np.minimum(i, len(wall) - 1)], 0).sum(1) / np.maximum(ok.sum(1), 1); l = np.maximum(x @ LUM, 1e-6); return x * (np.maximum(l, least * m) / l)[:, None]
     for c in T: a = cut(c, pic); a[:] = lift(pad(c.pos).reshape(-1, 3), a.reshape(-1, 3)).reshape(a.shape)
     for o in M:
-        if "trim" in o.key: o.light = lift(o.p, o.light)
+        if "trim" not in o.key: continue
+        # bevels, laps and steps thinner than a pixel: a darker one shows as a dashed line of dots wherever it happens to hit a sample. They take the full light of the wall beside them
+        P = o.p[o.t]; w = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / np.maximum(np.max([np.linalg.norm(P[:, i] - P[:, (i + 1) % 3], axis=1) for i in range(3)], axis=0), 1e-9); thin = np.ones(o.n, bool); thin[o.t[w > .0055].ravel()] = False
+        o.light = np.where(thin[:, None], lift(o.p, o.light, 1.), lift(o.p, o.light))
 
 def hidden(L, atlas, valid, lifted=True):
     """floor right under a mat, a rug or a hem is black, and with texels of three centimetres that black ran out round it like a drawn line: it takes the light of the open floor beside it. lifted=False: a state
@@ -551,12 +619,17 @@ def write(L, atlas, X, G, valid, sunny, pan, grid, first, AO, COV=None, lifted=F
         M = [o for o in L if o.part == part]
         if not M: continue
         at = atlas.get(part); R = 0; info = idx["parts"][part] = dict(meshes={}); pic = None
-        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), o.p + o.nor * .1, o.white, floor=part == "shell" and o.mat == "carpet", cov=None if o.hairy or o.mode == "MASK" else smooth_mesh(o, *(np.repeat(COV[o.s][:, None], 3, 1),) * 2, valid[o.s].astype(float))[:, 0]); o.light = trimmed(o, o.light, o.p + o.nor * .1, o.nor)
+        tr = [q[~outside(q)] for c in at[0] if c.o.mat == "trim" for q in (c.pos[c.ok] + c.N * .02,)] if at and part == "shell" else []; T = (cKDTree(np.concatenate(tr)), bvh([o for o in M if o.mat == "trim"]).find_nearest) if tr else None
+        def shape_of(o, p, n):   # see form(): only white paint of the building; casings, skirting and sills a step lighter than the wall they are on
+            if not o.paint: return None
+            q = p.reshape(-1, 3); f, flow = form(q, np.broadcast_to(n, p.shape).reshape(-1, 3)); return (np.minimum(f * TRIM, np.maximum(f, 1.04)), np.ones(len(q))) if o.mat == "trim" else (f, beside_trim(q, np.broadcast_to(n, p.shape).reshape(-1, 3), flow, T))
+        if at and part == "shell": form(*(np.concatenate(a_) for a_ in zip(*[(c.pos[c.ok][::3], np.tile(c.N, (len(c.pos[c.ok][::3]), 1))) for c in at[0] if c.o.paint and not outside(c.pos[c.ok][:1] + c.N * .1)[0]])))      # sets the measure: the brightest walls
+        for o in M: a = X[:, o.s]; o.light = grade(smooth_mesh(o, a[0], a[1], valid[o.s].astype(float)), o.p + o.nor * .1, o.white, floor=part == "shell" and o.mat == "carpet", cov=None if o.hairy or o.mode == "MASK" else smooth_mesh(o, *(np.repeat(COV[o.s][:, None], 3, 1),) * 2, valid[o.s].astype(float))[:, 0], shape_=shape_of(o, o.p, o.nor)); o.light = trimmed(o, o.light, o.p + o.nor * .1, o.nor)
         if at:
             C, AW, AH = at; raw, full = pictures(part, atlas, X, valid, 5 if QUALITY == "final" else 6); pic = raw.copy(); near = pictures(part, atlas, np.broadcast_to(AO[None, :, None], (2, len(AO), 3)), valid, 4, .08)[0]; veil = pictures(part, atlas, np.broadcast_to(COV[None, :end, None], (2, end, 3)), valid, 4, .05)[0]; cut = lambda c, a: a[c.y - 1:c.y + c.h + 1, c.x - 1:c.x + c.w + 1]; pad = lambda a: np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
             D = [c for c in C if c.o.paint]; base = {}
             if D: sz = np.cumsum([0] + [(c.h + 2) * (c.w + 2) for c in D]); b = slow_light(np.concatenate([pad(c.pos).reshape(-1, 3) for c in D]), np.repeat([c.N for c in D], np.diff(sz), 0), np.concatenate([cut(c, raw).reshape(-1, 3) for c in D]), np.concatenate([np.pad(c.ok, 1).ravel() * (c.o.mat != "trim") * (1 - smoothstep(.10, .40, cut(c, veil)[..., 0].ravel())) for c in D])); p_ = np.concatenate([pad(c.pos).reshape(-1, 3) + c.N * .1 for c in D]); i_, w_ = rooms_at(p_); w_ = np.where(outside(p_) | (np.repeat([c.o.mat == "trim" for c in D], np.diff(sz))), -1, w_.argmax(1)); y_ = tune(p_)[0]; [PAINTED.setdefault(id_, float(np.median((b / y_)[w_ == k]))) for k, id_ in enumerate(i_) if part == "shell" and (w_ == k).sum() > 200]; base = {c.id: b[sz[i]:sz[i + 1]].reshape(c.h + 2, c.w + 2) for i, c in enumerate(D)}
-            for c in C: cut(c, pic)[:] = trimmed(c.o, grade(cut(c, raw), pad(c.pos) + c.N * .1, c.o.white[c.o.t[c.tris]].mean(), base.get(c.id), cut(c, near)[..., 0], (c.N[1] > .9 and not c.o.paint and float(np.median(c.pos[..., 1])) < .3 or part == "shell" and c.o.mat == "carpet") and (c.o.mat if c.o.mat == "plank" else True), cut(c, veil)[..., 0], P_BEAMS if c.o.mat == "ceiling" else None), pad(c.pos) + c.N * .1, c.N)
+            for c in C: cut(c, pic)[:] = trimmed(c.o, grade(cut(c, raw), pad(c.pos) + c.N * .1, c.o.white[c.o.t[c.tris]].mean(), base.get(c.id), cut(c, near)[..., 0], (c.N[1] > .9 and not c.o.paint and float(np.median(c.pos[..., 1])) < .3 or part == "shell" and c.o.mat == "carpet") and (c.o.mat if c.o.mat == "plank" else True), cut(c, veil)[..., 0], P_BEAMS if c.o.mat == "ceiling" else None, shape_of(c.o, pad(c.pos), c.N)), pad(c.pos) + c.N * .1, c.N)
             seams(M, C, pic, cut, pad)
         vals = np.concatenate([o.light.max(1) for o in M] + ([pic[full].max(1)] if pic is not None else [])); R = float(np.clip(np.quantile(vals, .9985) * 1.1, .05, 1.7)); info["R"] = round(R, 4)
         if pic is not None: Image.fromarray(deep(pic, R)).save(OUT / f"{part}.webp", lossless=True, quality=100, method=6, exact=True); info["tex"] = [AW, AH]; total += (OUT / f"{part}.webp").stat().st_size

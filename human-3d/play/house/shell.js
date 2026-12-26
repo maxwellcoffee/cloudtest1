@@ -49,6 +49,9 @@ export default {
 
     part.root.traverse(o => { if (o.isMesh && /^(stucco|trim|carpet|plank|wall|wall_low|board|block)$/.test(o.material.name)) o.material.shadowSide = THREE.DoubleSide; });   // the outer skin casts too, or the sun creeps in along the corners
 
+    // the blind over the left half of the window in the movement room is closed to the sun: one clean wedge falls past it onto the boards by the rope bucket, no comb of stripes on the wall beside it. Seen by the light only
+    { const o = new THREE.Mesh(new THREE.PlaneGeometry(.94, .98), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); o.name = 'blind_shut'; o.position.set(-2.955, 1.90, -4.99); o.castShadow = true; o.receiveShadow = false; o.raycast = () => {}; o.renderOrder = -9; part.root.add(o); }
+
     try { tidy(G, part); trim(G); } catch (e) { console.warn('yard', e); }   // broom, hose, mat, dust
     carpet(G, part);
     whiten(THREE, part.root, G.house); { const more = () => { const q = G.house?.parts?.office?.root; q && whiten(THREE, q, G.house); }; more(); G.on?.('part', more); }   // the closet in the office wears the same paint
