@@ -1,13 +1,12 @@
 // The things a question talks about, there to be seen while it is asked: the Stringkeeper's spinning plates, the Little Lantern's three masks and its ribbon, Old Rain's heavy box.
 //   const P = createProps(G, id)   made with the fight, compiled ahead   P.show(n, at)   P.update(dt)   P.leave(good)   P.free()
-//   at() -> { head, yaw, mid, tall, size, hand }: the head, which way it looks, the middle between the two, whether the picture is upright, how big the head is, and his right hand
+import { ease } from './num.js';
 import * as THREE from 'three';
-const { sin, cos, PI, random, max, min } = Math, ease = x => (x = min(1, max(0, x))) * x * (3 - 2 * x);
+const { sin, cos, PI, random, max } = Math;
 
 const plateGeo = () => { const p = [[0, .012], [.075, .012], [.082, .004], [.090, .006], [.150, .034], [.176, .040], [.178, .046], [.150, .042], [.090, .017], [0, .017]].map(q => new THREE.Vector2(...q)); return new THREE.LatheGeometry(p, 30); };
 const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 
-// ---- a hundred plates (well, thirty-four) on thin sticks, all turning at once
 function plates(G, root) {
   const N = 34, ring = paint(64, 256, (c, w, h) => { c.fillStyle = '#f3ece0'; c.fillRect(0, 0, w, h); c.fillStyle = '#8f1d17'; c.fillRect(0, h * .30, w, h * .035); c.fillRect(0, h * .40, w, h * .02); for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(w * (i + .5) / 4, h * .355, 5, 0, 7); c.fill(); } });
   const g = plateGeo(), uv = g.attributes.uv, pos = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - Math.hypot(pos.getX(i), pos.getZ(i)) / .18 * .95); for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 6); ring.wrapS = THREE.RepeatWrapping;
@@ -15,13 +14,12 @@ function plates(G, root) {
   for (const m of [P, R]) { m.frustumCulled = false; m.castShadow = true; root.add(m); } const D = new THREE.Object3D(), T = new THREE.Object3D(); D.rotation.order = T.rotation.order = 'YXZ';
   const L = Array.from({ length: N }, (_, i) => { const sd = i % 2 ? 1 : -1, k = (i >> 1) / (N / 2 - 1); return { x: sd * (1.0 + 2.3 * k + .22 * sin(i * 5.1)), y: 1.55 + 1.35 * ((i * .618) % 1) + .25 * k, z: -.5 + 1.5 * ((i * .414) % 1), a: random() * 6.3, w: 7 + 5 * random(), late: .5 * ((i * .73) % 1), tilt: 0, v: 0, fall: 0 }; }); let t = 0, gone = -1;
   return { show() { t = 0; gone = -1; for (const p of L) { p.fall = p.v = 0; } }, leave(good) { gone = 0; L.forEach((p, i) => { p.keep = good && (i === 4 || i === 7); p.late = p.keep ? 9 : .35 * random(); }); },
-    update(dt, at) { t += dt; if (gone >= 0) gone += dt; const { head, yaw, mid } = at, c = cos(yaw), s = sin(yaw), out = ease((gone - 1.5) / .5); if (gone > 2) return false;
+    update(dt, at) { t += dt; if (gone >= 0) gone += dt; const { head, yaw } = at, c = cos(yaw), s = sin(yaw), out = ease((gone - 1.5) / .5); if (gone > 2) return false;
       L.forEach((p, i) => { const k = ease((t - p.late * (gone < 0 ? 1 : 0)) / .6), off = gone > p.late; if (off) { p.v += 9 * dt; p.fall += p.v * dt; p.tilt += dt * 3; } const a = p.a + t * p.w, wob = off ? p.tilt : .13 + .05 * sin(t * 2.1 + i), x = head.x + c * p.x + s * p.z, z = head.z - s * p.x + c * p.z, g0 = G.height(x, z), y = max(g0 + .03, g0 + p.y * k - p.fall);
-        D.position.set(x, y, z); D.rotation.set(wob * sin(a * .35), a, wob * cos(a * .35)); D.scale.setScalar((.4 + .6 * k) * (1 - out)); if (y <= g0 + .031 && !p.hit && off) { p.hit = 1; if (i % 7 === 0) G.audio?.play?.('tap', { at: D.position, gain: .5 }); } if (!off) p.hit = 0; D.updateMatrix(); P.setMatrixAt(i, D.matrix);
+        D.position.set(x, y, z); D.rotation.set(wob * sin(a * .35), a, wob * cos(a * .35)); D.scale.setScalar((.4 + .6 * k) * (1 - out)); if (y <= g0 + .031 && !p.hit && off) { p.hit = 1; if (i % 7 === 0) G.audio?.play('tap', { at: D.position, gain: .5 }); } if (!off) p.hit = 0; D.updateMatrix(); P.setMatrixAt(i, D.matrix);
         T.position.set(x, max(y, g0 + p.y * k - p.fall), z); T.rotation.set(.05 * sin(t * 1.7 + i) + (off ? p.fall * .4 : 0), 0, .05 * cos(t * 1.3 + i)); T.scale.set(1, max(.001, (p.y * k + .1) * (1 - out)), 1); T.updateMatrix(); R.setMatrixAt(i, T.matrix); }); P.instanceMatrix.needsUpdate = R.instanceMatrix.needsUpdate = true; return true; } };
 }
 
-// ---- three porcelain faces held out on a ribbon: Cheerful, Easy, Never Tired
 function masks(G, root) {
   const FACE = [ { eye: 'arc', smile: .062, blush: '#e98b7c', c: '#f7e7cf' }, { eye: 'line', smile: .016, blush: '#d9b48f', c: '#e9e4d6' }, { eye: 'round', smile: .040, blush: '#e6a07e', c: '#f3dcc0' } ];
   // each is one bent sheet; its outline, eyes and mouth are cut out of the painted picture
@@ -37,17 +35,15 @@ function masks(G, root) {
       L.forEach((o, i) => { const k = ease((t - .25 * i) / 1.1), q = ease(gone / 1.4), x = (i - 1) * wide * k, y = head.y + (i === 1 ? -.62 : tall ? -.5 : .46) * k + .035 * sin(t * 1.4 + i * 2.1), z = (.35 + (i === 1 ? .55 : .25)) * k; o.position.set(head.x + c * x + s * z, y - (good ? 1.3 * q * q : 0), head.z - s * x + c * z); o.rotation.set(.06 * sin(t * 1.1 + i) + (good ? 1.2 * q : 0), yaw - (i - 1) * .22 + (good ? 0 : (i - 1) * q), .08 * sin(t * .9 + i * 1.7)); o.scale.setScalar(max(.001, 1.5 * k * (1 - q))); }); return true; } };
 }
 
-// ---- a box, so heavy the sand gives way. The label says "Everything."
 function box(G, root) {
   const card = (label, lid) => paint(512, 384, (c, w, h) => { c.fillStyle = lid ? '#9c7650' : '#94704b'; c.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${random() < .5 ? '40,24,10' : '214,178,132'},${random() * .10})`; c.fillRect(random() * w, random() * h, 30 * random() + 4, 1.2); } const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0000'); g.addColorStop(1, lid ? '#0000' : '#22301c99'); c.fillStyle = g; c.fillRect(0, 0, w, h); if (lid) { c.fillStyle = '#c9ad7ecc'; c.fillRect(0, h * .42, w, h * .16); } if (label) { c.fillStyle = '#efe6d2'; c.save(); c.translate(w / 2, h * .46); c.rotate(-.035); c.fillRect(-175, -58, 350, 116); c.fillStyle = '#2b2622'; c.font = 'italic 62px Georgia,serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Everything.', 0, 4); c.restore(); } });
   const plain = new THREE.MeshStandardMaterial({ map: card(false), roughness: .9 }), front = new THREE.MeshStandardMaterial({ map: card(true), roughness: .9 }), top = new THREE.MeshStandardMaterial({ map: card(false, true), roughness: .9 }), g = new THREE.Group(), W = .74, H = .52, Q = .56;
   const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, Q), [plain, plain, plain, plain, front, plain]), flap = new THREE.Group(), lid = new THREE.Mesh(new THREE.BoxGeometry(W + .03, .05, Q + .03), top); body.position.y = H / 2; lid.position.set(0, .025, (Q + .03) / 2); flap.position.set(0, H, -(Q + .03) / 2); flap.add(lid); g.add(body, flap); g.traverse(o => { o.castShadow = o.receiveShadow = true; }); root.add(g); let t = 0, gone = -1, good = false, thud = false;
   return { show() { t = 0; gone = -1; thud = false; flap.rotation.x = 0; }, leave(q) { gone = 0; good = q; }, update(dt, at) { t += dt; if (gone >= 0) gone += dt; const long = good ? 5 : 1.2; if (gone > long) return false; const { head, yaw, mid, tall } = at, c = cos(yaw), s = sin(yaw), k = Math.min(1, t / 1.5) ** 2.2;
       const x = mid.x + (head.x - mid.x) * .52 + c * (tall ? 0 : -1.75), z = mid.z + (head.z - mid.z) * .52 - s * (tall ? 0 : -1.75), g0 = G.height(x, z), down = tall ? .55 : -.05; g.position.set(x, g0 + down + (head.y - g0 - .5 - down) * (1 - k), z); g.rotation.set(0, yaw + (tall ? 0 : -.35), .03 * sin(t * 20) * Math.max(0, 1 - Math.abs(t - 1.6) * 3)); g.scale.setScalar(max(.001, ease(t / .5) * (1 - ease((gone - long + 1) / 1))));
-      if (k >= 1 && !thud) { thud = true; G.audio?.play?.('door', { at: g.position, gain: .7 }); if (!tall) for (let i = 0; i < 3; i++) G.world.puff(x + random() - .5, z + random() - .5, 1); } if (good) flap.rotation.x = -1.9 * ease(gone / 1.3); g.updateMatrixWorld(); return true; }, get mouth() { return good && gone > .6 && gone < 3.6 ? g.position : null; }, H };
+      if (k >= 1 && !thud) { thud = true; G.audio?.play('door', { at: g.position, gain: .7 }); if (!tall) for (let i = 0; i < 3; i++) G.world.puff(x + random() - .5, z + random() - .5, 1); } if (good) flap.rotation.x = -1.9 * ease(gone / 1.3); g.updateMatrixWorld(); return true; }, get mouth() { return good && gone > .6 && gone < 3.6 ? g.position : null; }, H };
 }
 
-// ---- its hair ribbon, pulled tight to the wrist of the one who turns to go; it flutters, and lets go on the answer
 function ribbon(G, root) {
   const N = 40, P = new Float32Array((N + 1) * 6), I = [], g = new THREE.BufferGeometry(); for (let i = 0; i < N; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(P.length).fill(1), 3));
   const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xa83a34, emissive: 0x4a100c, roughness: .55, side: THREE.DoubleSide })); o.frustumCulled = false; o.castShadow = true; root.add(o); let t = 0, gone = -1; const A = new THREE.Vector3(), B = new THREE.Vector3(), S = new THREE.Vector3();

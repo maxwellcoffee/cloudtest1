@@ -1,36 +1,34 @@
 // The bathroom: cold water on your face, the long pink curtain, three scents, a towel, a bath to float things on, and a very polite toilet lid.
-const { sin, cos, PI, min, max, abs, exp, hypot, random, round } = Math, F = .16, ease = t => (t = min(1, max(0, t))) * t * (3 - 2 * t), mix = (a, b, k) => a + (b - a) * k;
-const WX = -10.445, WY = .470, WZ = -.5, NX = 29, NZ = 79, D = .025;      // the water: centre, and the grid it was built on
+const { sin, cos, PI, min, max, abs, exp, hypot, random, round } = Math, F = .16;
+const WX = -10.445, WY = .470, WZ = -.5, NX = 29, NZ = 79, D = .025;
 const SCENT = [['Orange blossom', 0xf6cf86, 0xffd9a0, 'Her', 'Orange blossom. For days that forgot to be sweet.'], ['Desert sage', 0xa3c79a, 0xc6e0b4, 'Him', 'Sage. The desert, but with better manners.'], ['Cedar and amber', 0xe6d8a0, 0xf0b98c, 'Her', 'Cedar. Like being hugged by a very old tree.']];
 
-const GLOW = .85;                                                            // how much of the light on the curtain comes through it
+const GLOW = .85;   // how much of the light on the curtain comes through it
 
 import { contact } from './contact.js';
 import { enamel } from './enamel.js';
+import { kit, damp as settle, ease, mix, wrap } from './kit.js';
 export default {
   colliders: [
     { x: -10.445, z: -.5, w: .77, d: 2.06, h: .60 }, { x: -9.5, z: .16, w: .46, d: .74, h: .93 }, { x: -8.505, z: .255, w: 1.27, d: .58, h: .97 },   // tub, toilet, vanity
-    { x: -7.775, z: .27, r: .10, h: .6 }, { x: -8.055, z: -1.402, w: .75, d: .05, ry: .157, h: 2 }                                                      // plant, the open door
+    { x: -7.775, z: .27, r: .10, h: .6 }, { x: -8.055, z: -1.402, w: .75, d: .05, ry: .157, h: 2 }   // plant, the open door
   ],
   setup(G, part) {
     contact(G, part); const whites = []; part.root.traverse(o => { if (o.isMesh && [o.material].flat().some(m => m.name === 'tub')) whites.push(o); }); const enamels = enamel(whites);
-    const { THREE } = G, V = (x, y, z) => G.house.at(x, y, z), n = k => part.node(k), say = (t, w) => G.ui.say(t, w ? { who: w.name } : {}), snd = (name, p, gain = 1) => G.audio?.play?.(name, { at: p, gain }), did = (k, c = null) => G.emit('did', 'bathroom:' + k, c), jobs = new Set(), calm = G.still ? .35 : 1, H = G.house.HOME;
+    const { THREE } = G, K = kit(G, part, 'bathroom'), { at: V, node: n, say, snd, did, run, act, slide } = K, H = G.house.HOME; G.addUpdate(K.step);
     const mesh = o => { let m = null; o?.traverse(q => { if (q.isMesh) m ??= q; }); return m; };
-    const run = (secs, f) => new Promise(done => { let t = 0; const j = dt => { t += dt; f(min(1, t / secs), t, dt); if (t >= secs) { jobs.delete(j); done(); } }; jobs.add(j); });
-    const off = G.addUpdate(dt => { for (const j of [...jobs]) j(dt); });
-    const turn = (yaw, pitch = 0, secs = .5) => { if (G.view.first < .5) return G.wait(.05); const y = G.c.yaw, p = G.c.pitch, d = Math.atan2(sin(yaw - y), cos(yaw - y)); return run(secs, k => { k = ease(k); G.c.yaw = y + d * k; G.c.pitch = p + (pitch - p) * k; }); };
+    const turn = (yaw, pitch, secs) => G.view.first < .5 ? G.wait(.05) : K.turn(yaw, pitch, secs);
     const lookAt = (w, x, y, z, secs) => turn(Math.atan2(H.x + x - w.pos.x, H.z + z - w.pos.z), -Math.atan2(y - F - w.eye - (w.eyeDrop ?? 0), hypot(H.x + x - w.pos.x, H.z + z - w.pos.z)), secs);
-    const go = async (w, x, z, yaw) => { const p = V(x, 0, z); if (G.moves?.walkTo) await Promise.race([G.moves.walkTo(w, p.x, p.z, yaw), G.wait(3.2)]); if (hypot(w.pos.x - p.x, w.pos.z - p.z) > .25) { const a = w.pos.x, b = w.pos.z, y = w.yaw, d = Math.atan2(sin(yaw - y), cos(yaw - y)); await run(min(1.6, .5 + hypot(a - p.x, b - p.z) * .5), k => { k = ease(k); w.pos.x = a + (p.x - a) * k; w.pos.z = b + (p.z - b) * k; w.yaw = y + d * k; }); } };
-    const act = (w, name, o) => { try { G.moves?.act?.(w, name, o)?.catch?.(() => {}); } catch { /* the pose is only a bonus */ } };
-    const together = async f => { const me = G.me, o = G.other, d0 = me.eyeDrop ?? 0; o.stay = true; try { await f(me, o); } finally { o.stay = false; me.eyeDrop = d0; } };
+    const go = (w, x, z, yaw) => K.walk(w, x, z, yaw, 3.2, .25, d => min(1.6, .5 + d * .5));
+    const together = async f => { const me = G.me, d0 = me.eyeDrop ?? 0; try { await K.both(f)(); } finally { me.eyeDrop = d0; } };
     const box = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); b.position.set(x, y, z); b.visible = false; part.root.add(b); return b; };   // only for the finger to hit
-    // in first person the eyes go where the head goes: bending over the basin or the bath carries the view with it instead of leaving it behind the collar. lean(w) starts it, its result ends it
-    const lean = (w, down = 0) => { if (G.view.first < .98 || G.driveCam || !w.b?.head) return () => {}; const c = G.c, q = new THREE.Vector3(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let r = null, lx = 0, lz = 0, dn = 0, out = false; const damp = (a, b, k, dt) => b + (a - b) * exp(-k * dt);
-      const cam = dt => { if (G.me !== w || G.mode === 'fight') { if (G.driveCam === cam) G.driveCam = null; return; } w.b.head.getWorldPosition(q); const s = sin(w.yaw), k = cos(w.yaw), dx = q.x - w.pos.x, dz = q.z - w.pos.z, x = dx * k - dz * s, z = dx * s + dz * k; r ??= [x, z]; lx = damp(lx, out ? 0 : x - r[0], 10, dt); lz = damp(lz, out ? 0 : max(0, z - r[1]) * 1.12, 10, dt);
-        dn = damp(dn, out ? 0 : down * min(1, lz / .16), 6, dt); c.y2 += Math.atan2(sin(c.yaw - c.y2), cos(c.yaw - c.y2)) * (1 - exp(-26 * dt)); c.p2 = damp(c.p2, c.pitch, 26, dt); c.ey = damp(c.ey, w.man.position.y, 12, dt); const tip = min(1.25, c.p2 + dn), nod = max(0, sin(tip)), f = .07 + .17 * nod + lz; G.cam.position.set(w.pos.x + s * f + k * lx, c.ey + w.eye + (w.eyeDrop ?? 0) - .03 * nod, w.pos.z + k * f - s * lx); G.cam.quaternion.setFromEuler(e.set(-tip, c.y2 + PI, 0));
+    // in first person bending over the basin or the bath carries the view with the head, not behind the collar. lean(w) starts it, its result ends it
+    const lean = (w, down = 0) => { if (G.view.first < .98 || G.driveCam || !w.b?.head) return () => {}; const c = G.c, q = new THREE.Vector3(), e = new THREE.Euler(0, 0, 0, 'YXZ'); let r = null, lx = 0, lz = 0, dn = 0, out = false;
+      const cam = dt => { if (G.me !== w || G.mode === 'fight') { if (G.driveCam === cam) G.driveCam = null; return; } w.b.head.getWorldPosition(q); const s = sin(w.yaw), k = cos(w.yaw), dx = q.x - w.pos.x, dz = q.z - w.pos.z, x = dx * k - dz * s, z = dx * s + dz * k; r ??= [x, z]; lx = settle(lx, out ? 0 : x - r[0], 10, dt); lz = settle(lz, out ? 0 : max(0, z - r[1]) * 1.12, 10, dt);
+        dn = settle(dn, out ? 0 : down * min(1, lz / .16), 6, dt); c.y2 += wrap(c.yaw - c.y2) * (1 - exp(-26 * dt)); c.p2 = settle(c.p2, c.pitch, 26, dt); c.ey = settle(c.ey, w.man.position.y, 12, dt); const tip = min(1.25, c.p2 + dn), nod = max(0, sin(tip)), f = .07 + .17 * nod + lz; G.cam.position.set(w.pos.x + s * f + k * lx, c.ey + w.eye + (w.eyeDrop ?? 0) - .03 * nod, w.pos.z + k * f - s * lx); G.cam.quaternion.setFromEuler(e.set(-tip, c.y2 + PI, 0));
         if (out && hypot(lx, lz) < .006 && dn < .01 && G.driveCam === cam) G.driveCam = null; };
       G.driveCam = cam; return () => { out = true; }; };
-    const glide = (w, x, z, s) => { const p = V(x, 0, z), a = w.pos.x, b = w.pos.z; return run(s, k => { k = ease(k); w.pos.x = a + (p.x - a) * k; w.pos.z = b + (p.z - b) * k; }); };
+    const glide = (w, x, z, s) => slide(w, V(x, 0, z), s);
     const lids = async (a, b, s) => { await run(s, k => G.ui.lids(mix(a, b, ease(k)))); G.ui.lids(b); };
 
     // ---- the bath water: a small wave field on the grid; it sleeps when it is flat
@@ -49,7 +47,7 @@ export default {
     if (cup && fire) { fire.position.sub(cup.position); cup.add(fire); fire.visible = false; fire.traverse(q => { q.castShadow = false; });
       const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: 0xffa04a, transparent: true, opacity: .34, blending: THREE.AdditiveBlending, depthWrite: false })); g.scale.set(.075, .075, 1); g.position.y = .014; g.renderOrder = 3; fire.add(g); }
     const putFloat = (o, kind, x, z) => { const f = { o, kind, x, z, vx: (random() - .5) * .01, vz: (random() - .5) * .01, r: kind === 'flower' ? .072 : .045, yaw: random() * 6, spin: (random() - .5) * .12, seat: o.position.y - WY, lift: 0 }; o.traverse(q => { if (q.isMesh) q.castShadow = false; }); floats.push(f); return f; };
-    bloom?.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); q.material.emissive.set(0xf08ab0); q.material.emissiveIntensity = .10; } });   // light comes through petals
+    bloom?.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); q.material.emissive.set(0xf08ab0); q.material.emissiveIntensity = .10; } });
     const seat = {}; for (const [k, o] of [['flower', bloom], ['candle', cup]]) if (o) { putFloat(o, k, o.position.x, o.position.z); seat[k] = o; }
     const drift = dt => { for (const f of floats) { if (f.held) continue; const t = G.time; f.vx += (.004 * sin(t * .21 + f.yaw) - f.vx * .35) * dt; f.vz += (.007 * cos(t * .17 + f.yaw * 2) - f.vz * .35) * dt; const gx = level(f.x + .03, f.z) - level(f.x - .03, f.z), gz = level(f.x, f.z + .03) - level(f.x, f.z - .03); f.vx -= gx * 1.6 * dt * 9; f.vz -= gz * 1.6 * dt * 9;
         for (const g of floats) if (g !== f && !g.held) { const dx = f.x - g.x, dz = f.z - g.z, d = hypot(dx, dz) || .001, o = f.r + g.r - d; if (o > 0) { f.vx += dx / d * o * 3 * dt; f.vz += dz / d * o * 3 * dt; } }
@@ -66,7 +64,7 @@ export default {
     const cm = mesh(n('curtain')), rm = mesh(n('curtain_rings')), OPEN = 0, SHUT = 1, WIDE = 1.985, HT = 1.63, lag = new Float32Array(10).fill(OPEN), vel = new Float32Array(10); let want = OPEN, moving = 0, drawn = false, P0 = null, U = null, Q0 = null, ring = null, rz = null;
     if (cm) { P0 = cm.geometry.attributes.position.array.slice(); cm.frustumCulled = false; U = Float32Array.from(cm.geometry.attributes.uv.array.filter((_, i) => i % 2 === 0)); const m = U.reduce((a, b) => max(a, b), 0); U = U.map(u => u / m); if (P0[2 + 3 * U.indexOf(1)] > -.2) U = U.map(u => 1 - u); }
     if (rm) { const p = rm.geometry.attributes.position; Q0 = p.array.slice(); rm.frustumCulled = false; const zs = [...new Set(Array.from({ length: p.count }, (_, i) => p.getZ(i)))].sort((a, b) => a - b), mids = []; let a = zs[0], l = a; for (const z of [...zs, 9]) { if (z - l > .015) { mids.push((a + l) / 2); a = z; } l = z; } ring = Float32Array.from({ length: p.count }, (_, i) => mids.reduce((b, m, j) => abs(m - p.getZ(i)) < abs(mids[b] - p.getZ(i)) ? j : b, 0)); mids.reverse(); ring = ring.map(j => mids.length - 1 - j); rz = mids; }
-    // its light. The bake sees an opaque cloth and leaves black folds, so each height gets one mean light, shaded softly by the shape of the folds as it hangs now, and the shader lets the same light shine through the cloth
+    // its light. The bake sees an opaque cloth and leaves black folds, so each height gets one mean light, shaded softly by its folds, and the shader lets the same light shine through
     const mc = cm?.material; let lit4 = null, rows = null, crest = null, tone = null; if (mc) { mc.side = THREE.DoubleSide; mc.envMapIntensity = .5; mc.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 c=diffuseColor.rgb,thru=c*c/max(max(c.r,c.g),.05);
       #ifdef USE_LIGHTMAP
@@ -78,7 +76,7 @@ export default {
       const K = 24, lo = new Float32Array(K + 1).fill(9), hi = new Float32Array(K + 1).fill(-9), N = P0.length / 3, row = i => min(K, max(0, round(-P0[i * 3 + 1] / HT * K))); for (let i = 0; i < N; i++) { const k = row(i), x = P0[i * 3]; lo[k] = min(lo[k], x); hi[k] = max(hi[k], x); } crest = Float32Array.from({ length: N }, (_, i) => { const k = row(i); return (P0[i * 3] - lo[k]) / max(.012, hi[k] - lo[k]); }); }
     const shade = () => { const g = cm?.geometry, at = g?.attributes.aLit; if (!at) return; const N = at.count, K = 24; if (at !== lit4) { lit4 = at; rows = new Float32Array((K + 1) * 4); const a = at.array; for (let i = 0; i < N; i++) { const k = min(K, max(0, round(-P0[i * 3 + 1] / HT * K))) * 4; for (let c = 0; c < 3; c++) rows[k + c] += (a[i * 4 + c] / 255) ** 2; rows[k + 3]++; }
         for (let k = 0; k <= K; k++) { const n = rows[k * 4 + 3] || 1, q = [0, 1, 2].map(c => rows[k * 4 + c] / n), l = (q[0] + q[1] + q[2]) / 3; for (let c = 0; c < 3; c++) rows[k * 4 + c] = mix(q[c], l, .6); } tone = rows.slice(); for (let k = 0; k <= K; k++) for (let c = 0; c < 3; c++) { let v = 0, w = 0; for (let d = -4; d <= 4; d++) { const j = min(K, max(0, k + d)); v += rows[j * 4 + c]; w++; } tone[k * 4 + c] = v / w; }
-        const air = G.house?.light?.air, RG = mc.lightMapIntensity || 1, o = [0, 0, 0]; if (air && mc.lightMap) for (let k = 0; k <= K; k++) { air('bathroom', -9.85, 2.165 - k / K * HT, .1, 0, 0, 0, o); const f = max(1, .9 * (o[0] + o[1] + o[2]) / RG / max(1e-4, tone[k * 4] + tone[k * 4 + 1] + tone[k * 4 + 2])); for (let c = 0; c < 3; c++) tone[k * 4 + c] *= f; } }     // never darker than the air in front of it
+        const air = G.house?.light?.air, RG = mc.lightMapIntensity || 1, o = [0, 0, 0]; if (air && mc.lightMap) for (let k = 0; k <= K; k++) { air('bathroom', -9.85, 2.165 - k / K * HT, .1, 0, 0, 0, o); const f = max(1, .9 * (o[0] + o[1] + o[2]) / RG / max(1e-4, tone[k * 4] + tone[k * 4 + 1] + tone[k * 4 + 2])); for (let c = 0; c < 3; c++) tone[k * 4 + c] *= f; } }   // never darker than the air in front of it
       const a = at.array, nm = g.attributes.normal; for (let i = 0; i < N; i++) { const q = min(K - .001, max(0, -P0[i * 3 + 1] / HT * K)), k = q | 0, f = q - k, s = min(1, max(0, lag[min(9, round(-P0[i * 3 + 1] / HT * 9))])), nx = nm.getX(i), side = -nm.getZ(i) * (nx < 0 ? -1 : 1), e = mix(1, .85, s), v = 1.02 + e * (.74 * (crest[i] - .5) + .22 * side); for (let c = 0; c < 3; c++) a[i * 4 + c] = 255 * Math.sqrt(min(1, mix(tone[k * 4 + c], tone[k * 4 + 4 + c], f) * v)); a[i * 4 + 3] = 128; } at.needsUpdate = true; };
     const cloth = dt => { if (cm && mc.lightMap && !cm.geometry.attributes.aLit) cm.geometry.setAttribute('aLit', new THREE.BufferAttribute(new Uint8Array(P0.length / 3 * 4).fill(60), 4, true));   // not lit yet: start from the air in front of it, never dark
       if (cm && cm.geometry.attributes.aLit !== lit4) shade(); if (moving <= 0 || !cm) return; moving -= dt; const e = min(dt, .033); let v0 = want - lag[0]; v0 = max(-.56 * e, min(.56 * e, v0 * 7 * e)); lag[0] += v0; for (let i = 1; i < 10; i++) { vel[i] += ((lag[i - 1] - lag[i]) * 260 - vel[i] * 19) * e; lag[i] += vel[i] * e; }
@@ -103,7 +101,7 @@ export default {
     // ---- the tap
     const TX = -8.555, taps = [n('tap_l'), n('tap_r')], jet = new THREE.Mesh(new THREE.CylinderGeometry(.0072, .0056, 1, 12, 8, true).translate(0, -.5, 0), new THREE.MeshStandardMaterial({ color: 0xb4ced6, transparent: true, opacity: .72, roughness: .05, envMapIntensity: 1.2, depthWrite: false })); jet.position.set(TX, 1.000, .318); jet.visible = false; jet.renderOrder = 3; part.root.add(jet);
     const bits = new THREE.InstancedMesh(new THREE.SphereGeometry(.0032, 6, 5), jet.material, 14), bp = Array.from({ length: 14 }, () => ({ t: random() * .3, a: random() * 6.3, v: .25 + random() * .35 })), mt = new THREE.Matrix4(); bits.frustumCulled = false; bits.visible = false; part.root.add(bits); let flow = 0, flowTo = 0;
-    const rings = [0, 1, 2].map(i => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, .05, 4, 30).rotateX(PI / 2), jet.material.clone()); m.position.set(TX, .853, .312); m.rotation.x = -.35; m.userData.t = i / 3; m.visible = false; m.renderOrder = 3; part.root.add(m); return m; });   // where it lands, small rings run outwards
+    const rings = [0, 1, 2].map(i => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, .05, 4, 30).rotateX(PI / 2), jet.material.clone()); m.position.set(TX, .853, .312); m.rotation.x = -.35; m.userData.t = i / 3; m.visible = false; m.renderOrder = 3; part.root.add(m); return m; });
     const tap = dt => { flow += (flowTo - flow) * (1 - exp(-9 * dt)); if (flow < .01 && !flowTo) flow = 0; taps.forEach((o, i) => { if (o) o.rotation.y = (i ? -1 : 1) * .75 * flow; }); jet.visible = bits.visible = flow > .03; for (const m of rings) { m.visible = jet.visible; const t = m.userData.t = (m.userData.t + dt * 1.9) % 1; m.scale.set(.008 + .034 * t, .02, .008 + .028 * t); m.material.opacity = .6 * flow * (1 - t) * min(1, t * 6); } if (!jet.visible) return; const w = .35 + .65 * flow; jet.scale.set(w * (1 + .07 * sin(G.time * 31)), .152 * min(1, flow * 1.6), w * (1 + .07 * cos(G.time * 27))); jet.rotation.y += dt * 9;
       bp.forEach((b, i) => { b.t += dt; if (b.t > .28) { b.t = 0; b.a = random() * 6.3; b.v = .2 + random() * .4; } mt.makeTranslation(TX + cos(b.a) * b.v * b.t * .5, .852 + b.v * 1.6 * b.t - 4.9 * b.t * b.t, .318 + sin(b.a) * b.v * b.t * .5); bits.setMatrixAt(i, mt); }); bits.instanceMatrix.needsUpdate = true; };
     G.interact.add({ id: 'bath_tap', object: taps[0], pick: box(.24, .16, .20, TX, 1.03, .36), at: V(TX, 1.03, .36), r: 1.7, label: 'Wash your face', use: () => together(async (me, o) => {
@@ -116,7 +114,7 @@ export default {
       did('tap', 'wash'); }) });
 
     G.interact.add({ id: 'bath_curtain', object: n('curtain'), at: hold, r: 1.9, first: .08, label: () => drawn ? 'Open the curtain' : 'Draw the curtain', use: () => together(async (me, o) => {
-      const s = !drawn; go(o, -8.02, -.55, -PI / 2); await go(me, -9.42, s ? -.42 : -.95, -PI / 2); await lookAt(me, -10.02, 1.48, s ? -.20 : -1.35, .35); act(me, 'reach', { target: V(-10.0, 1.46, s ? -.25 : -1.4), secs: 1.0 }); await G.wait(.55); snd('swing', V(-10, 2.1, -.5), .5); snd('cloth', V(-10, 1.3, -.5)); draw(s);   // take hold of it, then step back and watch it go
+      const s = !drawn; go(o, -8.02, -.55, -PI / 2); await go(me, -9.42, s ? -.42 : -.95, -PI / 2); await lookAt(me, -10.02, 1.48, s ? -.20 : -1.35, .35); act(me, 'reach', { target: V(-10.0, 1.46, s ? -.25 : -1.4), secs: 1.0 }); await G.wait(.55); snd('swing', V(-10, 2.1, -.5), .5); snd('cloth', V(-10, 1.3, -.5)); draw(s);
       await Promise.all([glide(me, -8.50, -.72, 1.25), (async () => { await G.wait(.25); await lookAt(me, -10.02, 1.30, -.50, .9); })()]); await lookAt(me, -10.02, 1.32, -.52, .3); await G.wait(1.5);
       await say(s ? 'And tonight, for one night only: a bathtub.' : 'Good news. The desert is still out there.', s ? me : o); did('curtain', s ? 'draw' : 'open'); }) });
 
@@ -154,9 +152,9 @@ export default {
 
     // ---- the lid that says hello
     const ld = n('washlet_lid'); let met = 0;
-    G.interact.add({ id: 'washlet', object: ld, at: V(-9.5, .66, .0), r: 1.6, first: .12, label: 'Greet the throne', use: () => together(async (me, o) => {
+    G.interact.add({ id: 'washlet', object: ld, at: V(-9.5, .66, .0), r: 1.6, first: .12, label: 'Greet the throne', use: () => together(async me => {
       if (!ld) return; await lookAt(me, -9.5, .75, .05, .4); snd('chime', V(-9.5, .8, .2), .5); try { await run(1.5, k => { const e = k < .85 ? 1.04 * ease(k / .85) : 1.04 - .04 * ease((k - .85) / .15); ld.rotation.x = 1.52 * e; }); await say([['It stands up when I walk in. Nobody else does that.', G.him], ['It has more buttons than our car.', G.her], ['Good evening to you too.', me]][met++ % 3][0], [G.him, G.her, me][(met - 1) % 3]); await run(1.9, k => { ld.rotation.x = 1.52 * (1 - ease(k)); }); snd('tap', V(-9.5, .6, .1), .3); } finally { ld.rotation.x = 0; } did('washlet'); }) });
 
-    return { off, get wet() { return wet; }, update(dt) { enamels(dt); waves(dt); drift(dt); breathe(dt); cloth(dt); tap(dt); dry(dt); if (tintTo) { if (scented > 0 && (scented -= dt) <= 0) tintTo.copy(plain); wn.color.lerp(tintTo, 1 - exp(-(scented > 0 ? .55 : .12) * dt)); } } };
+    return { get wet() { return wet; }, update(dt) { enamels(dt); waves(dt); drift(dt); breathe(dt); cloth(dt); tap(dt); dry(dt); if (tintTo) { if (scented > 0 && (scented -= dt) <= 0) tintTo.copy(plain); wn.color.lerp(tintTo, 1 - exp(-(scented > 0 ? .55 : .12) * dt)); } } };
   }
 };

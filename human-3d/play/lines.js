@@ -3,7 +3,7 @@
 // A line may differ by what is in the player's hands: { pad, keys, touch }. {o} is the other one's name, {his} his/her.
 // An exchange is a list of [who, line]. No line is ever said twice in a session, so an exchange heard before is simply skipped.
 export default {
-  // ================ waking up, at the mirror
+  // ==== waking up, at the mirror
   morning: [
     [['H', 'Careful. There’s a beautiful woman behind that glass.'], ['K', 'I know. She blinked first.'], ['H', 'Good morning to both of you, then.']],
     [['K', 'Is my hair doing what I think it’s doing?'], ['H', 'It’s doing something. I’m on its side.'], ['K', 'Traitor. Good morning.']],
@@ -26,14 +26,13 @@ export default {
     him: [['K', 'Well? How’s the weather up there?'], ['H', 'I can see the top of the fridge. We’re never telling anyone.']],
     her: [['H', 'And? Miss my knees?'], ['K', 'How do you walk on those? They’re a rumor.']],
   },
-  mornings: {   // waking again after a day that ended
+  mornings: {
     2: [['H', 'You talked in your sleep.'], ['K', 'What did I say?'], ['H', '“Not the good sword.”'], ['K', 'Well. It’s a very good sword.']],
     3: [['K', 'Same mirror. Same two.'], ['H', 'Not quite the same two.'], ['K', 'No. Not quite.']],
     4: [['H', 'Good morning, trouble.'], ['K', 'Good morning, other trouble.']],
   },
   stillLit: [['H', 'The lights over the stove are still on. I looked before I looked for coffee.']],
 
-  // ================ the first time they linger in a room, and the first steps outside
   rooms: {
     movement: [['H', 'One of us should use the trampoline before lunch.'], ['K', 'One of us did. At six.']],
     dining: [['K', 'Look how still the table holds. It’s listening.'], ['H', 'It’s a table, love.'], ['K', 'That’s what makes it so good at it.']],
@@ -61,7 +60,6 @@ export default {
     again: [['H', 'Hello again, tall one.'], ['K', 'It leaned. Did you see? It leaned.']],
   },
 
-  // ================ when the player stands about. Said by the other one. key: skipped once that has been done
   idle: [
     { key: 'living:stove', H: 'The stove’s gone cold. You light it, I’ll supervise.', K: 'The stove is cold. One match, and you’re a hero.' },
     { key: 'living:feel', H: 'We haven’t said good morning to the sign. The one word, on the stove.', K: 'Come and say good morning to the sign. The one word, on the stove.' },
@@ -80,7 +78,7 @@ export default {
     [['K', 'Hear that?'], ['H', 'No.'], ['K', 'Me neither. Lovely, isn’t it?']],
   ],
 
-  // ================ now and then, between things. at: 'in' | 'out' | a room; bond, healed: from then on
+  // ==== now and then, between things
   banter: [
     { at: 'out', say: [['H', 'What are you thinking about?'], ['K', 'Whether lizards get bored.'], ['H', 'Do they?'], ['K', 'They lie on a hot rock all day with no mail. No.']] },
     { say: [['K', 'You’re humming.'], ['H', 'I’m not.'], ['K', 'You’re humming the refrigerator.']] },
@@ -102,14 +100,12 @@ export default {
     { bond: 4, say: [['H', 'I’d like to file a compliment.'], ['K', 'With which department?'], ['H', 'You.'], ['K', '…Approved.']] },
     { bond: 8, say: [['K', 'I used to think home was a place.'], ['H', 'And now?'], ['K', 'Now it’s a place with you making noise in it.']] },
   ],
-  // growing closer
   closer: [
     { bond: 2.5, how: 'hand', say: [['O', 'Give me your hand. No reason.'], ['M', 'There’s always a reason.'], ['O', 'It was empty.']] },
     { bond: 6, how: 'hug', say: [['O', 'Come here a second.']], after: [['M', 'That was more than a second.'], ['O', 'I can’t count and do that.']] },
     { bond: 11, how: 'hand', say: [['K', 'We’re good at this.'], ['H', 'At what?'], ['K', 'Staying in the room.']] },
   ],
 
-  // ================ things done earlier that come back. did: 'room:thing' or 'room:thing=choice' (all of them), after: seconds since, at: where, gap: seconds
   echoes: [
     { did: ['kitchen:tea=mint'], at: 'out', say: [['K', 'The sage out here tastes like that tea.'], ['H', 'You licked the desert?'], ['K', 'I breathed in. Mostly.']] },
     { did: ['dining:tea=cacao'], after: 70, say: [['H', 'Oh. There it is. The chili.'], ['K', 'I told you. It likes an entrance.']] },
@@ -137,7 +133,7 @@ export default {
     { did: ['living:sheepskin'], after: 80, say: [['K', 'You’ve got sheepskin in your hair.'], ['H', 'It’s keeping me company.']] },
   ],
 
-  // ================ things said earlier that get asked about. The player answers.
+  // ==== things said earlier that get asked about
   asks: [
     { did: 'living:feel=heavy', after: 170, say: [['O', 'That heavy thing, back at the stove. Is it still with you?']], options: [
       ['Still here. Stay close.', [['O', 'Then that’s the plan for the afternoon. Close.']], 1], ['Lighter than it was', [['O', 'Good. I had the other end.']], .5], ['I forgot about it', [['O', 'Look at you, forgetting things. I’m proud.']], .3]] },
@@ -155,7 +151,7 @@ export default {
       ['Loud', [['O', 'Good. I’d have heard you from my street.']], .7], ['Careful', [['O', 'You can be loud here. I checked with the neighbors. There’s one tortoise.']], .8], ['Always up a tree', [['O', 'That explains the way you look at them.']], .7]] },
   ],
 
-  // ================ asking {o}, by touching {his} shoulder
+  // ==== asking {o}, by touching {his} shoulder
   partner: {
     options: { take: 'Take my hand', free: 'Let go of hands', ask: 'How are you, really?', eyes: 'Trade eyes with me' },
     H: ['Hungry and happy. In that order, but it’s close.', 'A bit foggy. Better since you asked.', 'Truthfully? I keep waiting for the day to start, and it’s been going for hours.', 'Like a tent with all the poles in.'],
@@ -164,7 +160,7 @@ export default {
     hand: { H: [['H', 'Yours are cold.'], ['K', 'Yours are a radiator. That’s why I keep you.']], K: [['K', 'There. That’s better than pockets.']] },
   },
 
-  // ================ the heads
+  // ==== the heads
   demon: {
     first: [['H', 'You see that too, right?'], ['K', 'I see it. It’s looking at us as if we owe it something.'], ['O', { pad: 'Let’s not run. Turn to it, and press X.', keys: 'Let’s not run. Turn to it, and press E.', touch: 'Let’s not run. Turn to it, and tap it.' }]],
     second: [['K', 'Another one.'], ['H', 'We know this part. Look at it first.']],
@@ -228,7 +224,7 @@ export default {
     ['bedroom:bed=rest', 'numb', 'You closed your eyes and it was nice. Do it again. Longer.'],
   ],
 
-  // ================ what they leave behind: a light, and the string of nine over the FEEL sign
+  // ==== what they leave behind
   light: {
     first: [['O', 'It left a light behind. Where do you keep a thing like that?'], ['M', 'By the word. Over the stove.']],
     more: [[['H', 'One more for the string. This way.']], [['K', 'It’s warm. Let’s take it home to the stove.']], [['H', 'I’ve got the light. You’ve got the swords.']], [['K', 'It wants to be with the others. So would I.']]],
@@ -246,7 +242,6 @@ export default {
     },
   },
 
-  // ================ touching the string: calling the next one, or calling it a day
   string: {
     label: 'The string of lights', prompt: 'Some of the hooks are still dark.',
     options: { next: 'Who’s next?', end: 'Let the day end here', look: 'Only looking' },
@@ -263,10 +258,9 @@ export default {
     ],
   },
 
-  // ================ the smaller ending, after three (and again after six)
   evening: {
     best: ['K', 'Best part of the day?'],
-    parts: [   // the first that fits what they did
+    parts: [
       ['living:pillow=throw', 'The cushion. I’ll never look at a cushion the same way.'], ['dining:drawing=demon', 'Drawing one of them before we’d been introduced.'], ['kitchen:honey=share', 'The honey. The honey on the chin, to be exact.'], ['office:fort=inside', 'The fort. We should rent it out.'],
       ['outside:tree=ask', 'You, asking a tree for its opinion.'], ['bathroom:bath=flower', 'The flower in the bathtub. No notes.'], ['movement:silk=push', 'The swing. One of us laughed like a hinge.'], ['living:sheepskin', 'The floor. We should have tried the floor years ago.'],
       ['living:synth', 'The music. Even the wrong notes. Mostly the wrong notes.'], ['kitchen:cook', 'Dinner over the counter, like raccoons.'], [null, 'This bit. Right here, with the stove.'],
@@ -282,7 +276,7 @@ export default {
       [['K', 'That’s the day, then. Look at us, still standing.'], ['-', 'They stayed there a little while. The lights didn’t mind.']], [['H', 'I’m asleep already. This is just my mouth.'], ['-', 'Outside, the Joshua trees kept their arms up all night, just in case.']]],
   },
 
-  // ================ the whole string: at the mirror, where they began
+  // ==== the whole string
   finale: {
     follow: [
       [['K', 'The mirror, love. Where we started.']],
@@ -291,7 +285,7 @@ export default {
       [['O', 'Whenever you’re ready. I’ll save you a place at the mirror.']],
       [['H', 'The living room’s glowing like a fridge at midnight.'], ['K', 'That’s the mirror. That’s us, in a minute.']],
     ],
-    named: [[], ['shame', 'fear'], ['unworthy', 'rage', 'jealousy'], ['control'], ['abandon', 'grief', 'numb']],   // whose light swells while a line of say is spoken
+    named: [[], ['shame', 'fear'], ['unworthy', 'rage', 'jealousy'], ['control'], ['abandon', 'grief', 'numb']],
     say: [['K', 'Look. Everybody came.'], ['H', 'There’s the one who hides. And the one on night watch.'], ['K', 'The one with the crown. The one with the embers. The one who counts the spoons.'], ['H', 'The one with the strings. Still holding two of them. Fine.'], ['K', 'The small one with the lantern. The rain. The quiet one.'], ['H', 'That’s a lot of us for one mirror.'], ['K', 'It’s a good mirror.']],
     wish: { slow: [['H', 'You asked for a slow day. It took all nine of them.']], silly: [['H', 'You asked for a silly day. Look at us.'], ['K', 'I’m looking.']], honest: [['H', 'About that tangerine.'], ['K', 'Forgiven. Around the fourth demon.']] },
     prompt: 'What do we say to them?', options: [

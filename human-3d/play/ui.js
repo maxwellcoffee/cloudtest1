@@ -30,7 +30,7 @@ export function createUI(input) {
     // a line of speech or narration. Resolves when it has been read. { who, ms, keep }
     say(text, o = {}) { return new Promise(done => { const q = { text, who: o.who, ms: o.ms ?? 1500 + text.length * 55, keep: o.keep, done }; if (o.now) { queue.forEach(p => p.done()); queue = []; now?.done(); now = null; } if (now) queue.push(q); else show(q); }); },
     hush() { queue.forEach(p => p.done()); queue = []; now?.done(); now = null; left = 0; say.classList.remove('on'); },
-    // choose([{ text }]) or choose(['a', 'b']): resolves with the index. Works with tap, click, 1-3, arrows + E, and the pad.
+    // choose([{ text }]) or choose(['a', 'b']): resolves with the index
     choose(opts, prompt) {
       if (choice) choice.end(-1); if (prompt) api.say(prompt, { now: true, keep: true });
       return new Promise(done => { input.lock = false; input.release(); let at = 0; pick.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.text ?? o; b.onclick = () => choice?.end(i); b.onpointerenter = () => set(i); return b; }));

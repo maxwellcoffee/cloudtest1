@@ -1,5 +1,5 @@
-// Enamel is one smooth skin, but its baked light comes with a little noise per point, and on a plain white tub, bowl or lid that reads as clouds and dents. Here each point takes the mean light of the
-// points around it that face the same way: the slow fall of the light from rim to floor stays, the noise goes. Done again whenever something else (a lid that was opened) has written the light anew.
+// Enamel is one smooth skin, but its baked light has a little noise per point. Here each point takes the mean light of the points around it that face the same way. Done again whenever something else
+// (a lid that was opened) has written the light anew.
 export function enamel(meshes, reach = .10) {
   const jobs = meshes.filter(Boolean).map(o => ({ o, seen: null, own: -1, last: -1, still: 0, near: null }));
   const neighbours = o => { const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, N = p.count, at = new Map(), spot = new Int32Array(N), rep = [], c = reach / 2, sum = [], q = k => [p.getX(k), p.getY(k), p.getZ(k), n.getX(k), n.getY(k), n.getZ(k)];

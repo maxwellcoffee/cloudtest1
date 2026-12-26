@@ -23,7 +23,7 @@ export function createInteract(G) {
       if (quiet) return;
       if (i.press.has('act') && best) return run(best);
       for (const t of i.taps) { ray.setFromCamera(new THREE.Vector2(t.x, t.y), cam); let hit = null, hd = 1e9;
-        for (const it of items) { if (!ok(it) || !it.object || where(it, q).distanceTo(from) > it.r + (it.kind === 'demon' ? 0 : 1)) continue; let h_ = null; try { h_ = ray.intersectObject(it.pick ?? it.object, true)[0]; } catch { continue; } if (h_ && h_.distance < hd && !(it.kind !== 'demon' && wall(from, q))) { hd = h_.distance; hit = it; } }
+        for (const it of items) { if (!ok(it) || !it.object || where(it, q).distanceTo(from) > it.r + (it.kind === 'demon' ? 0 : 1)) continue; let h_; try { h_ = ray.intersectObject(it.pick ?? it.object, true)[0]; } catch { continue; } if (h_ && h_.distance < hd && !(it.kind !== 'demon' && wall(from, q))) { hd = h_.distance; hit = it; } }
         if (!hit && best && sx !== null && Math.hypot((t.x * .5 + .5) * w - sx, (.5 - t.y * .5) * h - sy) < 70) hit = best; if (hit) return run(hit); }
     }
   };

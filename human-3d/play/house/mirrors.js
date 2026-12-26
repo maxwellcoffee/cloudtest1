@@ -1,11 +1,13 @@
-// No mirror of the house ever goes blind. house.js keeps the nearest one alive; every other glass in view keeps the last picture that was drawn for it (it lies on the glass where the rays
-// really met it, so it stays right while one stands still) and gets a new one when the eye has moved on, in turns: still only one extra rendering in a frame, far fewer when all mirrors are far away.
+// No mirror of the house ever goes blind. house.js keeps the nearest one alive; every other glass in view keeps the last picture that was drawn for it and gets a new one when the eye has moved on, in turns:
+// still only one extra rendering in a frame.
+import { ROAD } from '../lite.js';
 import * as THREE from 'three';
 const V = () => new THREE.Vector3();
 // what each glass can show; the part files of these rooms are switched on for the moment of its picture
 const SHOWS = { m_living: ['living_n', 'living_s', 'movement'], m_movement: ['movement', 'living_n', 'living_s', 'dining', 'kitchen'], m_bath: ['bathroom', 'hall'], m_bed: ['bedroom', 'hall'], m_arch: ['bedroom', 'hall'] };
 
 export function createMirrors(G) {
+  if (ROAD.lite) return;   // one glass at a time there, the others keep their dull face
   const all = [], known = new Set(), eye = V(), p = V(), tmp = V(), q4 = new THREE.Vector4(), M = new THREE.Matrix4(); let now = 0, busy = false, turn = null, drawn = false;
   function join(m) {
     known.add(m); const r = m.r, s = { m, t: -9, eye: V(), has: false, want: false, spots: [] }, draw = r.onBeforeRender, b = (r.geometry.computeBoundingBox(), r.geometry.boundingBox); all.push(s);
@@ -23,9 +25,8 @@ export function createMirrors(G) {
     for (const v of s.spots) { q4.set(v.x, v.y, 0, 1).applyMatrix4(E); if (q4.w <= 0 || Math.abs(q4.x) > q4.w || Math.abs(q4.y) > q4.w) continue; q4.set(v.x, v.y, 0, 1).applyMatrix4(T); if (q4.w <= 0 || q4.x < 0 || q4.y < 0 || q4.x > q4.w || q4.y > q4.w) return drawn ? 1 : 2; }
     return now - s.t > (go > .015 * d ? .1 : 1) ? 1 : 0;
   }
-  const off = G.addUpdate?.(dt => {
+  G.addUpdate(dt => {
     now += dt; drawn = false; turn = null; const H = G.house; if (!H?.mirrors) return; for (const m of H.mirrors) if (!known.has(m)) join(m);
     for (const s of all) { s.pic.visible = H.parts[s.m.room === 'living' ? 'living_n' : s.m.room]?.root.visible ?? false; if (s.want && (!turn || s.t < turn.t)) turn = s; s.want = false; }
   });
-  return { all, dispose() { off?.(); for (const s of all) s.pic.removeFromParent(); } };
 }

@@ -28,7 +28,7 @@ export function createInput(el) {
     if (down?.id === e.pointerId) down.far += Math.hypot(e.movementX || 0, e.movementY || 0);
     if (e.pointerType === 'mouse') {
       if (drag || document.pointerLockElement === el) { if (skip > 0) skip--; else if (performance.now() - lockT > 400 || Math.hypot(e.movementX || 0, e.movementY || 0) < 60) turn(cap(e.movementX), cap(e.movementY), .0026); }
-      if (drag && down && down.far > 14 && document.pointerLockElement !== el && api.lock) try { const p = el.requestPointerLock?.(); p?.catch?.(() => {}); } catch {}   // captured once they really drag, so a click stays a click
+      if (drag && down && down.far > 14 && document.pointerLockElement !== el && api.lock) try { const p = el.requestPointerLock?.(); p?.catch?.(() => {}); } catch {}
       return;
     }
     const t = touches.get(e.pointerId); if (!t) return; if (two) two.far += Math.hypot(e.clientX - t.x, e.clientY - t.y);
@@ -39,7 +39,7 @@ export function createInput(el) {
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('contextmenu', e => e.preventDefault());
   const dead = (x, y, d = .16) => { const m = Math.hypot(x, y); if (m < d) return [0, 0]; const k = Math.min(1, (m - d) / (1 - d - .04)) / m; return [x * k, y * k]; };
   const api = {
-    lock: true,          // may the mouse be captured? (off while choices are on screen)
+    lock: true,   // may the mouse be captured? (off while choices are on screen)
     release() { try { document.exitPointerLock?.(); } catch {} },
     read(dt) {
       const k = (...c) => c.some(q => keys.has(q)) ? 1 : 0;
@@ -51,7 +51,7 @@ export function createInput(el) {
         const [mx, my] = dead(p.axes[0] ?? 0, -(p.axes[1] ?? 0)), [lx, ly] = dead(p.axes[2] ?? 0, p.axes[3] ?? 0), b = i => p.buttons[i]?.pressed;
         const dx = (b(15) ? 1 : 0) - (b(14) ? 1 : 0), dy = (b(12) ? 1 : 0) - (b(13) ? 1 : 0);
         for (const i in PAD) { const id = p.index + ':' + i, on = !!b(i); if (on && !was[id]) { PAD[i].forEach(a => press.add(a)); device = 'pad'; } was[id] = on; }
-        rep.t -= dt; if (Math.abs(my) > .6) { if (rep.t <= 0) { press.add(my > 0 ? 'up' : 'down'); rep.t = .35; } } else rep.t = 0;   // the stick also walks through choices
+        rep.t -= dt; if (Math.abs(my) > .6) { if (rep.t <= 0) { press.add(my > 0 ? 'up' : 'down'); rep.t = .35; } } else rep.t = 0;
         if (mx || my || dx || dy) { x = mx || dx; y = my || dy; device = 'pad'; }
         if (lx || ly) { turn(lx * Math.abs(lx), ly * Math.abs(ly) * .7, 2.7 * dt); device = 'pad'; }
         if (b(1) || b(5) || b(10) || (p.buttons[7]?.value ?? 0) > .3) run = true;

@@ -44,7 +44,7 @@ Two people walk a Joshua Tree style desert together in the browser. One controll
 | Look | right stick | drag, or click to capture the mouse | drag on the right half |
 | Jog | A, B, RB, R2 or stick click | Shift or Space | push the drag further |
 
-- `play/him.glb` and `play/her.glb` are git-ignored: build them before serving `play/`, see below.
+- `play/him.glb` and `play/her.glb` (and their light copies in `play/lite/`) are git-ignored: build them before serving `play/`, see below.
 - `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also blinks, smiles, and simulates the long hair and sash. `play/skin.js`: light under the skin, pores, eyes.
 - `play/world.js`: terrain, sky, sun, footprints, wreck, ruins and collisions.
 - `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
@@ -67,16 +67,32 @@ They write `play/her.glb`, `play/him.glb` and `play/dog.glb`. Each person takes 
 - `dog.py`: Pearl, the poodle. `play/dog.js` moves the dog, `play/pearl.js` holds the lines.
 - The mesh shapes `smile` and `smileclosed` belong to `play/character.js`: a new `her.glb` or `him.glb` needs the `character.js` of the same version.
 
-### The house (in progress)
+### Phones: the light road
 
-The new version starts indoors, in first person, in front of a mirror. These parts are being built and will keep changing:
+A phone, or a computer on which the page was closed in the middle of the game last time, takes the light road: small models from `play/lite/`, plain shading, thirty pictures a second. `#lite` or `#full` at the end of the address forces one or the other.
+
+- `play/lite.js`: the choice, and what each road may spend. `play/load.js`: loads every model and picture and frees the unpacked copies. `play/plain.js`: the cheap shaders. `play/house/merge.js` and `play/squeeze.js`: fewer and smaller things to draw.
+- `pack/`: makes `play/lite/` from the full models. Run it again after any `.glb` changed:
+
+```bash
+cd pack && npm install && node pack.mjs
+```
+
+### The house
+
+The game starts indoors, in first person, in front of a mirror.
 
 - `play/house.js` and `play/house/`: loads the floor plan (`plan.json`) and each room (`<room>.glb` plus `<room>.js` for the things you can touch). Handles walls, mirrors and which rooms are drawn.
-- `house/`: Blender scripts that model each room, sharing `kit.py`. Every texture is generated.
-- `play/demons/` and `demons/`: nine emotions as floating heads, and the scripts that sculpt them.
+- `play/demons/`: nine emotions as floating heads.
 - `play/moves.js`, `play/arms.js`: body movement, and swords and magic. `play/interact.js`, `play/ui.js`: touching things, captions and choices.
 
-Room scripts run in the same environment as `build_couple.py`, for example `.cache/v/bin/python house/kitchen.py`.
+The Blender scripts that modelled the rooms and the demons are not needed to play and were taken out once their models were finished. To change one, bring them back from commit 3270ff8:
+
+```bash
+git checkout 3270ff8 -- house demons
+```
+
+They run in the same environment as `build_couple.py`, for example `.cache/v/bin/python house/kitchen.py`.
 
 To run it locally:
 

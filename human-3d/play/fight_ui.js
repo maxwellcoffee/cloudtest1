@@ -36,7 +36,6 @@ export function createPanel(G) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
   const el = document.createElement('div'); el.id = 'fq'; el.innerHTML = '<div class="box" role="status"></div><button type="button" class="out">Not today</button>'; document.body.append(el);
   const box = el.querySelector('.box'), out = el.querySelector('.out'); let q = null, beat = null, saved = null, quiet = 9, nav = false, outAge = 0;
-  // every finger or button that goes down, anywhere, starts the quiet over
   let before = 9; addEventListener('pointerdown', () => { if (!el.isConnected) return; before = quiet; quiet = 0; }, true);
   const show = on => box.classList.toggle('on', on), kids = () => q ? [...q.el.children] : [];
   const light = i => { if (!q) return; q.at = i; kids().forEach((b, k) => b.classList.toggle('at', k === i)); };
@@ -49,23 +48,20 @@ export function createPanel(G) {
         box.innerHTML = `<p>${esc(prompt)}</p>` + (asides.length ? `<div class="asides">${asides.map(([n, t]) => `<p>${who(n)}${esc(t)}</p>`).join('')}</div>` : '') + '<div class="opts" role="group"></div>'; const o = box.lastChild;
         opts.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; if (c.lit) b.className = 'lit'; b.innerHTML = esc(c.text) + (c.note ? `<i>${esc(c.note)}</i>` : ''); b.onclick = e => { if (q?.el !== o || q.age < q.wait + QUIET || e.detail && before < QUIET) return; end(i); }; b.onpointerenter = e => { if (e.pointerType === 'mouse' && q?.el === o && q.moved) light(i); }; b.onpointermove = e => { if (e.pointerType === 'mouse' && q?.el === o && (e.movementX || e.movementY)) { q.moved = true; if (q.at !== i) light(i); } }; o.append(b); });
         q = { done, el: o, age: 0, at: -1, n: opts.length, noise: 0, wait, asides: [...box.querySelectorAll('.asides p')], idle: 0 }; nav = false; G.input.lock = false; G.input.release(); show(true); }); },
-    // one line, then what it means under it. small: the second part in small print
     beat(main, sub, { name, small, at = 1.4 } = {}) { api.off(); box.innerHTML = `<p>${who(name)}${esc(main)}</p>` + (sub ? `<p class="sub${small ? ' small' : ''}">${esc(sub)}</p>` : ''); beat = { age: 0, at, left: Infinity, sub: box.querySelector('.sub') }; show(true); return beat; },
     more() { if (beat) beat.at = 0; }, get full() { return !beat?.sub || beat.age >= beat.at; },
     aside(n, t) { if (!q) return; let d = box.querySelector('.asides'); if (!d) { d = document.createElement('div'); d.className = 'asides'; q.el.before(d); } const p = document.createElement('p'); p.innerHTML = who(n) + esc(t); d.replaceChildren(p); void p.offsetWidth; p.classList.add('on'); q.asides = []; },
     linger(s) { if (beat) beat.left = s; }, get left() { return beat && beat.left < 99 ? beat.left : 0; }, off() { beat = null; if (q) { const { done } = q; q = null; done(-1); } show(false); },
-    // a question laid over another one: the one below waits, and comes back as it was
     push() { saved = { q, beat, nodes: [...box.childNodes], on: box.classList.contains('on') }; q = beat = null; }, pop() { if (!saved) return; const s = saved; saved = null; box.replaceChildren(...s.nodes); q = s.q; beat = s.beat; show(s.on); if (q) { G.input.lock = false; q.age = Math.min(q.age, q.wait); } },
     drop() { saved = null; },
     exit(on) { if (on !== out.classList.contains('on')) { out.classList.toggle('on', on); outAge = 0; } }, close() { api.off(); saved = null; api.exit(false); },
-    // press: the names of this frame, stick: where it is pushed
     update(dt, press, stick) {
       quiet += dt; outAge += dt; const ok = press.has('ok') || press.has('act') || press.has('a') || press.has('x');
       if (beat) { beat.age += dt; if (beat.sub && beat.age >= beat.at) beat.sub.classList.add('on'); if ((beat.left -= dt) <= 0) { beat = null; show(false); } }
       if (q) { q.age += dt; q.idle = press.size || quiet < .1 ? 0 : q.idle + dt; q.asides.forEach((p, i) => p.classList.toggle('on', q.age > .8 + i * 1.3)); const open = q.age > q.wait; q.el.classList.toggle('on', open);
         const dir = (press.has('down') || press.has('right') ? 1 : 0) - (press.has('up') || press.has('left') ? 1 : 0); if (open && !dir && Math.hypot(stick.x, stick.y) < .3) nav = true;   // a stick still pushed from the fight doesn't choose
         if (open && nav && dir) { light(q.at < 0 ? (dir > 0 ? 0 : q.n - 1) : (q.at + dir + q.n) % q.n); q.moved = true; }
-        if (open && ok && quiet <= .8 && ++q.noise === 5 && api.how) api.aside('', api.how());   // somebody is hammering: tell them how it works
+        if (open && ok && quiet <= .8 && ++q.noise === 5 && api.how) api.aside('', api.how());
         if (q.age > q.wait + QUIET) { for (let i = 0; i < q.n; i++) if (press.has('c' + (i + 1))) return end(i); if (ok && quiet > .8) { if (q.at < 0) light(0); else { quiet = 0; return end(q.at); } } } }
       if (ok) quiet = 0;
     },

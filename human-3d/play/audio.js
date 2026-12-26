@@ -1,13 +1,12 @@
 // Everything you hear. Nothing is downloaded: strings, bowls, water, cloth, voices and the score are computed here.
 // The file is used twice: as the plug-in, and as its own worker that cooks the sounds away from the main thread.
-//   G.audio.play(name, { at, gain, semi, midi, len })   at: Vector3 | Object3D (left out: close to you). Returns { stop() } or null
 //          .music(mood)    home desert uneasy fight choice breathe tender healed; 'home' hands the choice back to where they are
-//          .say(id, kind)  a demon's voice: talk cry hurt soft       .mute(on?)    .muted    M, any pad's Select button and the small speaker shown to fingers do the same
-//          .names          every name play() knows                    .ctx .out     for tests (null until the first gesture)
+//          M, any pad's Select button and the small speaker shown to fingers turn it off and on
+import { mix } from './num.js';
 const { sin, cos, tan, PI, min, max, abs, exp, pow, sqrt, floor, round, tanh, atan2, hypot } = Math, TAU = PI * 2, SR = 44100, LO = 22050;
-const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, hz = m => 440 * 2 ** ((m - 69) / 12), db = d => 10 ** (d / 20);
+const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, hz = m => 440 * 2 ** ((m - 69) / 12), db = d => 10 ** (d / 20);
 
-// ================================================================================================ 1. the workshop (pure functions on arrays)
+// ==== 1
 const dice = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const buf = (s, sr = SR) => new Float32Array(Math.ceil(s * sr));
 const white = (s, r, sr = SR) => { const x = buf(s, sr); for (let i = 0; i < x.length; i++) x[i] = r() * 2 - 1; return x; };
@@ -29,13 +28,12 @@ function ring(x, t, list, g = 1, soft = 0, sr = SR) {
   const o = round(t * sr); for (const [f, a, d] of list) { if (f > sr * .45) continue; const w = TAU * f / sr, r = 10 ** (-3 / (d * sr)), c = 2 * r * cos(w), rr = r * r; const n = min(x.length - o, round(d * 1.15 * sr)); let s1 = 0, s2 = -a * g * sin(w) / r; for (let i = 0; i < n; i++) { const s = c * s1 - rr * s2; s2 = s1; s1 = s; const k = soft && i < soft * sr ? .5 - .5 * cos(PI * i / (soft * sr)) : 1; if (i + o >= 0) x[i + o] += s * k; } }
   return x;
 }
-// the same modes as a body that something else excites
 const body = (x, list, sr = SR) => { const y = new Float32Array(x.length); for (const [f, a, q] of list) { const z = bp(x, f, q, sr); for (let i = 0; i < y.length; i++) y[i] += z[i] * a; } return y; };
 const tick = (x, t, g, r, f = 3000, ms = 3) => { const n = blur(white(ms / 1000 * 3, r), f); return put(x, each(n, s => exp(-s * 1000 / ms)), t, g); };
 const bubble = (x, t, f, g, rise = 0, sr = SR) => { const o = round(t * sr), d = .13 * f + .0072 * f ** 1.5, n = min(x.length - o, round(4.5 / d * sr)); let p = 0; for (let i = 0; i < n; i++) { const s = i / sr; p += TAU * f * (1 + rise * d * s) / sr; if (i + o >= 0) x[i + o] += g * sin(p) * exp(-d * s) * min(1, s * 1500); } return x; };
 const pops = (x, a, b, rate, r, { lo = 700, hi = 3600, g = 1, ms = 2.2 } = {}) => { for (let t = a; (t += -Math.log(1 - r()) / rate) < b;) { const f = lo * (hi / lo) ** r(), k = g * r() ** 3.2; ring(x, t, [[f, k, .012 + .02 * r()], [f * 1.7, k * .4, .01]]); tick(x, t, k * .5, r, f, ms * (.5 + r())); } return x; };
 const drive = (x, k) => { for (let i = 0; i < x.length; i++) x[i] = tanh(x[i] * k) / tanh(k); return x; };
-const wander = (r, step) => { const L = []; return t => { const k = floor(t / step), u = t / step - k; while (L.length < k + 2) L.push(r()); return mix(L[k], L[k + 1], u * u * (3 - 2 * u)); }; };   // smooth chance, 0..1
+const wander = (r, step) => { const L = []; return t => { const k = floor(t / step), u = t / step - k; while (L.length < k + 2) L.push(r()); return mix(L[k], L[k + 1], u * u * (3 - 2 * u)); }; };
 const loop = (x, f = .8, sr = SR) => { const n = round(f * sr), m = x.length - n, y = x.slice(0, m); for (let i = 0; i < n; i++) { const k = i / n; y[i] = x[i] * sqrt(k) + x[m + i] * sqrt(1 - k); } return y; };
 // a plucked string: a delay line with a loss filter, tuned to the cent, plucked at `pick` of its length
 function string(f0, secs, r, { t60 = 3, dark = .4, pick = .3, soft = 2400, grit = .2, det = .7 } = {}) {
@@ -50,7 +48,7 @@ function string(f0, secs, r, { t60 = 3, dark = .4, pick = .3, soft = 2400, grit 
 }
 const HALF = Array.from({ length: 16 }, (_, i) => { const k = 2 * i + 1; return sin(PI * k / 2) / (PI * k) * (.5 + .5 * cos(PI * k / 32)); });
 const half = (c, round) => { const n = c.length, y = new Float32Array(n >> 1), at = round ? i => c[(i + n) % n] : i => c[i] ?? 0; for (let i = 0; i < y.length; i++) { const j = 2 * i; let s = .5 * c[j]; for (let k = 0; k < 16; k++) { const d = 2 * k + 1; s += HALF[k] * (j < 32 || j > n - 32 ? at(j - d) + at(j + d) : c[j - d] + c[j + d]); } y[i] = s; } return y; };
-let whole = false; const part = f => { whole = true; const x = f().ch[0]; whole = false; return x; };   // one sound used inside another
+let whole = false; const part = f => { whole = true; const x = f().ch[0]; whole = false; return x; };
 // the last step of every sound: no DC, no click at the end (tail 0 means it is a loop and must stay seamless), and the loudest 90 ms (roughly as an ear weighs it) brought to `d` dB
 function done(x, d, sr = SR, { tail = .03, head = 0, top = .85 } = {}) {
   const L = Array.isArray(x) ? x : [x], n = L[0].length, w = round(.09 * sr), out = L.map(c => { if (tail) return hp(c, 24, .7, sr); const two = new Float32Array(n * 2); two.set(c); two.set(c, n); return hp(two, 30, .7, sr).slice(n); }); let best = 1e-9;
@@ -62,17 +60,17 @@ function done(x, d, sr = SR, { tail = .03, head = 0, top = .85 } = {}) {
   return { ch: out, sr };
 }
 
-// ================================================================================================ 2. the sounds. name(r: dice, v: variant or note)
+// ==== 2
 const S = {
   // ---- small things in the house
-  click(r, v) { const x = buf(.16), j = .92 + .16 * r(); for (const [t, g] of [[.004, .55], [.05 + .02 * r(), 1]]) { tick(x, t, g * .35, r, 2600); ring(x, t, [[1720 * j, .30, .035], [2650 * j, .14, .02], [690 * j, .6, .05], [330 * j, .4, .05]], g, .0006); } return done(lp(x, 4200), -33); },
-  switch(r, v) { const x = buf(.2), j = .94 + .12 * r(); tick(x, .004, .25, r, 1800); ring(x, .004, [[1150 * j, .3, .03], [520 * j, .7, .05], [210, .5, .07]], .5, .0008); tick(x, .034, .4, r, 2400); ring(x, .034, [[1480 * j, .3, .03], [640 * j, .8, .06], [240, .8, .09]], 1, .0008); return done(lp(x, 3800), -32); },
+  click(r) { const x = buf(.16), j = .92 + .16 * r(); for (const [t, g] of [[.004, .55], [.05 + .02 * r(), 1]]) { tick(x, t, g * .35, r, 2600); ring(x, t, [[1720 * j, .30, .035], [2650 * j, .14, .02], [690 * j, .6, .05], [330 * j, .4, .05]], g, .0006); } return done(lp(x, 4200), -33); },
+  switch(r) { const x = buf(.2), j = .94 + .12 * r(); tick(x, .004, .25, r, 1800); ring(x, .004, [[1150 * j, .3, .03], [520 * j, .7, .05], [210, .5, .07]], .5, .0008); tick(x, .034, .4, r, 2400); ring(x, .034, [[1480 * j, .3, .03], [640 * j, .8, .06], [240, .8, .09]], 1, .0008); return done(lp(x, 3800), -32); },
   tap(r, v) { const x = buf(.34), j = .86 + .1 * v + .05 * r(); tick(x, .004, .3, r, 1700, 4); ring(x, .004, [[212 * j, 1, .16], [437 * j, .7, .11], [790 * j, .35, .07], [1310 * j, .16, .04]], 1, .001); return done(x, -31); },
-  clink(r, v) { const x = buf(1.1), j = .96 + .09 * r(); for (const [t, g, q] of [[.004, 1, 1], [.11 + .05 * r(), .45, 1.26]]) { tick(x, t, .1 * g, r, 3500); ring(x, t, [[985 * j * q, .8, .42], [2060 * j * q, .4, .22], [3270 * j * q, .14, .12], [420 * q, .35, .10]], g, .0008); } return done(lp(x, 5600), -31); },
+  clink(r) { const x = buf(1.1), j = .96 + .09 * r(); for (const [t, g, q] of [[.004, 1, 1], [.11 + .05 * r(), .45, 1.26]]) { tick(x, t, .1 * g, r, 3500); ring(x, t, [[985 * j * q, .8, .42], [2060 * j * q, .4, .22], [3270 * j * q, .14, .12], [420 * q, .35, .10]], g, .0008); } return done(lp(x, 5600), -31); },
   tick(r, v) { const x = buf(.3), k = v ? .8 : 1; tick(x, .003, .2, r, 2600); ring(x, .003, [[1180 * k, .6, .05], [1730 * k, .3, .03], [560 * k, .5, .06]], 1, .0006); return done(x, -34); },
   metronome(r) { const x = buf(6.7); for (let i = 0; i < 8; i++) { const k = i % 2 ? .79 : 1, t = .02 + i * .82; tick(x, t, .2, r, 2400); ring(x, t, [[1160 * k, .6, .05], [1700 * k, .25, .03], [540 * k, .6, .07], [190, .3, .08]], i % 2 ? .8 : 1, .0008); } return done(x, -34); },
   cloth(r, v) { const s = .55 + .22 * v, n = pink(s, r), a = wander(r, .045), b = wander(r, .16), c = 620 + 260 * r(); let x = bp(n, t => c * (.7 + .9 * b(t)), .55); const hush = hp(n, 2600, .6); for (let i = 0; i < x.length; i++) x[i] += hush[i] * .16; const p = .16 + .1 * r(), q = p + .2 + .1 * r(); each(x, t => (.25 + a(t)) * (exp(-(((t - p) / .085) ** 2)) + (v ? .7 : .35) * exp(-(((t - q) / .10) ** 2)))); return done(lp(x, 5200), -34, SR, { head: .01 }); },
-  page(r, v) { const s = .62, n = white(s, r), a = wander(r, .006), b = wander(r, .03); const x = bp(n, t => 1500 + 1900 * sm(0, .3, t) - 900 * sm(.32, .5, t), .7), y = lp(n, 700), f = .30 + .05 * r(); for (let i = 0; i < x.length; i++) x[i] += y[i] * .3; each(x, t => (.3 + .7 * a(t)) * (.4 + .6 * b(t)) * (.5 * sm(.02, .2, t) * (1 - sm(.26, .33, t)) + 1.15 * exp(-(((t - f) / .022) ** 2)) + .35 * exp(-max(0, t - f) * 14) * sm(f - .02, f, t))); return done(lp(x, 5200), -34, SR, { head: .01 }); },
+  page(r) { const s = .62, n = white(s, r), a = wander(r, .006), b = wander(r, .03); const x = bp(n, t => 1500 + 1900 * sm(0, .3, t) - 900 * sm(.32, .5, t), .7), y = lp(n, 700), f = .30 + .05 * r(); for (let i = 0; i < x.length; i++) x[i] += y[i] * .3; each(x, t => (.3 + .7 * a(t)) * (.4 + .6 * b(t)) * (.5 * sm(.02, .2, t) * (1 - sm(.26, .33, t)) + 1.15 * exp(-(((t - f) / .022) ** 2)) + .35 * exp(-max(0, t - f) * 14) * sm(f - .02, f, t))); return done(lp(x, 5200), -34, SR, { head: .01 }); },
   creak(r, v) { const s = .75 + .2 * v, x = buf(s); let t = .03; const f0 = 34 + 9 * v, w = wander(r, .09); while (t < s - .12) { const u = t / s, rate = f0 * (1 + 1.3 * sin(PI * u)) * (.8 + .4 * w(t)), g = sin(PI * u) ** .7 * (.2 + .8 * r()); tick(x, t, g * .35, r, 1900, 1.6); ring(x, t, [[395 + 40 * v, .6, .035], [842, .5, .025], [1370, .22, .016], [188, .5, .05]], g); t += (.75 + .5 * r()) / rate; } return done(blur(x, 2300), -35); },
   // 0 the front door opens, 1 it falls shut (it takes 1.2 s to get there), 2 and 3 the same for the fridge: a rubber seal and a few jars
   door(r, v) {
@@ -83,9 +81,9 @@ const S = {
     if (v === 2) { put(x, each(bp(n, t => 260 + 900 * sm(.02, .12, t), 1.2), t => .9 * sm(0, .05, t) * exp(-max(0, t - .07) * 26)), 0); ring(x, .09, [[118, .35, .08], [215, .2, .05]], 1, .004); jars(.22, .6, 4); } else { ring(x, .03, [[92, .9, .11], [168, .5, .08], [310, .16, .05]], 1, .006); put(x, each(lp(n, 480), t => sm(0, .03, t) * exp(-t * 20)), 0, .8); jars(.05, .25, 3); }
     return done(lp(x, 3600), v === 2 ? -36 : -35);
   },
-  bounce(r, v) { const s = .75, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (62 + 54 * exp(-t * 16) + 7 * sin(t * 40) * exp(-t * 6)) / SR; x[i] = (sin(p) + .35 * sin(2 * p) + .12 * sin(3 * p)) * min(1, t * 160) * exp(-t * 8.5); } for (let k = 0; k < 5; k++) ring(x, .02 + .055 * k + .01 * r(), [[610 + 210 * r(), .035, .12], [1180 + 300 * r(), .016, .09]], 1 - k * .17); put(x, each(lp(pink(.2, r), 500), t => exp(-t * 26)), .003, .8); return done(lp(x, 2400), -31); },
+  bounce(r) { const s = .75, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (62 + 54 * exp(-t * 16) + 7 * sin(t * 40) * exp(-t * 6)) / SR; x[i] = (sin(p) + .35 * sin(2 * p) + .12 * sin(3 * p)) * min(1, t * 160) * exp(-t * 8.5); } for (let k = 0; k < 5; k++) ring(x, .02 + .055 * k + .01 * r(), [[610 + 210 * r(), .035, .12], [1180 + 300 * r(), .016, .09]], 1 - k * .17); put(x, each(lp(pink(.2, r), 500), t => exp(-t * 26)), .003, .8); return done(lp(x, 2400), -31); },
   swing(r, v) { const s = 1.9, x = buf(s), n = pink(s, r), a = bp(n, t => 260 + 240 * sin(PI * t / s), .8), b = wander(r, .05); put(x, each(a, t => .9 * sin(PI * clamp(t / s)) ** 2 * (.7 + .3 * b(t))), 0); for (const c of [.28, 1.15]) { let t = c; while (t < c + .42) { const g = sin(PI * (t - c) / .42) * (.4 + .6 * r()); ring(x, t, [[205 + 20 * v, .5, .05], [470, .3, .03], [880, .1, .02]], g * .13); t += .021 + .013 * r(); } } return done(lp(x, 3000), -34, SR, { head: .02 }); },
-  sweep(r, v) { const s = .62, n = white(s, r), a = wander(r, .004), x = bp(n, t => 1500 + 1300 * t / s, .6), y = lp(n, 420); for (let i = 0; i < x.length; i++) x[i] += .5 * y[i]; each(x, t => (.35 + .65 * a(t)) * sm(0, .12, t) * (1 - sm(.28, .58, t))); return done(lp(x, 4200), -34); },
+  sweep(r) { const s = .62, n = white(s, r), a = wander(r, .004), x = bp(n, t => 1500 + 1300 * t / s, .6), y = lp(n, 420); for (let i = 0; i < x.length; i++) x[i] += .5 * y[i]; each(x, t => (.35 + .65 * a(t)) * sm(0, .12, t) * (1 - sm(.28, .58, t))); return done(lp(x, 4200), -34); },
   purr(r) { const s = 4.4, x = buf(s), n = lp(pink(s, r), 900); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR, u = (t % 2.2) / 2.2, inn = u < .46, e = inn ? sin(PI * u / .46) : .85 * sin(PI * (u - .46) / .54); p += TAU * (inn ? 26.5 : 23) * (1 + .02 * sin(t * 5)) / SR; const g = pow(.5 + .5 * sin(p), 5) * max(0, e); x[i] = g * (n[i] * 1.6 + .30 * sin(TAU * 118 * t) + .18 * sin(TAU * 236 * t)); } each(x, t => sm(0, .3, t) * (1 - sm(s - .5, s, t))); return done(lp(x, 1100), -33); },
 
   // ---- water, fire, tea
@@ -99,7 +97,6 @@ const S = {
   burn(r) { const s = 7.5, x = buf(s), n = pink(s, r), a = wander(r, .16), b = wander(r, .7); put(x, each(lp(n, 190), t => 1.5 * (.55 + .5 * a(t)) * (.7 + .5 * b(t))), 0); put(x, each(bp(n, 480, .6), t => .17 * (.4 + .9 * a(t))), 0); pops(x, 0, s, 8, r, { g: 1.7, lo: 600, hi: 3000 }); for (let t = .8; t < s; t += .7 + 1.6 * r()) ring(x, t, [[360 + 260 * r(), .4, .05], [900 + 300 * r(), .22, .03], [150, .4, .07]], .5 + r()); return done(loop(hp(lp(x, 4600), 55)), -33, SR, { tail: 0 }); },
   fridge() { const s = 4, x = buf(s, LO); for (let i = 0; i < x.length; i++) { const t = i / LO; x[i] = sin(TAU * 60 * t) + .5 * sin(TAU * 120 * t) + .16 * sin(TAU * 180.25 * t) + .12 * sin(TAU * 240 * t) + .03 * sin(TAU * 480.5 * t); } return done(x, -40, LO, { tail: 0 }); },
 
-  // ---- strings and bells (v is the MIDI note)
   harp(r, m) { const f = hz(m), s = mix(3.6, 1.5, clamp((m - 41) / 43)), x = string(f, s, r, { t60: mix(4.2, 1.5, clamp((m - 41) / 43)), dark: mix(.52, .30, clamp((m - 41) / 43)), pick: .41, soft: min(3600, 900 + f * 2.2), grit: .10 }), b = body(x, [[118, .5, 6], [205, .45, 7], [331, .30, 8], [520, .2, 7]]); put(x, b, 0, .8); tick(x, .001, .03, r, 900, 6); return done(lp(x, 5200), -28, SR, { tail: .25 }); },
   uke(r, m) { const x = string(hz(m), 1.5, r, { t60: 1.25, dark: .42, pick: .24, soft: 2300, grit: .3 }); put(x, body(x, [[262, 1.1, 8], [418, .7, 9], [655, .4, 9], [980, .2, 9]]), 0, .8); tick(x, .001, .08, r, 1600, 3); return done(lp(x, 4800), -29, SR, { tail: .2 }); },
   steel(r, m) { const x = string(hz(m), 3.2, r, { t60: 3.4, dark: .22, pick: .13, soft: 3600, grit: .25, det: 3.2 }); put(x, body(x, [[164, .5, 7], [310, .5, 8], [590, .25, 8]]), 0, .7); return done(lp(x, 5600), -30, SR, { tail: .4 }); },
@@ -107,34 +104,33 @@ const S = {
   felt(r, m) { const f = hz(m), s = 3.8, x = buf(s), L = [], B = 1.6e-4 * 2 ** ((m - 60) / 14); for (let n = 1; n < 13; n++) { const q = n * f * sqrt(1 + B * n * n); if (q > 5000) break; const a = pow(n, -1.15) * exp(-q / 1050) * (abs(sin(n * PI * .13)) + .15), d = 3.9 * pow(60 / m, 1.6) / (1 + .18 * n + q / 2600); L.push([q * (1 - .00022), a * .62, d], [q * (1 + .00026), a * .45, d * 1.9]); } ring(x, .012, L, 1, .010); const k = blur(pink(.09, r), 420); put(x, each(k, t => sin(PI * min(1, t / .09)) * exp(-t * 30)), .004, .30); return done(x, -28, SR, { tail: .5 }); },
   keys(r, m) { const f = hz(m), s = 3.2, x = buf(s); let p = 0, q = 0, k = 0; const hi = clamp((m - 41) / 48); for (let i = 0; i < x.length; i++) { const t = i / SR, d = exp(-t * mix(.9, 1.9, hi)); p += TAU * f / SR; q += TAU * f * 1.0009 / SR; k += TAU * min(f * 13.98, 6000) / SR; const I = mix(1.25, .5, hi) * exp(-t * 2.6) + .16; x[i] = d * (sin(p + I * sin(p)) * .78 + .22 * sin(q + I * .8 * sin(q)) + .035 * sin(k) * exp(-t * 26)) * min(1, t * 260) * (1 + .10 * sin(TAU * 4.6 * t)); } return done(lp(x, 4200), -28, SR, { tail: .4 }); },
   air(r, m) { const f = hz(m), s = 3.8, x = buf(s), n = bp(white(s, r), f * 1.01, 5), n2 = bp(white(s, r), f * 2.6, 1.3); let p = 0; const w = wander(r, .21); for (let i = 0; i < x.length; i++) { const t = i / SR, e = sm(0, .35, t) * (1 - sm(2.3, 3.7, t)), vib = sm(.7, 1.6, t) * .0055 * sin(TAU * 4.7 * t), scoop = -.022 * exp(-t * 9); p += TAU * f * (1 + vib + scoop + .002 * (w(t) - .5)) / SR; x[i] = e * ((sin(p) + .20 * sin(2 * p + .4) + .07 * sin(3 * p)) * (.85 + .3 * w(t)) + n[i] * 1.5 + n2[i] * .16); } return done(lp(x, 3600), -30, SR, { head: .02, tail: .3 }); },
-  bowl(r) { const x = buf(8.5, LO), f = hz(65); ring(x, .01, [[f * .9994, .9, 9.5], [f * 1.0006, .26, 9], [f * 2.71, .20, 4.2], [f * 2.718, .14, 4.0], [f * 5.05, .035, 1.4]], 1, .05, LO); return done(x, -30, LO, { tail: 1.5 }); },   // crystal
-  bronze(r) { const x = buf(7, LO), f = hz(53); ring(x, .008, [[f * .999, .9, 8], [f * 1.002, .28, 7.6], [f * 2.83, .42, 5], [f * 2.846, .3, 4.8], [f * 5.42, .16, 2.6], [f * 5.45, .1, 2.4], [f * 8.7, .04, 1.1]], 1, .012, LO); return done(x, -30, LO, { tail: 1.5 }); },
+  bowl() { const x = buf(8.5, LO), f = hz(65); ring(x, .01, [[f * .9994, .9, 9.5], [f * 1.0006, .26, 9], [f * 2.71, .20, 4.2], [f * 2.718, .14, 4.0], [f * 5.05, .035, 1.4]], 1, .05, LO); return done(x, -30, LO, { tail: 1.5 }); },
+  bronze() { const x = buf(7, LO), f = hz(53); ring(x, .008, [[f * .999, .9, 8], [f * 1.002, .28, 7.6], [f * 2.83, .42, 5], [f * 2.846, .3, 4.8], [f * 5.42, .16, 2.6], [f * 5.45, .1, 2.4], [f * 8.7, .04, 1.1]], 1, .012, LO); return done(x, -30, LO, { tail: 1.5 }); },
   chime(r, v) { const s = 2.9, x = buf(s), N = [77, 79, 81, 84, 86, 89, 91], n = 4 + v; let t = .01, at = floor(r() * 3); for (let i = 0; i < n; i++) { const f = hz(N[at % 7]) * (1 + .003 * (r() - .5)), g = .45 + .55 * r(); ring(x, t, [[f, .7, 1.7], [f * 1.0016, .4, 1.6], [f * 2.756, .16, .7], [f * 5.4, .03, .25]], g * (1 - .08 * i), .0015); at += 1 + floor(r() * 3); t += .07 + .16 * r() ** 1.5; } return done(lp(x, 6200), -34, SR, { tail: .5 }); },
 
   // ---- feet
   carpet(r, v) { const x = buf(.26); ring(x, .006, [[74 + 8 * v, 1, .09], [128, .5, .06]], 1, .008); const n = pink(.26, r), a = wander(r, .02); put(x, each(bp(n, 520, .5), t => (.2 + .8 * a(t)) * (exp(-(((t - .02) / .014) ** 2)) + .55 * exp(-(((t - .10) / .035) ** 2)))), 0, .75); return done(lp(x, 2100), -36); },
   plank(r, v) { const x = buf(.42), j = .92 + .045 * v; tick(x, .004, .16, r, 1300, 5); ring(x, .004, [[88 * j, 1, .14], [151 * j, .75, .12], [263 * j, .5, .09], [432 * j, .26, .06], [820 * j, .08, .03]], 1, .003); ring(x, .085 + .02 * r(), [[104 * j, .5, .10], [205 * j, .4, .08], [390 * j, .2, .05]], .6, .003); if (v === 4) for (let t = .10; t < .3; t += .016 + .01 * r()) ring(x, t, [[620, .05, .03], [1100, .02, .02]], sin(PI * (t - .1) / .2)); return done(lp(x, 2800), -34); },
-  stone(r, v) { const x = buf(.24); tick(x, .004, .5, r, 2200, 5); ring(x, .004, [[142, .8, .06], [310, .4, .04]], 1, .002); pops(x, .02, .15, 90, r, { lo: 1500, hi: 4200, g: .12 }); return done(lp(x, 4000), -35); },
+  stone(r) { const x = buf(.24); tick(x, .004, .5, r, 2200, 5); ring(x, .004, [[142, .8, .06], [310, .4, .04]], 1, .002); pops(x, .02, .15, 90, r, { lo: 1500, hi: 4200, g: .12 }); return done(lp(x, 4000), -35); },
   sand(r, v) { const s = .4, n = white(s, r), a = wander(r, .0028), b = wander(r, .02), x = bp(n, t => 1500 + 900 * exp(-t * 14) + 300 * v / 5, .5); put(x, lp(n, 520), 0, .8); each(x, t => a(t) ** 2.2 * (.3 + .7 * b(t)) * (sm(.004, .03, t) * exp(-max(0, t - .03) * 22) + .75 * exp(-(((t - .17 - .008 * v) / .045) ** 2)))); ring(x, .008, [[64, .30, .08], [112, .12, .05]], 1, .008); pops(x, .02, .26, 60, r, { lo: 1300, hi: 3800, g: .10 }); return done(lp(x, 4200), -33, SR, { head: .004 }); },
 
   // ---- out there
   wind(r) { const s = 9.5; return done([loop(pink(s, r, LO), 1.2, LO), loop(pink(s, r, LO), 1.2, LO)], -20, LO, { tail: 0 }); },
-  dove(r) { const s = 4.2, x = buf(s, LO); let p = 0; const N = [[.10, .34, 480, 520, .45], [.46, .22, 640, 600, .8], [.72, .85, 560, 505, 1], [1.95, .52, 500, 488, .75], [2.75, .52, 500, 485, .65], [3.5, .5, 498, 480, .5]]; for (const [t0, d, a, b, g] of N) for (let i = 0; i < d * LO; i++) { const u = i / (d * LO), f = mix(a, b, u) * (1 + .012 * sin(PI * u)); p += TAU * f / LO; x[round(t0 * LO) + i] += g * sin(PI * u) ** .8 * (sin(p) + .06 * sin(2 * p)); } return done(x, -40, LO); },
+  dove() { const s = 4.2, x = buf(s, LO); let p = 0; const N = [[.10, .34, 480, 520, .45], [.46, .22, 640, 600, .8], [.72, .85, 560, 505, 1], [1.95, .52, 500, 488, .75], [2.75, .52, 500, 485, .65], [3.5, .5, 498, 480, .5]]; for (const [t0, d, a, b, g] of N) for (let i = 0; i < d * LO; i++) { const u = i / (d * LO), f = mix(a, b, u) * (1 + .012 * sin(PI * u)); p += TAU * f / LO; x[round(t0 * LO) + i] += g * sin(PI * u) ** .8 * (sin(p) + .06 * sin(2 * p)); } return done(x, -40, LO); },
   wren(r, v) { const s = 1.8, x = buf(s); let p = 0, t0 = .05; const n = 7 + v * 2, f0 = 2300 + 260 * v; for (let k = 0; k < n; k++) { const d = .05 + .02 * r(), a = f0 * (1.25 - .05 * k + .10 * (k % 3)), b = a * (k % 2 ? 1.22 : .80); for (let i = 0; i < d * SR; i++) { const u = i / (d * SR); p += TAU * mix(a, b, u) / SR; x[round(t0 * SR) + i] += sin(PI * u) ** 1.4 * sin(p) * (1 - .06 * k); } t0 += d + .035 + .03 * r(); } return done(lp(x, 4200), -44); },
   away(r) { const s = 4.2, n = pink(s, r), x = bp(n, t => 130 + 620 * sm(0, 2.2, t) - 420 * sm(2.2, 4, t), 1.0); each(x, t => sm(0, 1.7, t) * (1 - sm(2.1, 4.1, t))); put(x, each(lp(n, 110), t => 1.6 * sm(.2, 1.6, t) * (1 - sm(2, 4, t))), 0); for (let k = 0; k < 7; k++) { const t = .15 + 1.7 * r(); ring(x, t, [[120 + 90 * r(), .3, .16], [290 + 160 * r(), .18, .09]], .5 * r(), .003); } ring(x, 1.9, [[hz(29), .8, 1.6], [hz(41), .5, 1.6], [hz(48), .3, 1.4]], .8, .25); return done(lp(x, 2600), -28, SR, { head: .05, tail: .4 }); },
 
-  // ---- blades
   air1(r, v) { const s = .62, n = pink(s, r), w = [.055, .075, .10][v % 3], f = [1050, 820, 520][v % 3], pk = .26, x = bp(n, t => f * (.45 + .85 * exp(-(((t - pk) / (w * 1.5)) ** 2))), 1.1), y = bp(n, t => f * 2.1 * (.5 + .6 * exp(-(((t - pk) / w) ** 2))), 3); for (let i = 0; i < x.length; i++) x[i] += y[i] * .22; each(x, t => t < pk ? exp(-(((t - pk) / (w * 1.25)) ** 2)) : exp(-(((t - pk) / (w * 1.9)) ** 2))); return done(lp(x, 4200), -30, SR, { head: .01 }); },
   rush(r) { const s = 1.3, n = pink(s, r), x = bp(n, t => 160 + 420 * exp(-(((t - .4) / .22) ** 2)), .9); each(x, t => sm(0, .36, t) * exp(-max(0, t - .4) * 4)); put(x, each(lp(n, 120), t => 1.4 * sm(0, .3, t) * exp(-max(0, t - .4) * 3.4)), 0); return done(lp(x, 2200), -28); },
   spit(r, v) { const s = .5, n = pink(s, r), x = bp(n, t => 900 * exp(-t * 3.4) + 200, 1.4); each(x, t => sm(0, .02, t) * exp(-t * 9)); ring(x, .01, [[hz([50, 53, 57][v % 3]), .4, .25]], 1, .01); return done(lp(x, 2600), -33); },
   steelring(r, v) { const s = 1.5, x = buf(s), f = hz([77, 74, 81, 72][v % 4]) * (1 + .004 * r()); tick(x, .004, .5, r, 2600, 3); ring(x, .004, [[f, .5, 1.0], [f * 1.004, .3, .9], [f * 2.756, .30, .5], [f * 2.77, .16, .45], [f * 5.40, .07, .22], [f * .5, .16, .4]], 1, .0012); return done(lp(x, 5000), -32, SR, { tail: .3 }); },
-  draw(r) { const s = 1.0, x = buf(s), n = white(s, r); put(x, each(bp(n, t => 1500 + 1900 * t / .5, 5), t => .22 * sm(0, .35, t) * (1 - sm(.4, .52, t))), 0); [77, 84, 89, 93].forEach((m, i) => put(x, each(ring(buf(.9), 0, [[hz(m), .3, .8], [hz(m) * 2.756, .05, .3]], 1, .004), t => 1), .10 + .085 * i, .5 + .12 * i)); return done(lp(x, 5200), -34, SR, { tail: .2 }); },
+  draw(r) { const s = 1.0, x = buf(s), n = white(s, r); put(x, each(bp(n, t => 1500 + 1900 * t / .5, 5), t => .22 * sm(0, .35, t) * (1 - sm(.4, .52, t))), 0); [77, 84, 89, 93].forEach((m, i) => put(x, each(ring(buf(.9), 0, [[hz(m), .3, .8], [hz(m) * 2.756, .05, .3]], 1, .004), () => 1), .10 + .085 * i, .5 + .12 * i)); return done(lp(x, 5200), -34, SR, { tail: .2 }); },
   put(r) { const d = part(() => S.draw(r)), x = new Float32Array(d.length); for (let i = 0; i < x.length; i++) x[i] = d[x.length - 1 - i]; each(x, t => sm(0, .25, t)); ring(x, .86, [[210, .10, .08], [430, .05, .05]], 1, .003); return done(x, -36); },
   shield(r) { const s = 1.4, x = buf(s), n = pink(s, r); [65, 72, 77, 81].forEach((m, i) => ring(x, .012 * i, [[hz(m), .4, 1.1], [hz(m) * 1.004, .3, 1.0], [hz(m) * 3, .03, .3]], 1 - .15 * i, .05)); put(x, each(bp(n, t => 420 + 700 * sm(0, .2, t), 1), t => .28 * sm(0, .12, t) * exp(-t * 5)), 0); return done(lp(x, 4200), -33, SR, { tail: .4 }); },
-  block(r, v) { const s = .9, x = buf(s); ring(x, .004, [[96, 1, .16], [173, .6, .12], [hz(65), .35, .5], [hz(72), .2, .4]], 1, .004); tick(x, .004, .35, r, 1000, 9); put(x, each(bp(pink(s, r), 480, .8), t => .4 * exp(-t * 13)), 0); return done(lp(x, 2600), -28); },
+  block(r) { const s = .9, x = buf(s); ring(x, .004, [[96, 1, .16], [173, .6, .12], [hz(65), .35, .5], [hz(72), .2, .4]], 1, .004); tick(x, .004, .35, r, 1000, 9); put(x, each(bp(pink(s, r), 480, .8), t => .4 * exp(-t * 13)), 0); return done(lp(x, 2600), -28); },
   perfect(r) { const s = 2.2, x = buf(s); tick(x, .004, .15, r, 3000, 3); [77, 84, 89].forEach((m, i) => ring(x, .004 + .02 * i, [[hz(m), .5, 1.6], [hz(m) * 1.0018, .3, 1.5], [hz(m) * 2.756, .10, .5]], 1 - .2 * i, .002)); ring(x, .004, [[110, .5, .16]], 1, .003); return done(lp(x, 6000), -29, SR, { tail: .4 }); },
-  hurt(r, v) { const s = .9, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (48 + 60 * exp(-t * 24)) / SR; x[i] = (sin(p) + .4 * sin(2 * p) + .12 * sin(3 * p)) * min(1, t * 300) * exp(-t * 8); } put(x, each(blur(pink(s, r), 520), t => exp(-t * 18)), 0, 1.4); return done(lp(x, 1500), -26); },
-  thump(r, v) { const s = .9, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (44 + 50 * exp(-t * 20)) / SR; x[i] = (sin(p) + .35 * sin(2 * p)) * min(1, t * 200) * exp(-t * 7); } const n = white(s, r), a = wander(r, .004); put(x, each(bp(n, t => 420 + 900 * exp(-t * 9), .6), t => a(t) ** 1.5 * sm(0, .02, t) * exp(-t * 8)), 0, 1.0); pops(x, .05, .6, 50, r, { lo: 900, hi: 3000, g: .12 }); return done(lp(x, 3000), -28); },
+  hurt(r) { const s = .9, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (48 + 60 * exp(-t * 24)) / SR; x[i] = (sin(p) + .4 * sin(2 * p) + .12 * sin(3 * p)) * min(1, t * 300) * exp(-t * 8); } put(x, each(blur(pink(s, r), 520), t => exp(-t * 18)), 0, 1.4); return done(lp(x, 1500), -26); },
+  thump(r) { const s = .9, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (44 + 50 * exp(-t * 20)) / SR; x[i] = (sin(p) + .35 * sin(2 * p)) * min(1, t * 200) * exp(-t * 7); } const n = white(s, r), a = wander(r, .004); put(x, each(bp(n, t => 420 + 900 * exp(-t * 9), .6), t => a(t) ** 1.5 * sm(0, .02, t) * exp(-t * 8)), 0, 1.0); pops(x, .05, .6, 50, r, { lo: 900, hi: 3000, g: .12 }); return done(lp(x, 3000), -28); },
   beam(r) { const s = 1.7, x = buf(s), n = pink(s, r); for (const m of [38, 45, 50, 51]) { let p = 0; const f = hz(m) * (1 + .002 * r()); for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * f * (1 + .004 * sin(TAU * 6.5 * t)) / SR; x[i] += .3 * tanh(1.6 * sin(p) + .5 * sin(2 * p)) * sm(0, .05, t) * exp(-max(0, t - .35) * 3.4); } } put(x, each(bp(n, t => 500 + 700 * exp(-t * 3), 1.2), t => .5 * sm(0, .06, t) * exp(-max(0, t - .3) * 4)), 0); return done(lp(x, 1900), -28, SR, { tail: .2 }); },
   blow(r) { const s = 1.8, x = put(buf(s), part(() => S.hurt(r, 0)), 0, 1); for (const m of [38, 44, 50, 53]) ring(x, .01, [[hz(m), .10, 1.3], [hz(m) * 2.01, .05, .7]], 1, .02); return done(lp(x, 1800), -26, SR, { tail: .3 }); },
   // what a blade meets: v is a material
@@ -151,7 +147,6 @@ const S = {
     return done(lp(x, 4600), -29);
   },
 
-  // ---- magic: what leaves the hand (0) and what arrives (1). Everything pitched sits in F
   ember(r, v) { const s = v ? 2.2 : 1.6, x = buf(s), n = pink(s, r), a = wander(r, .03); if (v) { let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (46 + 46 * exp(-t * 12)) / SR; x[i] = 1.2 * (sin(p) + .3 * sin(2 * p)) * min(1, t * 200) * exp(-t * 4.5); } put(x, each(bp(n, t => 260 + 700 * exp(-t * 5), .7), t => (.5 + .7 * a(t)) * sm(0, .02, t) * exp(-t * 3.4)), 0, 1.3); pops(x, .05, 1.9, 34, r, { g: .7, lo: 600 }); } else { put(x, each(bp(n, t => 240 + 900 * sm(0, .5, t), .8), t => (.5 + .7 * a(t)) * sm(0, .10, t) * exp(-max(0, t - .3) * 2.6)), 0, 1.2); put(x, each(lp(n, 150), t => 1.6 * sm(0, .15, t) * exp(-t * 2.6)), 0); pops(x, .1, 1.4, 22, r, { g: .4 }); } return done(lp(x, 4600), v ? -27 : -30, SR, { tail: .3 }); },
   water_(r, v) { const s = v ? 2.0 : 1.6, x = buf(s), n = pink(s, r); if (v) { put(x, each(bp(n, t => 420 + 1500 * exp(-t * 5), .6), t => sm(0, .015, t) * exp(-t * 6)), 0, 1.3); ring(x, .004, [[70, .8, .2]], 1, .006); for (let t = .03; t < 1.6; t += -Math.log(1 - r()) / (260 * exp(-t * 2) + 12)) bubble(x, t, 380 * 2 ** (2 * r()), .7 * r() ** 2 * exp(-t * 1.6), .2 * r()); } else { put(x, each(bp(n, t => 380 + 620 * sin(PI * clamp(t / 1.2)), 1.6), t => sin(PI * clamp(t / 1.3)) ** 1.5), 0, .8); for (let t = .05; t < 1.3; t += -Math.log(1 - r()) / 90) bubble(x, t, 330 * 2 ** (.9 * t + 1.1 * r()), .6 * r() ** 2 * sin(PI * clamp(t / 1.35)), .15); } return done(lp(x, 5000), v ? -28 : -31, SR, { tail: .25 }); },
   wind_(r, v) { const s = v ? 1.6 : 1.7, n = pink(s, r), w = wander(r, .08), x = bp(n, t => (v ? 1100 * exp(-t * 3) + 260 : 300 + 900 * sin(PI * clamp(t / 1.4)) ** 2), .9), y = bp(n, t => hz(v ? 72 : 77) * (.97 + .07 * w(t)), 22); for (let i = 0; i < x.length; i++) x[i] += y[i] * .9; each(x, t => v ? sm(0, .03, t) * exp(-t * 4) : sin(PI * clamp(t / 1.6)) ** 1.6); return done(lp(x, 3800), v ? -28 : -31, SR, { tail: .2 }); },
@@ -161,35 +156,32 @@ const S = {
   bond(r) { const s = 3.4, x = buf(s); for (const [m, g, d] of [[53, .5, 0], [60, .4, .2], [69, .25, .45], [72, .16, .6]]) for (const c of [-.0016, .0017]) { let p = r() * TAU; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * hz(m) * (1 + c) / SR; x[i] += g * (sin(p) + .22 * sin(2 * p) + .07 * sin(3 * p)) * sm(d, d + .9, t) * (1 - sm(1.8, 3.35, t)); } } return done(x, -34, SR, { tail: .3 }); },
   heal(r) { const s = 5.2, x = buf(s), N = [53, 60, 65, 67, 69, 72, 77, 79, 81, 84, 89]; N.forEach((m, i) => { const t = .1 + i * .29 * (1 - .02 * i); ring(x, t, [[hz(m), .4, 2.6], [hz(m) * 1.0018, .3, 2.4], [hz(m) * 2.0, .10, 1.0], [hz(m) * 3.0, .03, .5]], .8 - .035 * i, .012); }); const b = part(() => S.bond(r)); put(x, b, .2, 8); put(x, b, 1.7, 9); return done(lp(x, 5000), -29, SR, { tail: 1 }); },
 
-  // ---- drums
-  dum(r, v) { const s = 1.0, x = buf(s), f = 87.3; let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * f * (1 + .22 * exp(-t * 34)) / SR; x[i] = sin(p) * exp(-t * 6.5) * min(1, t * 500) + .12 * sin(2 * p) * exp(-t * 9); } ring(x, .001, [[f * 1.59, .34, .22], [f * 2.14, .20, .16], [f * 2.65, .16, .11], [f * 3.6, .12, .09], [f * 5.1, .07, .06]], 1, .002); put(x, each(blur(pink(.12, r), 1300), t => exp(-t * 60)), 0, .8); return done(x, -27); },
+  dum(r) { const s = 1.0, x = buf(s), f = 87.3; let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * f * (1 + .22 * exp(-t * 34)) / SR; x[i] = sin(p) * exp(-t * 6.5) * min(1, t * 500) + .12 * sin(2 * p) * exp(-t * 9); } ring(x, .001, [[f * 1.59, .34, .22], [f * 2.14, .20, .16], [f * 2.65, .16, .11], [f * 3.6, .12, .09], [f * 5.1, .07, .06]], 1, .002); put(x, each(blur(pink(.12, r), 1300), t => exp(-t * 60)), 0, .8); return done(x, -27); },
   tek(r, v) { const x = buf(.3), j = .97 + .03 * v; tick(x, .002, .25, r, 2100, 3); ring(x, .002, [[392 * j, .7, .09], [640 * j, .5, .07], [985 * j, .3, .05], [1490 * j, .12, .03]], 1, .001); return done(lp(x, 3000), -33); },
   boom(r) { const s = 2.2, x = buf(s); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += TAU * (58 + 34 * exp(-t * 20)) / SR; x[i] = (sin(p) + .45 * sin(2 * p) * exp(-t * 5) + .16 * sin(3 * p) * exp(-t * 9)) * min(1, t * 260) * exp(-t * 2.6); } put(x, each(blur(pink(.3, r), 420), t => exp(-t * 20)), 0, 1.4); return done(lp(x, 1400), -25, SR, { tail: .3 }); },
-  shake(r, v) { const s = .16, a = wander(r, .0025), x = bp(white(s, r), 3000, .8); each(x, t => a(t) ** 1.6 * sm(0, .035, t) * exp(-max(0, t - .035) * 44)); return done(lp(x, 4600), -42); },
-  heart(r) { const x = buf(.75); for (const [t, g] of [[.01, 1], [.26, .7]]) ring(x, t, [[52, 1, .16], [88, .6, .11], [140, .34, .08], [262, .24, .07], [410, .10, .05]], g, .009); return done(blur(x, 900), -29); },
+  shake(r) { const s = .16, a = wander(r, .0025), x = bp(white(s, r), 3000, .8); each(x, t => a(t) ** 1.6 * sm(0, .035, t) * exp(-max(0, t - .035) * 44)); return done(lp(x, 4600), -42); },
+  heart() { const x = buf(.75); for (const [t, g] of [[.01, 1], [.26, .7]]) ring(x, t, [[52, 1, .16], [88, .6, .11], [140, .34, .08], [262, .24, .07], [410, .10, .05]], g, .009); return done(blur(x, 900), -29); },
 
-  // ---- rooms to stand in (impulse responses)
   room(r) { const s = .55, C = [0, 1].map(() => { const n = white(s, r), x = lp(n, t => 5200 * exp(-t * 6) + 500, .6); each(x, t => t < .006 ? 0 : 10 ** (-3 * t / .42) * .5); for (let k = 0; k < 7; k++) { const t = .004 + .03 * r(); x[round(t * SR)] += (r() < .5 ? -1 : 1) * .5 * exp(-t * 30); } return lp(x, 4200); }); return { ch: C, sr: SR }; },
   hall(r) { const s = 3.2, C = [0, 1].map(() => { const n = white(s, r), x = lp(n, t => 3800 * exp(-t * 1.5) + 380, .6); return each(x, t => sm(.012, .06, t) * 10 ** (-3 * t / 3.0)); }); return { ch: C, sr: SR }; },
   roomtone(r) { const s = 7, C = [0, 1].map(() => { const n = pink(s, r, LO), a = lp(n, 170, .6, LO); put(a, bp(n, 430, .5, LO), 0, .06, LO); return loop(a, 1.2, LO); }); return done(C, -50, LO, { tail: 0 }); }
 };
 
-// ---- the nine: a throat made of pulses and breath, and what each feeling does to it
+// ---- the nine
 const VOWEL = { a: [700, 1180, 2450, 3300], o: [470, 860, 2350, 3200], u: [320, 740, 2200, 3100], i: [300, 2050, 2800, 3500], e: [450, 1750, 2500, 3400], m: [240, 980, 2050, 3000] }, LOUD = { a: [1, .55, .2, .08], o: [1, .42, .12, .05], u: [1, .25, .07, .03], i: [.9, .28, .18, .07], e: [1, .4, .2, .07], m: [.75, .06, .03, .01] };
-export const DEMONS = {
+const DEMONS = {
   shame: { f0: 148, rate: 4.2, set: 'uomo', breath: .55, size: 1, bend: -3, wob: .5, top: 1300, mat: 'soft' }, fear: { f0: 262, rate: 7.2, set: 'ieie', breath: .85, size: 1.12, bend: 2, wob: 1.6, top: 3000, mat: 'soft' }, unworthy: { f0: 318, rate: 3.6, set: 'eoia', breath: .3, size: 1.2, bend: 3, wob: 1.1, top: 3000, mat: 'porcelain' },
   rage: { f0: 66, rate: 2.7, set: 'aoao', breath: .5, size: .80, bend: 2, wob: .8, top: 2000, mat: 'ember' }, jealousy: { f0: 196, rate: 4.8, set: 'iueu', breath: .45, size: 1, bend: 1, wob: .7, top: 2600, mat: 'glass' }, control: { f0: 131, rate: 5.0, set: 'eiee', breath: .15, size: .95, bend: 0, wob: 0, top: 2300, mat: 'wood' },
   abandon: { f0: 294, rate: 1.7, set: 'uuou', breath: .45, size: 1.18, bend: -3, wob: .6, top: 1900, mat: 'hollow' }, grief: { f0: 174, rate: 1.6, set: 'oauo', breath: .5, size: .96, bend: -7, wob: 1.2, top: 1800, mat: 'stone' }, numb: { f0: 110, rate: 1.3, set: 'mumu', breath: .6, size: .92, bend: -1, wob: .1, top: 1300, mat: 'ice' }
 };
 function throat(r, P, secs, kind, v = 0) {
-  const N = secs * SR | 0, H = 32, x = new Float32Array(N), sy = [], talk = kind === 'talk', stiff = P.wob === 0; let t = .05;   // stiff: the one that will not let its voice move
+  const N = secs * SR | 0, H = 32, x = new Float32Array(N), sy = [], talk = kind === 'talk', stiff = P.wob === 0; let t = .05;
   if (talk) { let left = 2 + r() * 3 | 0; while (t < secs - .22) { const last = left === 1, d = (stiff ? 1 : (.65 + .7 * r()) * (last ? 1.35 : 1)) / P.rate;
     sy.push({ t, d, last, v: P.set[r() * 4 | 0], p: P.bend * t / secs + (stiff ? [0, 0, 2, -1][sy.length % 4] : 4 * (r() - .5) * (1 - .3 * P.breath) - (last ? 1.5 : 0)), q: stiff ? 0 : (r() < .7 ? 1 : -1) * (1.5 + 1.5 * r()), m: !stiff && r() < .45, g: .6 + .4 * r(), s: r() < (stiff ? .3 : .08) }); t += d; if (--left <= 0) { t += .13 + .16 * r(); left = 2 + r() * 3 | 0; } } }
   else if (kind === 'cry') { const d = .72 + .30 * r(), up = 3.6 + 2.8 * r(), o = r() < .3; sy.push({ t: .02, d: .16, v: o ? 'u' : 'o', p: -1.5 * r(), g: .7 }, { t: .12 + .07 * r(), d, v: (P.f0 > 220) !== o ? 'e' : 'a', p: up, g: 1 }, { t: .02 + d, d: .3, v: r() < .5 ? 'o' : 'a', p: -1 - 3 * r(), g: .3 }); }
   else if (kind === 'hurt') { const a = .30 + .14 * r(), b = 2 + 2 * r(); sy.push({ t: .02, d: a + .04, v: r() < .7 ? 'a' : 'e', p: b, g: 1 }, { t: a, d: .7, v: r() < .6 ? 'o' : 'u', p: -2 - 2 * r(), g: .7 }, { t: a + .64, d: .7, v: 'm', p: -6 - 2 * r(), g: .4 }); }
   else { const m0 = 69 + 12 * Math.log2(P.f0 / 440), near = m => { let b = 5; for (let c = 5; c < 110; c++) if ([0, 4, 7].includes((c - 5) % 12) && abs(c - m) < abs(b - m)) b = c; return b; }, a = near(m0), b = near(a + 3.6), c = near(a - 3.6), [n1, n2, n3, n4] = v % 2 ? [b, a, c, a] : [a, b, a, c]; sy.push({ t: .05, d: 1.0, v: 'm', p: n1 - m0, g: .8 }, { t: 1.0, d: .9, v: v % 2 ? 'o' : 'u', p: n2 - m0, g: 1 }, { t: 1.85, d: .7, v: v % 2 ? 'u' : 'a', p: n3 - m0, g: .9 }, { t: 2.5, d: 1.2, v: 'm', p: n4 - m0, g: .7 }); }
   const soft = kind === 'soft', breath = soft ? P.breath * .35 + .08 : P.breath, wob = soft ? .12 : P.wob, w = wander(r, .06), w2 = wander(r, .012), F = [500, 1200, 2400, 3300], L = [0, 0, 0, 0], st = new Float64Array(8), co = new Float64Array(12); let k = 0, amp = 0, f0 = P.f0, ph = 0, last = 0, sub = 1, hiss = 0, nz = 0;
-  // how fast the mouth, the pitch and the breath move. Talking glides over 50 ms or so, as lips and a tongue do
   const flow = talk && !stiff, cF = flow ? .012 * max(1, P.rate / 4.2) : talk ? .055 : .022, cP = soft ? .02 : flow ? .015 : .05, cA = flow ? .034 : talk ? .10 : .035;
   for (let i = 0; i < N; i++) {
     if (i % H === 0) { const T = i / SR; while (k < sy.length - 1 && T >= sy[k + 1].t) k++; const s = sy[k], u = clamp((T - s.t) / s.d), nx = sy[k + 1], lips = flow && s.m && u < .26, to = lips ? 'm' : flow && u > .78 && !s.last && nx ? nx.m ? 'm' : nx.v : s.v, V = VOWEL[to], A = LOUD[to];
@@ -200,8 +192,8 @@ function throat(r, P, secs, kind, v = 0) {
   }
   for (let i = 0, n = .09 * SR | 0; i < n; i++) x[N - 1 - i] *= i / n; return { x, sy };
 }
-const LEN = { talk: 2.3, cry: 1.35, hurt: 1.9, soft: 3.9 }, TAKES = { talk: 3, cry: 3, hurt: 2, soft: 2 };   // seconds, and how many different ones of each
-export function voice(r, id, kind, v = 0) {
+const LEN = { talk: 2.3, cry: 1.35, hurt: 1.9, soft: 3.9 }, TAKES = { talk: 3, cry: 3, hurt: 2, soft: 2 };
+function voice(r, id, kind, v = 0) {
   const P = DEMONS[id], s = LEN[kind] + .5, { x: a, sy } = throat(r, P, LEN[kind], kind, v); let x = put(buf(s), a), y = null; const soft = kind === 'soft';
   if (!soft) ({
     shame() { const w = wander(r, .22); x = lp(x, t => 420 + 1100 * w(t) ** 2, .8); put(x, each(bp(pink(s, r), 700, .6), t => .02 * w(t)), 0); },
@@ -217,8 +209,7 @@ export function voice(r, id, kind, v = 0) {
   else { const c = new Float32Array(x.length); for (const [d, g] of [[.013, .4], [.029, .3]]) put(c, x, d, g); y = put(x.slice(), c, .004); x = put(x, c); }
   const top = soft ? min(2600, P.top + 500) : P.top, D = { talk: -31, cry: -28, hurt: -29, soft: -31 }[kind]; return done((y ? [x, y] : [x]).map(c => blur(c, top)), D, SR, { tail: .3, head: .01 });
 }
-// what hangs in the air around each of them
-export function aura(r, id) {
+function aura(r, id) {
   const s = 6.4, x = buf(s), n = pink(s, r), w = wander(r, .3), q = wander(r, .02), hum = (f, g, m = () => 1) => { let p = r() * 6; for (let i = 0; i < x.length; i++) { p += TAU * f / SR; x[i] += g * sin(p) * m(i / SR); } };
   ({ shame() { put(x, each(bp(n, 460, .6), t => (.2 + w(t)) * (.4 + q(t))), 0); hum(hz(50), .05, t => .5 + .5 * w(t)); },
     fear() { put(x, each(bp(n, t => 900 + 300 * w(t), .9), t => (.5 + .5 * sin(TAU * 1.72 * t)) ** 2 * (.7 + .3 * sin(TAU * 9 * t))), 0); for (let t = .1; t < s; t += .58) ring(x, t, [[58, .16, .1], [92, .08, .07]], 1, .01); },
@@ -228,22 +219,22 @@ export function aura(r, id) {
     control() { for (let t = .2; t < s; t += .4) ring(x, t + .01 * r(), [[980, .10, .03], [430, .12, .05]], r() < .25 ? .2 : 1, .001); for (let k = 0; k < 4; k++) { const a = s * r(); for (let t = a; t < a + .4; t += .015 + .01 * r()) ring(x, t, [[330, .06, .04], [760, .04, .03]], sin(PI * (t - a) / .4)); } hum(hz(50), .012); },
     abandon() { put(x, each(bp(n, t => 400 + 26 * sin(TAU * .31 * t), 12), t => 1.6 * (.25 + w(t))), 0); put(x, each(bp(n, 805, 14), t => .5 * w(t)), 0); },
     grief() { for (let t = .1; t < s; t += .15 + .55 * r()) bubble(x, t, 500 + 900 * r(), .25 * (.3 + .7 * r()), .2); put(x, each(bp(n, 340, .7), t => .25 * (.4 + w(t))), 0); hum(hz(50), .03, w); },
-    numb() { put(x, each(bp(n, hz(84), 30), t => .8 * (.3 + w(t))), 0); hum(hz(38), .16); hum(hz(38) * 2.003, .07, w); put(x, each(lp(n, 240), t => .3), 0); } })[id]();
+    numb() { put(x, each(bp(n, hz(84), 30), t => .8 * (.3 + w(t))), 0); hum(hz(38), .16); hum(hz(38) * 2.003, .07, w); put(x, each(lp(n, 240), () => .3), 0); } })[id]();
   return done(loop(lp(x, 3000), 1.0), -39, SR, { tail: 0 });
 }
 
 const seedOf = s => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; };
-export function cook(key) { const r = dice(seedOf(key)), [n, a, b, c] = key.split('/'); if (n === 'voice') return voice(r, a, b, +(c ?? 0)); if (n === 'aura') return aura(r, a); return S[n](r, a === undefined ? 0 : isNaN(a) ? a : +a); }
+function cook(key) { const r = dice(seedOf(key)), [n, a, b, c] = key.split('/'); if (n === 'voice') return voice(r, a, b, +(c ?? 0)); if (n === 'aura') return aura(r, a); return S[n](r, a === undefined ? 0 : isNaN(a) ? a : +a); }
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => { let o = null; try { o = cook(e.data); } catch (err) { console.warn('audio', e.data, err.message); } self.postMessage({ key: e.data, o }, o ? o.ch.map(c => c.buffer) : []); };
 
-// ================================================================================================ 3. the pantry: cooks ahead, away from the game
+// ==== 3
 const KEYS = { harp: [41, 45, 48, 53, 57, 60, 65, 69, 72, 77, 81, 86], uke: [60, 65, 70], steel: [53, 60, 65, 72, 77], low: [38, 43, 50, 57], felt: [38, 45, 53, 60, 65, 72, 79], keys: [41, 50, 58, 65, 72, 80], air: [60, 67, 74] };
 const COUNT = { door: 4, click: 2, switch: 1, tap: 4, clink: 2, cloth: 3, page: 2, creak: 2, bounce: 1, swing: 2, sweep: 2, drip: 4, chime: 3, carpet: 5, plank: 5, stone: 4, sand: 6, wren: 2, air1: 3, spit: 3, steelring: 4, tek: 2, shake: 2 };
-const MATS = ['ember', 'porcelain', 'ice', 'stone', 'wood', 'hollow', 'soft', 'glass'], MAGIC = { ember: 'ember', water: 'water_', wind: 'wind_', light: 'light', root: 'root', thread: 'thread' };
+const MAGIC = { ember: 'ember', water: 'water_', wind: 'wind_', light: 'light', root: 'root', thread: 'thread' };
 const all = (...n) => n.flatMap(k => KEYS[k] ? KEYS[k].map(m => k + '/' + m) : COUNT[k] ? Array.from({ length: COUNT[k] }, (_, i) => k + '/' + i) : [k]);
 const FIRST = ['room', 'hall', 'roomtone', 'wind', ...all('carpet', 'plank'), 'bowl', ...all('felt', 'click', 'cloth', 'harp', 'switch', 'tap', 'chime', 'creak', 'uke', 'keys', 'fire', 'burn', 'bronze', 'steel', 'page', 'door', 'swing', 'bounce', 'drip', 'clink', 'match', 'burner', 'kettle', 'pour', 'water', 'fridge', 'purr', 'sweep', 'sand', 'stone', 'air', 'dove', 'wren', 'metronome')];
 const FIGHT = ['away', ...all('low', 'dum', 'tek', 'shake', 'boom', 'heart', 'air1', 'draw', 'put', 'shield', 'block', 'perfect', 'hurt', 'thump', 'rush', 'spit', 'beam', 'blow', 'steelring', 'bond', 'heal'), ...Object.values(MAGIC).flatMap(m => [m + '/0', m + '/1'])];
-export function pantry(make) {   // make(o) turns { ch, sr } into an AudioBuffer
+function pantry(make) {
   const have = new Map(), asked = new Set(), line = []; let w = null, lost = typeof Worker === 'undefined', now = null, guard = 0;
   const got = (key, o) => { if (o && !have.has(key)) have.set(key, make(o)); if (key === now) { clearInterval(guard); now = null; next(); } };
   const alone = () => { if (lost) return; lost = true; clearInterval(guard); w?.terminate(); w = null; const key = now; now = null; if (key) line.unshift(key); next(); };   // no worker allowed here (or it never answers): cook between frames instead
@@ -253,28 +244,25 @@ export function pantry(make) {   // make(o) turns { ch, sr } into an AudioBuffer
   }
   const ask = (keys, first) => { if (!first) line.push(...keys.filter(k => !asked.has(k))); else for (const k of [...keys].reverse()) { const i = line.indexOf(k); if (i > 0) line.splice(i, 1); if (i > 0 || !asked.has(k)) line.unshift(k); } for (const k of keys) asked.add(k); next(); };
   const drop = f => { for (const k of [...have.keys()]) if (f(k)) { have.delete(k); asked.delete(k); } };
-  return { have, ask, drop, get left() { return line.length + (now ? 1 : 0); }, get worker() { return !!w; }, get(key) { const b = have.get(key); if (!b) ask([key], true); return b ?? null; } };
+  return { have, ask, drop, get(key) { const b = have.get(key); if (!b) ask([key], true); return b ?? null; } };
 }
 
-// ================================================================================================ 4. the desk: buses, places, loops and the score. Works on any audio context
-export function desk(ctx, bank, rand = Math.random) {
+// ==== 4
+function desk(ctx, bank, rand = Math.random) {
   const G_ = (v = 1, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, F_ = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; }, P_ = (v, to) => { const p = ctx.createStereoPanner(); p.pan.value = v; if (to) p.connect(to); return p; };
   const go = (param, v, t = .08) => param.setTargetAtTime(v, ctx.currentTime, t);
-  // out: everything > lids > limiter > a curve that cannot clip
   const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, m = abs(x), h = .62; curve[i] = m < h ? x : Math.sign(x) * (h + .3 * tanh((m - h) / .3)); }
   const end = G_(0, ctx.destination), clip = ctx.createWaveShaper(); clip.curve = curve; clip.connect(end); const post = G_(.62, clip), lim = ctx.createDynamicsCompressor(); lim.threshold.value = -16; lim.knee.value = 12; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .24; lim.connect(post);
   const lids = F_('lowpass', 18000, .5, lim), main = G_(1.9, lids), roomIn = G_(1), hallIn = G_(1), roomOut = G_(.5, main), hallOut = G_(.55, main);
-  let verbs = 0; const verb = (key, a, b) => { const B = bank.get(key); if (!B) return false; const k = B.sampleRate / ctx.sampleRate, n = floor((B.length - 1) / k), I = ctx.createBuffer(2, n, ctx.sampleRate);   // a convolver only takes its own rate
+  let verbs = 0; const verb = (key, a, b) => { const B = bank.get(key); if (!B) return false; const k = B.sampleRate / ctx.sampleRate, n = floor((B.length - 1) / k), I = ctx.createBuffer(2, n, ctx.sampleRate);
     for (const q of [0, 1]) { const s = B.getChannelData(q), d = I.getChannelData(q); for (let i = 0; i < n; i++) { const j = i * k, f = j | 0; d[i] = s[f] + (s[f + 1] - s[f]) * (j - f); } } const c = ctx.createConvolver(); c.buffer = I; a.connect(c); c.connect(b); return true; };
-  const bus = { sfx: G_(1, main), raw: G_(1, main), amb: G_(1, main), voice: G_(1, main) }, soften = F_('lowpass', 9000, .4, main), lift = F_('peaking', 1050, .5, soften), music = G_(0, lift); lift.gain.value = 3;   // the middle, so a phone has something to say
+  const bus = { sfx: G_(1, main), raw: G_(1, main), amb: G_(1, main), voice: G_(1, main) }, soften = F_('lowpass', 9000, .4, main), lift = F_('peaking', 1050, .5, soften), music = G_(0, lift); lift.gain.value = 3;
    bus.music = music; const musicHall = G_(.5, hallIn); soften.connect(musicHall);
-  const ear = { x: 0, y: 1.6, z: 0, rx: 1, rz: 0, fx: 0, fz: -1, indoors: 1, room: null, door: 0, fight: 0 };   // the camera, told by the plug-in
+  const ear = { x: 0, y: 1.6, z: 0, rx: 1, rz: 0, fx: 0, fz: -1, indoors: 1, room: null, door: 0, fight: 0 };
   let hear = null;   // (x, y, z) => { cut, gain }: walls between
 
-  // ---- a sound at a place
   const live = []; const O = { g: 1, pan: 0, cut: 16000 };
   function place(at) { const dx = at.x - ear.x, dy = at.y - ear.y, dz = at.z - ear.z, d = hypot(dx, dy, dz) || 1e-3, side = (dx * ear.rx + dz * ear.rz) / d, front = (dx * ear.fx + dz * ear.fz) / d; O.g = min(1, 1.6 / (1.6 + .85 * max(0, d - 1.6))); O.pan = clamp(side * .78 * min(1, d / .7), -.85, .85); O.cut = 15000 / (1 + .10 * d) * (front < 0 ? 1 + .72 * front : 1); if (front < 0) O.g *= 1 + .12 * front; const w = hear?.(at); if (w) { O.g *= w.gain; O.cut = min(O.cut, w.cut); } return O; }
-  // never more than 34 at once: music and quiet things make room first, then whatever is oldest; hits and voices last
   const rank = v => (v.to === 'music' ? 0 : v.to === 'voice' || /^(hit|hurt|boom|away|heal)/.test(v.key) ? 200 : v.level < .4 ? 0 : 100) + v.t - ctx.currentTime;
   function room() { for (;;) { let n = 0, out = null, low = 1e9; for (const v of live) { if (v.dead || v.loops) continue; n++; const q = rank(v); if (q < low) { low = q; out = v; } } if (n < 34) return; out.stop(.05); } }
   function sound(key, { at = null, gain = 1, rate = 1, when = 0, len = 0, to = 'sfx', wet = .16, hall = 0, pan = 0, loops = false, follow = null, from = 0 } = {}) {
@@ -283,20 +271,20 @@ export function desk(ctx, bank, rand = Math.random) {
     let tail = g; if (at || follow || pan) { v.cut = F_('lowpass', 16000, .4); v.pos = G_(1); v.p = P_(pan); s.connect(v.cut); v.cut.connect(g); g.connect(v.pos); v.pos.connect(v.p); tail = v.p; if (at || follow) { if (follow) v.at = follow(v.at ?? { x: 0, y: 0, z: 0 }); const o = place(v.at); v.pos.gain.value = o.g; v.p.pan.value = o.pan; v.cut.frequency.value = o.cut; } } else s.connect(g);
     tail.connect(bus[to] ?? to); const outs = [tail]; if (wet) { const w = G_(wet, roomIn); tail.connect(w); outs.push(w); } if (hall) { const w = G_(hall, hallIn); tail.connect(w); outs.push(w); }
     if (len) { g.gain.setValueAtTime(gain, t + len); g.gain.setTargetAtTime(0, t + len, .09); s.start(t, from); s.stop(t + len + .7); } else s.start(t, from);
-    v.stop = (f = .15) => { if (v.dead) return; v.dead = true; const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, f / 3); try { s.stop(n + f * 1.6); } catch { /* already over */ } }; v.gain = (x, tc = .1) => go(g.gain, x, tc);
-    s.onended = () => { v.dead = true; const i = live.indexOf(v); if (i >= 0) live.splice(i, 1); for (const n of [s, g, v.cut, v.pos, v.p, ...outs]) try { n?.disconnect(); } catch { /* gone */ } }; live.push(v); return v;
+    v.stop = (f = .15) => { if (v.dead) return; v.dead = true; const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, f / 3); try { s.stop(n + f * 1.6); } catch { } }; v.gain = (x, tc = .1) => go(g.gain, x, tc);
+    s.onended = () => { v.dead = true; const i = live.indexOf(v); if (i >= 0) live.splice(i, 1); for (const n of [s, g, v.cut, v.pos, v.p, ...outs]) try { n?.disconnect(); } catch { } }; live.push(v); return v;
   }
-  const any = (n, o) => sound(COUNT[n] ? n + '/' + floor(rand() * COUNT[n]) : n, o);   // one of its variants
+  const any = (n, o) => sound(COUNT[n] ? n + '/' + floor(rand() * COUNT[n]) : n, o);
   const note = (inst, m, o = {}) => { const L = KEYS[inst]; let b = L[0]; for (const k of L) if (abs(k - m) < abs(b - m)) b = k; return sound(inst + '/' + b, { ...o, rate: 2 ** ((m - b) / 12) * (o.rate ?? 1) }); };
 
-  // ---- what is always there: the room's own quiet, the wind, the fridge, the fire
+  // ---- what is always there
   const LIFT = 1.85, beds = {}; let gust = .5, gustTo = .5, gustT = 0, swirl = 0, birds = 9;
   function bedsOn() {
     if (!beds.tone && bank.get('roomtone')) beds.tone = sound('roomtone', { to: 'amb', wet: 0, loops: true, gain: 0 });
     if (!beds.wind && bank.get('wind')) { const p = P_(0, bus.amb), low = F_('lowpass', 300, .4), lowG = G_(0, p), hiss = F_('bandpass', 900, .5), hissG = G_(0, p), sing = F_('bandpass', 640, 9), singG = G_(0, p); low.connect(lowG); hiss.connect(hissG); sing.connect(singG); const wall = F_('lowpass', 9000, .3); wall.connect(low); wall.connect(hiss); wall.connect(sing); beds.wind = { v: sound('wind', { to: wall, wet: 0, loops: true, gain: 1 }), p, low, lowG, hiss, hissG, sing, singG, wall }; }
   }
   function beside(dt, s) {   // a few times a second. s: { out 0..1, door 0..1, doorPan, fight, spin, gust 0..1, windPan }
-    bedsOn(); const t = ctx.currentTime; if (s.gust === undefined) { gustT -= dt; if (gustT < 0) { gustTo = rand() ** 1.6; gustT = 2.5 + rand() * 6; } gust += (gustTo - gust) * (1 - exp(-dt * .5)); } else gust = s.gust;   // the gust that bends the plants around the ear is the gust it hears
+    bedsOn(); const t = ctx.currentTime; if (s.gust === undefined) { gustT -= dt; if (gustT < 0) { gustTo = rand() ** 1.6; gustT = 2.5 + rand() * 6; } gust += (gustTo - gust) * (1 - exp(-dt * .5)); } else gust = s.gust;
     swirl += dt * (.5 + s.spin); const o = s.out, through = o + (1 - o) * (.10 + .55 * s.door), k = through * (.36 + .86 * gust) * (1 + .5 * s.fight);
     if (beds.tone) beds.tone.gain((1 - o) * .9, .5); const w = beds.wind; if (w) { go(w.wall.frequency, 260 + 6500 * o + (1 - o) * 1500 * s.door, .25); go(w.lowG.gain, .20 * k, .12); go(w.low.frequency, 210 + 200 * gust, .2); go(w.hissG.gain, .26 * k * (.3 + gust), .12); go(w.hiss.frequency, 620 + 620 * gust, .2); go(w.singG.gain, .26 * k * gust * gust, .15); go(w.sing.frequency, 420 + 380 * gust + 60 * sin(t * .7), .4); go(w.p.pan, o > .5 ? .32 * (s.windPan ?? 0) + .35 * sin(swirl) * (.1 + s.fight) : s.doorPan * .6, .3); }
     if (o > .6 && !s.fight) { birds -= dt; if (birds < 0) { birds = 22 + rand() * 45; const a = rand() * TAU, d = 16 + rand() * 14; rand() < .4 ? sound('dove', { at: { x: ear.x + sin(a) * d, y: ear.y + 3, z: ear.z + cos(a) * d }, gain: 3.4, to: 'amb', wet: 0, hall: .5 }) : any('wren', { at: { x: ear.x + sin(a) * d, y: ear.y + 2, z: ear.z + cos(a) * d }, gain: 3.2, rate: .92 + .12 * rand(), to: 'amb', wet: 0, hall: .4 }); } }
@@ -304,7 +292,7 @@ export function desk(ctx, bank, rand = Math.random) {
   }
   function follow() { for (const v of live) { if (!v.pos || !(v.at || v.follow)) continue; if (v.follow) v.at = v.follow(v.at) ?? v.at; const o = place(v.at); go(v.pos.gain, o.g, .05); go(v.p.pan, o.pan, .05); go(v.cut.frequency, o.cut, .05); } }
 
-  // ================ the score. Everything is in F major or its shadow, D minor, so whatever rings in the house rings with it
+  // ==== the score
   const wave = ctx.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, .32, .20, .08, .05, .025, .015, .008])), pads = [];
   function pad(t, notes, d, g, { cut = 850, up = .38, down = .45 } = {}) { const f = F_('lowpass', cut, .5, music), P = { f, g: [], end: t + d * (1 + down) }; notes.forEach((m, i) => { const e = G_(0), p = P_(notes.length > 1 ? .5 * (i / (notes.length - 1) - .5) : 0, f); e.connect(p); const v = .46 * g * (m < 48 ? .8 : 1) / sqrt(notes.length); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + d * up); e.gain.setValueAtTime(v, t + d * .85); e.gain.setTargetAtTime(0, t + d * .85, d * down * .33); P.g.push(e); const e2 = G_(.42, e); for (const c of [0, 5]) { const o = ctx.createOscillator(); o.setPeriodicWave(wave); o.frequency.value = hz(m); o.detune.value = c + rand() * 2 - 1; o.connect(c ? e2 : e); o.start(t); o.stop(P.end + .4); o.onended = () => { o.disconnect(); if (c) { e2.disconnect(); e.disconnect(); p.disconnect(); if (i === notes.length - 1) f.disconnect(); } }; } }); pads.push(P); if (pads.length > 8) pads.shift(); return P; }
   const hushPads = (t = .5) => { const n = ctx.currentTime; for (const p of pads.splice(0)) if (p.end > n) for (const e of p.g) { const v = e.gain.value; e.gain.cancelScheduledValues(n); e.gain.setValueAtTime(v, n); e.gain.setTargetAtTime(0, n, t); } };
@@ -313,7 +301,6 @@ export function desk(ctx, bank, rand = Math.random) {
   const compose = lo => { const T = []; let d = lo + 2 + floor(rand() * 3), s = 0; const n = 4 + floor(rand() * 3); for (let i = 0; i < n; i++) { T.push([s, d]); s += [1, 2, 2, 3, 1.5][floor(rand() * 5)]; d = clamp(d + [-2, -1, -1, 1, 1, 2, 3][floor(rand() * 7)], lo, lo + 7); } return T; };
   const sing = (inst, t, step, g, lo, o = {}) => { if (!sc.tune || sc.turn >= 4) { sc.tune = compose(lo); sc.turn = 0; } const shift = [0, 0, 2, 0][sc.turn], L = sc.tune, u = sc.turn; L.forEach(([s, d], i) => { let q = d + shift; if (i === L.length - 1 && u === 3) q = lo + [0, 2, 3, 5][floor(rand() * 4)]; if (i === L.length - 1 && u === 1) q += 1; note(inst, PENTA[clamp(q, 0, 15)], { when: t + s * step * (1 + .012 * rand()), gain: g * (.72 + .28 * rand()) * (i ? .9 : 1), to: 'music', wet: 0, pan: .12 * (rand() - .5), ...o }); }); sc.turn++; };
   const N = (inst, m, t, g, o) => note(inst, m, { when: t, gain: g, to: 'music', wet: 0, ...o }), D = (k, t, g, o) => any(k, { when: t, gain: g, to: 'music', wet: 0, ...o });
-  // each mood: seconds per step, and what happens on step n at time t
   const MOODS = {
     home: [.58, (n, t, d) => { const b = floor(n / 8), k = n % 8, c = HOME[b % 8]; if (sc.rest > 0) { if (!k) { sc.rest--; if (sc.rest % 3 === 0) pad(t, [c[1][0], c[1][2]], d * 14, .035); } return; } if (!k) { if (b % 16 === 15) sc.rest = 4 + floor(rand() * 4); pad(t, c[1].slice(0, 3), d * 7.5, .045); N('felt', c[0] + (c[0] < 40 ? 12 : 0), t, .62); if (b % 2 === 0) sing(b % 8 < 4 ? 'felt' : 'harp', t + d * (b % 4 ? 1 : 2), d, b % 8 < 4 ? .52 : .40, 5); } else if (rand() < [.0, .15, .75, .3, .85, .2, .6, .1][k]) N('felt', c[1][(k * 3 + b) % 4], t + .03 * rand(), .20 + .16 * rand()); }],
     desert: [.92, (n, t, d) => { const b = floor(n / 8), k = n % 8; if (!k) { pad(t, b % 4 === 2 ? [46, 53, 58] : b % 4 === 3 ? [43, 50, 58] : [41, 48, 55], d * 9, .048, { cut: 700 }); if (b % 3 === 0) sing('air', t + d, d * 1.15, .52, 3, { hall: .5 }); else if (b % 3 === 1) N('harp', 41, t, .5); } else if (b % 3 === 1 && rand() < .5) N('harp', PENTA[floor(rand() * 9)], t + .05 * rand(), .26 + .14 * rand(), { hall: .3 }); }],
@@ -334,32 +321,30 @@ export function desk(ctx, bank, rand = Math.random) {
     ready() { if (!(verbs & 1) && verb('room', roomIn, roomOut)) verbs |= 1; if (!(verbs & 2) && verb('hall', hallIn, hallOut)) verbs |= 2; return verbs === 3; } };
 }
 
-// ================================================================================================ 5. the plug-in: listens to the game and turns events into sound
+// ==== 5
 export default async function (G) {
-  let field = null; try { field = await import('./wind.js'); } catch (e) { console.warn('audio wind', e.message); }   // not at the top: the worker reads this file too, and it knows no 'three'
+  let field = null; try { field = await import('./wind.js'); } catch (e) { console.warn('audio wind', e.message); }
   const H = G.house, V = () => new G.THREE.Vector3(), make = o => { const b = new AudioBuffer({ length: o.ch[0].length, numberOfChannels: o.ch.length, sampleRate: o.sr }); o.ch.forEach((c, i) => b.copyToChannel(c, i)); return b; }, bank = pantry(make), Ctx = self.AudioContext ?? self.webkitAudioContext, vol = .9;
-  let ctx = null, K = null, muted = false; try { muted = localStorage.getItem('quiet') === '1'; } catch { /* no storage */ } if (!Ctx || typeof AudioBuffer === 'undefined') { G.audio = { play: () => null, music() {}, say: () => null, mute() {}, muted: true, names: [], ctx: null }; return; }
-  const p = V(), door = V(), doorNode = H?.parts?.shell?.node?.('front_door'); let door0 = doorNode?.rotation.y ?? 0, doorK = 0, out = 1, slow = 0, wanted = null, wantUntil = 0, clock = 0, last = 0, home = null, dawn = -1, greeted = false; if (H?.at) door.copy(H.at(6.6, 1, 1.65));
+  let ctx = null, K = null, muted = false; try { muted = localStorage.getItem('quiet') === '1'; } catch { } if (!Ctx || typeof AudioBuffer === 'undefined') { G.audio = { play: () => null, music() {} }; return; }
+  const p = V(), door = V(), doorNode = H?.parts?.shell?.node?.('front_door'); let door0 = doorNode?.rotation.y ?? 0, doorK = 0, out = 1, slow = 0, wanted = null, wantUntil = 0, last = 0, home = null, dawn = -1, greeted = false; if (H?.at) door.copy(H.at(6.6, 1, 1.65));
   const inside = q => !!H?.inside?.(q), roomAt = q => H?.roomAt?.(q.x, q.z) ?? null, OPEN = new Set(['living', 'movement', 'dining', 'kitchen']), IN = { cut: 1700, gain: .6 }, OUT = { cut: 700, gain: .4 }, AJAR = { cut: 3200, gain: .75 };
   const walls = q => { if (G.mode === 'fight' || !H) return null; const a = K.ear.room, b = roomAt(q); if (a === b || OPEN.has(a) && OPEN.has(b)) return null; if (!a !== !b) return doorK > .3 && hypot(K.ear.x - door.x, K.ear.z - door.z) < 6 ? AJAR : OUT; return IN; };
 
-  // ---- it may only start with a gesture. Everything is cooked by then
+  // ---- it may only start with a gesture
   function wake() { if (muted) return; if (!ctx) { try { ctx = new Ctx({ latencyHint: 'interactive' }); } catch { return; } K = desk(ctx, bank); K.hear = walls; ctx.onstatechange = () => { if (ctx.state !== 'running' || document.hidden || muted) return; K.end.gain.setTargetAtTime(vol, ctx.currentTime, .5); if (dawn < 0) { dawn = 3; K.lids.frequency.value = 480; } }; if (ctx.state === 'running') ctx.onstatechange(); } if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
   for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (!muted && ctx?.state !== 'running') wake(); }, { capture: true, passive: true }); if (navigator.userActivation?.hasBeenActive) wake();
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (!muted) ctx.resume().catch(() => {}); });
-  const mute = (on = !muted) => { muted = !!on; sign(); try { localStorage.setItem('quiet', muted ? '1' : '0'); } catch { /* no storage */ } if (muted) { if (ctx) { K.end.gain.cancelScheduledValues(ctx.currentTime); K.end.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => { if (muted) ctx.suspend().catch(() => {}); }, 400); } } else { wake(); if (ctx) { K.end.gain.cancelScheduledValues(ctx.currentTime); K.end.gain.setTargetAtTime(vol, ctx.currentTime, .15); } } return muted; };
+  const mute = (on = !muted) => { muted = !!on; sign(); try { localStorage.setItem('quiet', muted ? '1' : '0'); } catch { } if (muted) { if (ctx) { K.end.gain.cancelScheduledValues(ctx.currentTime); K.end.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => { if (muted) ctx.suspend().catch(() => {}); }, 400); } } else { wake(); if (ctx) { K.end.gain.cancelScheduledValues(ctx.currentTime); K.end.gain.setTargetAtTime(vol, ctx.currentTime, .15); } } return muted; };
   addEventListener('keydown', e => { if (e.code !== 'KeyM' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; mute(); if (G.mode === 'walk' && !G.ui.choosing && !G.interact.busy) G.ui.say(muted ? 'Sound off' : 'Sound on', { ms: 900 }); }); let sel = false;
-  const pads = () => { let q; try { q = navigator.getGamepads?.(); } catch { return; } if (!q) return; let b = false, any = false; for (const g of q) if (g?.connected) { b ||= !!g.buttons[8]?.pressed; if (!any) for (const k of g.buttons) if (k.pressed) { any = true; break; } } if (b !== sel) { sel = b; if (b) mute(); } if (any && !muted && ctx?.state !== 'running') wake(); };   // any pad, not only the first
-  // fingers have no M key: a small faint speaker in the corner, only while the game is played by touch
+  const pads = () => { let q; try { q = navigator.getGamepads?.(); } catch { return; } if (!q) return; let b = false, any = false; for (const g of q) if (g?.connected) { b ||= !!g.buttons[8]?.pressed; if (!any) for (const k of g.buttons) if (k.pressed) { any = true; break; } } if (b !== sel) { sel = b; if (b) mute(); } if (any && !muted && ctx?.state !== 'running') wake(); };
   const knob = document.createElement('button'), look = document.createElement('style'); look.textContent = '#ear{position:fixed;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:44px;height:44px;padding:11px;border:0;border-radius:50%;background:#1a100a55;color:#fff6ea;opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s;cursor:pointer;touch-action:manipulation}#ear.on{opacity:.4;visibility:visible}#ear.on.off{opacity:.75}#ear.on:active,#ear.on:focus-visible{opacity:1}#ear svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#ear .x,#ear.off .w{display:none}#ear.off .x{display:inline}@media (prefers-reduced-motion:reduce){#ear{transition:none}}';
   knob.id = 'ear'; knob.type = 'button'; knob.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'; document.head.append(look); document.body.append(knob);
   const sign = () => { knob.classList.toggle('off', muted); knob.setAttribute('aria-label', muted ? 'Turn the sound on' : 'Turn the sound off'); }; sign(); knob.onclick = () => { mute(); knob.blur(); }; let shown = false; const reach = i => { const on = i?.device === 'touch' && G.mode !== 'intro'; if (on !== shown) { shown = on; knob.classList.toggle('on', on); } };
 
-  // ---- one-shots by name. The same word means different things in different places: a swing is silk at home and steel in a fight
   const ready = () => K && ctx.state === 'running' && !muted, spot = at => { if (!at) return null; if (at.isObject3D) return at.getWorldPosition(p); return at.x === undefined ? null : at; }, fighting = () => G.mode === 'fight', ours = q => !!q && G.pair.some(w => hypot(w.pos.x - q.x, w.pos.z - q.z) < .3);
   const near = q => q && q.y !== undefined && hypot(q.x - G.me.pos.x, q.z - G.me.pos.z) < .05 ? { ...q, x: q.x, z: q.z, y: q.y + 1.1 } : q;
   const UKE = [[69, 60, 65, 69], [69, 62, 65, 69], [70, 62, 65, 70], [67, 60, 64, 72]]; let chord = 0, bowls = 0, rang = -9, ajar = false, cold = false;
-  const A = {   // name: (position options, gain, more) => a voice
+  const A = {
     click: (o, g) => K.any('click', { ...o, gain: g }), switch: (o, g) => K.any('switch', { ...o, gain: g }), page: (o, g) => K.any('page', { ...o, gain: g, rate: .92 + .16 * Math.random() }), cloth: (o, g) => K.any('cloth', { ...o, gain: g, rate: .88 + .2 * Math.random() }), creak: (o, g) => K.any('creak', { ...o, gain: g, rate: .9 + .16 * Math.random(), wet: fighting() ? 0 : .16, hall: fighting() ? .5 : 0 }), door: (o, g, _, at) => { if (fighting()) return null; if (at && fridgeAt && hypot(at.x - fridgeAt.x, at.z - fridgeAt.z) < 1) { cold = !cold; return K.sound('door/' + (cold ? 2 : 3), { ...o, gain: g * 1.4 }); } if (at && hypot(at.x - door.x, at.z - door.z) < 2 && doorNode) ajar = doorK < .03 ? true : doorK > .95 ? false : !ajar; else ajar = true; return K.sound('door/' + (ajar ? 0 : 1), { ...o, gain: g }); },
     kettle: (o, g) => K.any('kettle', { ...o, gain: g }), pour: (o, g) => K.any('pour', { ...o, gain: g, rate: .95 + .1 * Math.random() }), water: (o, g) => g < .45 ? K.any('drip', { ...o, gain: g * 2 }) : K.any('water', { ...o, gain: g }), tap: (o, g) => K.any('tap', { ...o, gain: g, rate: .92 + .16 * Math.random() }), sweep: (o, g) => K.any('sweep', { ...o, gain: g }), purr: (o, g) => K.any('purr', { ...o, gain: g }), metronome: (o, g) => K.any('metronome', { ...o, gain: g }),
     fire: (o, g, _, at) => at && roomAt(at) === 'kitchen' ? K.any('burner', { ...o, gain: g * 1.6 }) : g <= .45 ? K.any('match', { ...o, gain: g * 2.2 }) : K.any('fire', { ...o, gain: g }),
@@ -368,13 +353,12 @@ export default async function (G) {
     bowl: (o, g, q, at) => { if (at && !fighting() && roomAt(at) === 'kitchen') return K.any('clink', { ...o, gain: g }); const own = ours(at); if (fighting() && own) { if (ctx.currentTime - rang < .3) return null; rang = ctx.currentTime; } const c = q.semi !== undefined; return K.sound(c ? 'bowl' : 'bronze', { ...o, gain: g, rate: 2 ** ((c ? q.semi : fighting() ? 0 : [0, 7, 12, 4][bowls++ % 4]) / 12), hall: .4 }); },
     harp: (o, g, q) => fighting() ? A.gift(o, g * .8, 4) : K.note('harp', q.midi ?? K.melody(), { ...o, gain: g, hall: .2 }), keys: (o, g, q) => K.note('keys', q.midi ?? K.melody(), { ...o, gain: g, len: q.len ?? 0 }),
     uke: (o, g) => { const c = UKE[chord++ % 4]; return c.map((m, i) => K.note('uke', m, { ...o, gain: g * (.7 + .1 * i), when: ctx.currentTime + .024 * i }))[3]; },
-    chord: (o, g, _, at) => { if (fighting()) return K.sc.mood === 'healed' ? A.gift(o, g) : K.any(g > .7 ? 'blow' : 'beam', { ...o, gain: g * 1.3, wet: 0, hall: .5 }); const base = [[53, 57, 60, 65], [50, 53, 57, 62], [46, 53, 58, 62], [48, 55, 60, 64]][chord++ % 4]; let v = null; for (let i = 0; i < 13; i++) v = K.note('steel', base[i % 4] + 12 * floor(i / 4), { ...o, gain: g * (.40 + .015 * i), when: ctx.currentTime + i * .042 }); return v; },
+    chord: (o, g) => { if (fighting()) return K.sc.mood === 'healed' ? A.gift(o, g) : K.any(g > .7 ? 'blow' : 'beam', { ...o, gain: g * 1.3, wet: 0, hall: .5 }); const base = [[53, 57, 60, 65], [50, 53, 57, 62], [46, 53, 58, 62], [48, 55, 60, 64]][chord++ % 4]; let v = null; for (let i = 0; i < 13; i++) v = K.note('steel', base[i % 4] + 12 * floor(i / 4), { ...o, gain: g * (.40 + .015 * i), when: ctx.currentTime + i * .042 }); return v; },
     gift: (o, g, n = 7) => { let v = null; [53, 60, 65, 69, 72, 77, 81].slice(0, n).forEach((m, i) => { v = K.note('harp', m, { ...o, gain: g * .8, when: ctx.currentTime + .075 * i, hall: .5 }); }); return v; }
   };
   function play(name, o = {}) { if (!ready() || !A[name]) return null; const at = near(spot(o.at)), g = clamp(o.gain ?? 1, 0, 1.6), f = fighting(); return A[name]({ at: at ? { x: at.x, y: at.y, z: at.z } : null, wet: f ? 0 : .2, hall: f ? .22 : 0 }, g, o, at); }
 
-  // wraps a function of another plug-in, so that it is heard when it is called
-  const hook = (o, k, f, before) => { const was = o?.[k]; if (typeof was !== 'function' || was.heard) return; const now = function (...a) { let r, b; try { b = before?.(a); } catch { /* not there */ } r = was.apply(this, a); try { if (ready()) f(a, r, b); } catch (e) { console.warn('audio', k, e.message); } return r; }; Object.assign(now, was); now.heard = true; o[k] = now; };
+  const hook = (o, k, f, before) => { const was = o?.[k]; if (typeof was !== 'function' || was.heard) return; const now = function (...a) { let r, b; try { b = before?.(a); } catch { } r = was.apply(this, a); try { if (ready()) f(a, r, b); } catch (e) { console.warn('audio', k, e.message); } return r; }; Object.assign(now, was); now.heard = true; o[k] = now; };
 
   // ---- the demons' voices, and the air around the one that is here
   // A line on the screen that belongs to it is murmured from its mouth for as long as it takes to read. Cries come with the wide open jaw of an attack, never twice the same in a row
@@ -386,7 +370,7 @@ export default async function (G) {
   function speak(id, text, kind = 'talk', by = G.time + 1.6) {
     if (!ready() || !DEMONS[id]) return; hushed(.12); const now = ctx.currentTime, secs = clamp(.4 + text.length * .05, 1.1, 5), step = LEN.talk / (fighting() ? .80 : 1) - .06; owed = null;
     if (kind === 'soft') { const v = utter(id, 'soft', .95); if (v) { said.push(v); until = now + LEN.soft; } } else for (let t = 0; t < secs - .3; t += step) { const v = utter(id, 'talk', .95, { when: now + t, len: secs - t < step ? secs - t : 0 }); if (!v) break; said.push(v); until = now + secs; }
-    if (said.length) spoke = now; else owed = { id, text, kind, by };   // not cooked yet: it may still come in a moment
+    if (said.length) spoke = now; else owed = { id, text, kind, by };
   }
   const nameOf = d => d?.lesson?.name; hook(G.ui, 'say', ([text, o]) => { const d = G.demons?.current; if (o?.who && o.who === nameOf(d)) speak(d.id, String(text), d.friend || d.state === 'healed' ? 'soft' : 'talk'); });
   // the fight writes on its own card (fight_ui.js): what the demon says bears its name, and what follows an answer is its reply
@@ -400,13 +384,12 @@ export default async function (G) {
     if (owed) { if (G.time > owed.by) owed = null; else speak(owed.id, owed.text, owed.kind, owed.by); } if (fighting()) cards(d); else { page = reply = null; }
     const o = d.s?.open ?? 0, quiet = ctx.currentTime > until; if (!fighting() && o > .10 && openWas <= .10 && quiet && !owed) say(here, friend ? 'soft' : 'talk', friend ? .9 : 1); if (fighting() && o > .65 && openWas <= .65 && quiet && Math.random() < .75 && !G.ui.choosing) say(here, 'cry', .85); openWas = o; }
 
-  // ---- blades, magic and light: heard where they are made, so a story scene gets them as well as a fight
   const w0 = w => ({ x: w.pos.x, y: w.pos.y + 1.25, z: w.pos.z }), OUTDOOR = { wet: .06, hall: .28 };
   const REACH = { slash: .43, rise: .44, thrust: .43, spin: .62, overhead: .60, twin: .98 }; 
   function hooks() {
     hook(G.moves, 'strike', ([w, kind]) => { bank.ask(FIGHT); const t = ctx.currentTime + max(0, (REACH[kind] ?? .45) - .29); for (const [i, q] of (w ? [w] : G.pair).entries()) K.sound('air1/' + (kind === 'thrust' ? 0 : kind === 'overhead' || kind === 'twin' ? 2 : q === G.him ? 1 : 0), { at: w0(q), gain: kind === 'twin' ? 1 : .75, when: t + .03 * i, rate: (q === G.him ? .88 : 1.06) * (.95 + .1 * Math.random()), ...OUTDOOR }); });
     hook(G.arms, 'magic', ([kind, o = {}], r) => { const k = MAGIC[kind]; if (!k) return; const from = o.from?.pos ? w0(o.from) : w0(G.me), to = o.to?.isObject3D ? o.to.getWorldPosition(V()) : o.to; K.sound(k + '/0', { at: from, gain: .95, ...OUTDOOR }); r?.then?.(() => { if (ready()) K.sound(k + '/1', { at: to ? (o.to.isObject3D ? o.to.getWorldPosition(V()) : to) : from, gain: 1, wet: .06, hall: .42 }); }); });
-    const had = ([w]) => G.arms.held?.(w); hook(G.arms, 'give', ([w, id], _, h) => { if (h?.id !== id && h !== id) K.sound('draw', { at: w0(w), gain: .9, ...OUTDOOR }); }, had); hook(G.arms, 'sheathe', ([w], _, h) => { if (h) K.sound('put', { at: w0(w), gain: .7, ...OUTDOOR }); }, had); let up = -9;
+    const had = ([w]) => G.arms.held(w); hook(G.arms, 'give', ([w, id], _, h) => { if (h?.id !== id && h !== id) K.sound('draw', { at: w0(w), gain: .9, ...OUTDOOR }); }, had); hook(G.arms, 'sheathe', ([w], _, h) => { if (h) K.sound('put', { at: w0(w), gain: .7, ...OUTDOOR }); }, had); let up = -9;
     hook(G.arms, 'shield', ([w, on = true]) => { if (on && ctx.currentTime - up > .25) { up = ctx.currentTime; K.sound('shield', { at: w0(w), gain: .9, ...OUTDOOR }); } }); let tied = false;
     hook(G.arms, 'bond', ([on = true]) => { if (on && !tied) K.sound('bond', { gain: .8, wet: .1, hall: .4 }); tied = !!on; }); hook(G.arms, 'heal', () => K.sound('heal', { gain: 1, wet: .1, hall: .6 }));
     hook(G.moves, 'kneel', ([w]) => { K.any('cloth', { at: w0(w), gain: .9 }); K.any(fighting() ? 'sand' : 'carpet', { at: w0(w), gain: 1.4, when: ctx.currentTime + .35, rate: .85 }); });
@@ -422,7 +405,7 @@ export default async function (G) {
   const moodNow = () => { if (wanted && fighting()) return wanted; if (wanted && G.time < wantUntil && !(DARKS.has(wanted) && !fighting())) return wanted; wanted = null; if (fighting()) return 'fight'; const d = G.demons?.current; if (d && !d.friend && /arrive|drift/.test(d.state ?? '')) return 'uneasy'; return home ? 'home' : 'desert'; };
   G.on('demon', (s, d) => { if (s === 'appear' || s === 'tap') meet(d?.id); if (!ready()) return; if (s === 'visit' || s === 'greet') music('tender'); if (s === 'gone' && wanted === 'tender') wantUntil = G.time + 6; });
   G.on('fight', (s, i = {}) => {
-    const id = i.demon?.id ?? i.id ?? G.demons?.current?.id; if (s === 'start') { meet(id); music('fight'); early = G.time + 6; } if (!ready()) { if (s === 'healed') music('healed'); return; } const now = ctx.currentTime, mat = DEMONS[id ?? humId]?.mat ?? 'soft', F = G.fight?.now, foe = () => headAt({ x: K.ear.x, y: K.ear.y, z: K.ear.z });
+    const id = i.demon?.id ?? i.id ?? G.demons?.current?.id; if (s === 'start') { meet(id); music('fight'); early = G.time + 6; } if (!ready()) { if (s === 'healed') music('healed'); return; } const now = ctx.currentTime, mat = DEMONS[id ?? humId]?.mat ?? 'soft', foe = () => headAt({ x: K.ear.x, y: K.ear.y, z: K.ear.z });
     if (s === 'start') K.sound('away', { gain: 1, wet: 0, hall: .4 });
     else if (s === 'strike' && i.hit) { const at = i.at ?? foe(), big = i.kind === 'twin'; K.sound('hit/' + mat, { at, gain: big ? 1.15 : .85, rate: .92 + .14 * Math.random(), ...OUTDOOR }); K.any('steelring', { at, gain: big ? .8 : .5, rate: i.who === G.him ? .84 : i.who ? 1.06 : 1, wet: 0, hall: .3 }); if (big) K.sound('thump', { at, gain: .8, wet: 0, hall: .3 }); if (i.big) say(id, 'hurt', .9); }
     else if (s === 'magic' && !G.arms?.magic?.heard) { const k = MAGIC[i.kind]; if (k) { K.sound(k + '/0', { at: w0(i.who ?? G.me), ...OUTDOOR }); K.sound(k + '/1', { at: foe(), when: now + .6, ...OUTDOOR }); } }
@@ -437,7 +420,6 @@ export default async function (G) {
   const rise = () => { if (!greeted && ready() && K.sound('bowl', { gain: .5, wet: .3, hall: .4 })) greeted = true; }; G.on('intro', () => { greeted = false; }); G.on('awake', rise); G.on('nap', () => { slow = 2.4; }); G.on('swap', () => { slow = max(slow, .25); });
   G.on('part', id => { if (id === 'living_n' || id === 'kitchen') find(); });
 
-  // ---- the stove burns as brightly as it looks, the fridge hums where it stands
   let stove = null, stoveV = null, stoveAt = null, stoveOn = 0, fridgeV = null; const fridgeAt = H?.at ? H.at(-4.2, .9, .5) : null;
   function find() { if (stove || !H?.parts?.living_n) return; H.parts.living_n.root.traverse(o => { if (o.isPointLight && !stove && o.color.r > o.color.b * 2) stove = o; }); stoveAt = H.at(5.4, .7, -3.6); }
   G.on('did', (id, c) => { if (id === 'living:stove') stoveOn = c === 'out' ? 0 : 1; });
@@ -446,14 +428,13 @@ export default async function (G) {
 
   const S_ = { out: 0, door: 0, doorPan: 0, fight: 0, spin: 0, gust: undefined, windPan: 0 }, blow = {};
   function frame(dt, i) {
-    pads(); reach(i); if (!ready()) return; clock += dt; const now = ctx.currentTime; K.ready(); const e = G.cam.matrixWorld.elements, E = K.ear, l = hypot(e[8], e[10]) || 1; E.x = e[12]; E.y = e[13]; E.z = e[14]; E.fx = -e[8] / l; E.fz = -e[10] / l; E.rx = -E.fz; E.rz = E.fx; K.play(now + (G.time < early ? .6 : .32)); const real = now - last; if (real < .05) return; last = now;
+    pads(); reach(i); if (!ready()) return; const now = ctx.currentTime; K.ready(); const e = G.cam.matrixWorld.elements, E = K.ear, l = hypot(e[8], e[10]) || 1; E.x = e[12]; E.y = e[13]; E.z = e[14]; E.fx = -e[8] / l; E.fz = -e[10] / l; E.rx = -E.fz; E.rz = E.fx; K.play(now + (G.time < early ? .6 : .32)); const real = now - last; if (real < .05) return; last = now;
     E.room = H ? roomAt(G.cam.position) : null; home = !!E.room || H && inside(G.me.pos); if (fighting()) home = false; const f = fighting() ? 1 : 0; if (doorNode) doorK = clamp(abs(doorNode.rotation.y - door0) / 1.4); const dx = door.x - E.x, dz = door.z - E.z, dd = hypot(dx, dz) || 1; out += ((E.room && !f ? 0 : 1) - out) * (1 - exp(-min(real, .3) * 3)); S_.out = out; S_.door = doorK / (1 + .32 * dd); S_.doorPan = (dx * E.rx + dz * E.rz) / dd; S_.fight = f; S_.spin = f ? 1.2 : 0; if (field) { field.windAt(E.x, E.z, undefined, blow); S_.gust = clamp(blow.g); const s = hypot(blow.x, blow.z) || 1; S_.windPan = -(blow.x * E.rx + blow.z * E.rz) / s; } K.beside(min(real, .3), S_); K.follow(); hearth(out); presence();
-    // closed eyes, a blow, a nap: the world goes dull for a moment. The very first sound (browsers wait for a touch) comes up slowly, with the bowl if the eyes were open already
     if (dawn > 0) { dawn -= min(real, .3); if (!greeted && G.mode === 'walk' && G.time < 120) rise(); }
     slow = max(0, slow - min(real, .3)); const shut = clamp(G.me?.shut ?? 0), F = G.fight?.now, still_ = F && F.rate < .5 && !F.pause ? 1 : 0; K.go(K.lids.frequency, slow > 0 ? 900 : mix(18000, 650, sqrt(shut)), slow > 0 ? .03 : dawn > 0 ? .9 : .16); K.go(K.soften.frequency, still_ ? 700 : G.ui.choosing ? 3200 : 9000, still_ ? .06 : .3); K.go(K.bus.music.gain, K.level * (G.ui.choosing && !f ? .75 : 1), .5);
     if (F) { const o = K.sc.force; o.heat = clamp(.18 + .20 * (F.phase ?? 0) + .42 * (1 - (F.poise ?? 1)) + .06 * (F.hard ?? 0)); o.light = F.light ?? 1; } if (lateSoft && G.time > lateSoft) { lateSoft = 0; say(lateId, 'soft', 1); }
     K.mood(moodNow());
   }
-  G.audio = { play, music, say, mute, get muted() { return muted; }, get ready() { return !!ready(); }, get ctx() { return ctx; }, get out() { return K?.end ?? null; }, get desk() { return K; }, bank, names: Object.keys(A).filter(n => n !== 'gift'), get mood() { return K?.sc.mood ?? null; } };
+  G.audio = { play, music, get ready() { return !!ready(); }, get desk() { return K; } };
   hooks(); find(); G.addUpdate(frame); setTimeout(() => { bank.ask(FIRST); bank.ask(FIGHT); }, G.test ? 0 : 1500);
 }
