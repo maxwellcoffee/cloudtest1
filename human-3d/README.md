@@ -63,9 +63,9 @@ WHO=him .cache/v/bin/python build_couple.py
 
 They write `play/her.glb`, `play/him.glb` and `play/dog.glb`. Each person takes several minutes on two cores; `FAST=1` makes a quick draft with small textures. `dog.py tex` renders the tile of the dog's coat and is needed only once.
 
-- `build_couple.py`: body, clothes, eyes, skeleton, baking and export for both. What is only hers is in `her.py` and `skin_her.py` (face, hair, skin), what is only his in `him.py` and `skin_him.py`.
+- `build_couple.py`: body, clothes, eyes, skeleton, baking and export for both. What is only hers is in `her.py` and `skin_her.py` (face, hair, skin), what is only his in `him.py`, `face_him.py` (the last steps of his face) and `skin_him.py`. Soles, collars and socks of both are in `feet.py`.
 - `dog.py`: Pearl, the poodle. `play/dog.js` moves the dog, `play/pearl.js` holds the lines.
-- The mesh shape `smile` belongs to `play/character.js`: a new `her.glb` or `him.glb` needs the `character.js` of the same version.
+- The mesh shapes `smile` and `smileclosed` belong to `play/character.js`: a new `her.glb` or `him.glb` needs the `character.js` of the same version.
 
 ### The house (in progress)
 

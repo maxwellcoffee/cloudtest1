@@ -10,7 +10,7 @@ from bl_ext.user_default.mpfb.services.targetservice import TargetService as T
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
-import materials as M, hair as HR
+import materials as M, hair as HR, feet as FT
 WHO = os.environ.get("WHO", "her"); HER = WHO == "her"; FAST = "FAST" in os.environ; REUSE = "REUSE" in os.environ; T0 = time.time(); rng = np.random.default_rng(5)
 if HER: import her as HL, skin_her as SH
 else: import him as ME_, skin_him as SH_
@@ -59,6 +59,7 @@ if HER:
 else:
     for s, sg in (("L", 1), ("R", -1)):
         q = E_[E_[:, 0] * sg > 0]; lo, hi = q.min(0), q.max(0); R = (hi[0] - lo[0]) / 2; eyeC[s] = np.array([(lo[0] + hi[0]) / 2, lo[1] + R + .0010 + ME_.EYE_BACK, (lo[2] + hi[2]) / 2])
+    bg_ = group("body") > .5; V[:] = ME_.rims(V.astype(float), [p.vertices[:] for p in me.polygons if bg_[list(p.vertices)].all()], eyeC, R); me.vertices.foreach_set("co", V.astype(np.float32).ravel()); me.update()
 lips = group("lips"); lipP = V[lips > .5]; mouthC = lipP.mean(0); ears = group("ears"); bodyg = group("body") > .5; head = bodyg & (V[:, 2] > mouthC[2] - .12); ez = eyeC["L"][2]
 fr = V[head & (abs(V[:, 0]) < .012) & (V[:, 2] < ez) & (V[:, 2] > mouthC[2])]; noseT = fr[fr[:, 1].argmin()]; topz = V[bodyg][:, 2].max(); log("height", V[bodyg][:, 2].max() - V[bodyg][:, 2].min(), "eye", ez)
 g3 = lambda c, r: np.exp(-(((V - c) / r) ** 2).sum(1)); red = .6 * g3(noseT, .018) + ears * .5; und = np.zeros(nV); oily = .6 * g3(noseT, .022)
@@ -97,8 +98,9 @@ else:
             d = np.linalg.norm(q - eyeC[s], axis=1); root = q[d < np.median(d)]; ft = lambda k: np.poly1d(np.polyfit(root[:, 0], root[:, k], 4)); ry, rz = ft(1), ft(2); x0, x1 = root[:, 0].min(), root[:, 0].max(); n = 110 if up else 26
             x = np.linspace(x0, x1, n + 2)[1:-1]; r0 = np.c_[x, ry(x), rz(x)]; fw = HR.unit(np.c_[(x - eyeC[s][0]) * 1.1 + sg * .004, np.full(n, -.0135), np.full(n, .0015 if up else -.006)] + rng.normal(0, .0016, (n, 3))); ln = (.0046 if up else .0018) * rng.uniform(.6, 1.1, n); tt = np.linspace(0, 1, 4)
             # short fine lashes that start on the lid edge itself; the dark line between them is painted
-            q_ = LID[1 - up] * [sg, 1, 1]; n = 150 if up else 26; k_ = np.sort(rng.uniform(3.5, 38.5, n)); r0 = np.stack([np.interp(k_, np.arange(40), q_[:, j]) for j in range(3)], 1) + [0, -.0004, .0002 if up else -.0003]; r0 = eyeC[s] + HR.unit(r0 - eyeC[s]) * (R + (.0019 if up else .0012)); fw = HR.unit(np.c_[(r0[:, 0] - eyeC[s][0]) * 28 + rng.normal(0, .10, n), np.full(n, -.9), np.full(n, -.42 if up else -.75) + rng.normal(0, .08, n)]); ln = (.0034 if up else .0005) * rng.uniform(.5, 1.1, n) * (.6 + .4 * np.sin(np.pi * np.clip((k_ - 2) / 38, 0, 1)) ** .5); tt = np.linspace(0, 1, 4)
-            STR.append((f"lash.{up}.{s}", r0[:, None] + fw[:, None] * (ln[:, None] * tt)[..., None] + np.array([0, 0, .38 if up else -.2]) * (ln[:, None] * tt ** 2)[..., None], (.00013 if up else .00004), (.030, .0185, .0130), .1, f"orbicularis0{3 if up else 4}.{s}"))
+            q_ = LID[1 - up] * [sg, 1, 1]; n = 130 if up else 26; k_ = np.linspace(3.2, 35.6, n) + rng.normal(0, .07, n); r0 = np.stack([np.interp(k_, np.arange(40), q_[:, j]) for j in range(3)], 1) + [0, -.0004, .0002 if up else -.0010]; r0 = eyeC[s] + HR.unit(r0 - eyeC[s]) * (R + (.0019 if up else .0012)); fw = HR.unit(np.c_[(r0[:, 0] - eyeC[s][0]) * 28 + rng.normal(0, .06, n), np.full(n, -.9), np.full(n, -.42 if up else -.75) + rng.normal(0, .05, n)]); ln = (.0048 if up else .0016) * rng.uniform(.62, 1.05, n) * (.35 + .65 * np.sin(np.pi * np.clip((k_ - 2) / 37, 0, 1)) ** .6); tt = np.linspace(0, 1, 4); wd_ = np.full(n, .00018 if up else .00008)
+            if up: n2 = 150; k2 = np.linspace(4., 36.0, n2) + rng.normal(0, .08, n2); u2 = (abs(np.interp(k2, np.arange(40), q_[:, 0])) - abs(eyeC[s][0]) + .0140) / .0280; th = smooth(.02, .42, u2) * (1 - .55 * smooth(.88, 1.04, u2)); r2 = np.stack([np.interp(k2, np.arange(40), q_[:, j]) for j in range(3)], 1) + np.c_[0 * k2, 0 * k2, .00010 + .00050 * th]; r2 = eyeC[s] + HR.unit(r2 - eyeC[s]) * (R + .0021); f2 = HR.unit(np.c_[sg * (.10 + .55 * (u2 - .4)) + rng.normal(0, .10, n2), np.full(n2, -.42), np.full(n2, -.80)]); r0 = np.r_[r0, r2]; fw = np.r_[fw, f2]; ln = np.r_[ln, (.00030 + .00105 * th) * rng.uniform(.75, 1.25, n2)]; wd_ = np.r_[wd_, .00006 + .00028 * th]; n = n + n2
+            STR.append((f"lash.{up}.{s}", r0[:, None] + fw[:, None] * (ln[:, None] * tt)[..., None] + np.array([0, 0, .38 if up else -.2]) * (ln[:, None] * tt ** 2)[..., None], wd_, (.0115, .0075, .0058), .1, f"orbicularis0{3 if up else 4}.{s}"))
 earT = HR.cKDTree(V[ears > .5]); notear = earT.query(DV)[0] > .0035
 
 # ---------------------------------------------------------------- clothes: fitted garments recut into the outfits
@@ -244,9 +246,17 @@ attrs(top, "tunic" if not HER else "robe"); attrs(legs, "legs"); shoes = A["shoe
 i = islands(shoes.data); c = coords(shoes.data); sock = np.isin(i, [k for k in np.unique(i) if c[i == k][:, 2].max() > ank + .055]); log("sock verts", sock.sum(), "of", len(c), [(int((i == k).sum()), round(float(c[i == k][:, 2].max()), 3)) for k in np.unique(i)][:12])
 if HER and sock.sum() < len(c) * .8: drop(shoes, sock)
 elif HER: drop(shoes, c[:, 2] > ank + .012)
-if HER: c = coords(shoes.data); c[:, 2] -= c[:, 2].min() - .0005; setco(shoes, c); log("shoe rim", [round(float(c[(abs(c[:, 0]) > .1) & (abs(c[:, 1] - y_) < .012)][:, 2].max()), 3) for y_ in (-.16, -.12, -.08, -.04, 0, .03)])
-else: setco(shoes, ME_.socks(c, sock, V, [p.vertices[:] for p in me.polygons if bodyg[list(p.vertices)].all()], ank, lambda v_, i_: blur(shoes, v_, i_)))
-attrs(shoes, "shoes"); set_attr(shoes.data, "sock", np.zeros(len(shoes.data.vertices)) if HER else smooth(ank + .030, ank + .036, coords(shoes.data)[:, 2])); log("garments cut")
+else: SOCK_TOP = float(c[sock][:, 2].max()); drop(shoes, sock)
+def leg_(sg, z):      # the middle of the leg at a height
+    k = bodyg & (V[:, 0] * sg > 0) & (V[:, 2] < knee) & (abs(V[:, 0]) < .34) & (abs(V[:, 1] - B0['foot.L'][1]) < .075); r_ = V[k]; q = []
+    for z_ in np.linspace(ank + .012, knee - .05, 14): s_ = r_[abs(r_[:, 2] - z_) < .022]; q.append([z_, *((s_[:, :2].min(0) + s_[:, :2].max(0)) / 2)]) if len(s_) > 5 else None
+    q = np.array(q); return np.array([np.interp(z, q[:, 0], q[:, 1]), np.interp(z, q[:, 0], q[:, 2])])
+c, H_, A_, X_ = FT.sole(coords(shoes.data), np.ones(len(shoes.data.vertices), bool)); setco(shoes, c)
+if HER: c, *RIM = FT.collar(c, [list(p.vertices) for p in shoes.data.polygons], leg_); setco(shoes, c)
+else: SOCK = FT.socks(V.astype(float), [p.vertices[:] for p in me.polygons if bodyg[list(p.vertices)].all()], leg_, ank - .022, SOCK_TOP)
+for k_, v_ in (('soleh', H_), ('along', A_), ('across', X_)): set_attr(shoes.data, k_, v_)
+if HER: c = coords(shoes.data); dz_ = c[:, 2].min() - .0005; c[:, 2] -= dz_; RIM[0][:, 2] -= dz_; setco(shoes, c); log("shoe rim", [round(float(c[(abs(c[:, 0]) > .1) & (abs(c[:, 1] - y_) < .012)][:, 2].max()), 3) for y_ in (-.16, -.12, -.08, -.04, 0, .03)])
+attrs(shoes, "shoes"); log("garments cut")
 
 # ---------------------------------------------------------------- sash and small things
 if HER: notear_v = HR.cKDTree(V[ears > .5]).query(V)[0] > .012; EX = []; bvt = lambda o: BVHTree.FromPolygons([tuple(q) for q in coords(o.data)], [p.vertices[:] for p in o.data.polygons])
@@ -271,11 +281,23 @@ else:
         if nr: d["Normal"] = n("ShaderNodeNormalMap", {"Color": n.img(nr, False)}).outputs[0]
         if alpha < 1: d["Alpha"] = alpha; n.mat.surface_render_method = "BLENDED"
         return n.out(n("ShaderNodeBsdfPrincipled", d))
+def like(o, src, pts, k=4):   # the shares of the bones of the nearest points of src
+    q = coords(src.data); ok = np.nonzero(np.array([len(v.groups) > 0 for v in src.data.vertices]))[0]; d, i = HR.cKDTree(q[ok]).query(pts, k=k); w = 1 / (d + 1e-4); w /= w.sum(1, keepdims=True); names = {g.index: g.name for g in src.vertex_groups if g.name in rig.data.bones}; W = {}
+    for a in range(len(pts)):
+        for b, x in zip(ok[i[a]], w[a]):
+            for g in src.data.vertices[int(b)].groups:
+                if g.group in names and g.weight * x > .004: W.setdefault(names[g.group], {}); W[names[g.group]][a] = W[names[g.group]].get(a, 0) + g.weight * x
+    for g_, l in W.items():
+        vg = o.vertex_groups.new(name=g_)
+        for a, x in l.items(): vg.add([a], float(x), "REPLACE")
 def rigid(name, parts, mat, bone, weights=None):
     v, f = join(parts); o = mesh_obj(name, v, f); o.data.materials.append(mat); o.parent = rig; m = o.modifiers.new("Armature", "ARMATURE"); m.object = rig
     if weights is None: o.vertex_groups.new(name=bone).add(list(range(len(v))), 1, "REPLACE")
     else: weights(o)
     EX.append(o); return o
+def knit(name, v, f, c, src, rough): o = rigid(name, [(v, f)], rt(name, vcol=True, rough=rough), "", lambda o: like(o, src, v)); o.data.color_attributes.new("Col", "BYTE_COLOR", "POINT").data.foreach_set("color", np.c_[c, np.ones(len(c))].clip(0, 1).astype(np.float32).ravel()); return o
+if HER: knit("trim_rim", *RIM[:3], shoes, .7)
+else: SOCKS = knit("trim_sock", *SOCK[:3], body, .95)
 if HER:
     sash, kn = HL.sash(bvt(top), ZS, float(cen[1]), tube); so = rigid("sash", sash, rt("sash", base=(.475, .280, .262), rough=.95), "spine04", lambda o: HL.copy_weights(o, top, blur, 5)); sc["sash"] = [float(q) for q in kn]
     sc["lid"] = [.74, .10]; sc["eyeEnv"] = .30; sc["blackhair"] = 1; sc["lips"] = [float(q) for q in (MK.p["mouth"][0], MK.p["stom"][2], MK.p["mouth"][2], MK.p["mouth"][1], MK.p["uptop"][2], MK.p["lowbot"][2])]      # how far her lids turn in a blink, and how much sky her eyes mirror (read by character.js)
@@ -361,7 +383,7 @@ else:
     def ribbon(name, p, width, col, var, info):
         m, k = p.shape[:2]; t = HR.unit(np.gradient(p, axis=1)); outw = HR.unit(p - headC); long_ = info == "CHAINS"
         if long_: outw = HR.unit(np.where(p[..., 2:] < ez - .05, HR.unit((p - headC) * [1, 1, 0]), outw))
-        sd = HR.unit(np.cross(t, outw + rng.normal(0, .22 if long_ else .5, (m, 1, 3)))); pr = np.linspace(1, .25, k) if not long_ else np.minimum(1, np.linspace(.45, 2.4, k)) * np.minimum(1, np.linspace(5, .25, k)); w = (width * pr * .5)[None, :, None] * (rng.uniform(.5, 1.3, (m, 1, 1)) if long_ else 1)
+        sd = HR.unit(np.cross(t, outw + rng.normal(0, .22 if long_ else .5, (m, 1, 3)))); pr = np.linspace(1, .25, k) if not long_ else np.minimum(1, np.linspace(.45, 2.4, k)) * np.minimum(1, np.linspace(5, .25, k)); w = (np.broadcast_to(width, m)[:, None] * pr * .5)[..., None] * (rng.uniform(.5, 1.3, (m, 1, 1)) if long_ else 1)
         vs = np.stack([p - sd * w, p + sd * w], 2).reshape(-1, 3); i = np.arange(m * k * 2).reshape(m, k, 2); fs = np.stack([i[:, :-1, 0], i[:, :-1, 1], i[:, 1:, 1], i[:, 1:, 0]], -1).reshape(-1, 4); o = mesh_obj(name, vs, fs.tolist()); nn = np.cross(sd, t); nn *= np.sign((nn * outw).sum(-1, keepdims=True)); N_ = HR.unit(outw * .75 + .45 * nn)
         o.data.normals_split_custom_set_from_vertices(np.repeat(N_, 2, 1).reshape(-1, 3).tolist()); g = np.exp(rng.normal(0, var, (m, 1, 1))) * np.linspace(.6, 1.15, k)[None, :, None] * np.array(col)
         if name == "hair": g = np.where(rng.random((m, 1, 1)) < .05, g * 0 + np.array([.16, .14, .12]), g)
@@ -419,7 +441,7 @@ log("ribbons")
 
 # ---------------------------------------------------------------- body: drop helpers and everything the clothes cover
 if HER: bvs = [bvt(o) for o in (top, legs, shoes, CAMI)]; Nb = nrm(body); hid = np.zeros(nV, bool)
-else: bvs = [bvt(o) for o in (top, legs, shoes)]; Nb = nrm(body); hid = np.zeros(nV, bool)
+else: bvs = [bvt(o) for o in (top, legs, shoes, SOCKS)]; Nb = nrm(body); hid = np.zeros(nV, bool)
 for i in np.nonzero(bodyg & (V[:, 2] < mouthC[2] - .09))[0]:
     p, n = Vector(V[i]), Vector(Nb[i]); hid[i] = any(b.ray_cast(p - n * .012, n, .14)[0] is not None for b in bvs)
 if not HER: hid |= bodyg & (V[:, 2] > crop + .06) & (V[:, 2] < waist + .02) & (abs(V[:, 0]) < .30) & (armt(V)[0] < -.5)      # under shorts and shirt
@@ -442,6 +464,7 @@ else:
     # his own teeth instead of the fitted ones
     bpy.data.objects.remove(A["teeth"]); tv_, tf_, tc_ = ME_.teeth_build(); o = A["teeth"] = mesh_obj("teeth", tv_, tf_); o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.c_[tc_, np.ones(len(tc_))].astype(np.float32).ravel()); o.data.shade_smooth(); o.parent = rig; m = o.modifiers.new("Armature", "ARMATURE"); m.object = rig; o.vertex_groups.new(name="head").add(list(range(len(tv_))), 1, "REPLACE")
     [set_attr(body.data, k, v - coords(body.data), "FLOAT_VECTOR") for k, v in fine_.items()]      # smile and closed eyes, carried along until the export
+    c = coords(body.data).astype(float); ar = np.zeros(len(c)); [np.add.at(ar, list(p.vertices), p.area * 1e6 / len(p.vertices)) for p in body.data.polygons]; e_ = ME_.F5.rest9(c * 1000, fine_['smile'].astype(float) * 1000) / 1000; set_attr(body.data, 'smile', fine_['smile'] - c - e_, 'FLOAT_VECTOR'); setco(body, c + e_ + ME_.F5.nose9(c * 1000, nrm(body).astype(float), ar) / 1000)      # the nose, rounded on the finished mesh; the resting face a little on the way to his smile, which itself stays as it was
 log("body verts", len(body.data.vertices))
 if HER:
     rings()
@@ -476,8 +499,12 @@ if HER:
             tw = n.math("SINE", n.math("MULTIPLY", n.math("ADD", n.math("ADD", s[0], s[1]), s[2]), 3400.)); c = n.mix(n.ramp(big, .3, .72), (.105, .135, .060), (.215, .255, .125)); c = n.mix(n.ramp(tw, -1, 1, 0, .35), c, (.30, .34, .19)); c = n.mix(n.ramp(n.math("SUBTRACT", s[2], crop), .016, .008), c, (.022, .035, .075))
             sm_ = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", s[1], float(B0["lowerleg01.L"][1]))), .0035, .0015), n.math("GREATER_THAN", n.math("ABSOLUTE", s[0]), .10)); c = n.mix(n.math("MULTIPLY", sm_, .7), c, (.05, .065, .03)); bump = n.bump(tw, .0004, .5, n.bump(fold, .020, .6)); r = .93
         elif kind == "shoes":
-            g = n.noise(co, 60, 5); lth = n.mix(n.ramp(g, .3, .7), (.42, .27, .155), (.52, .35, .215)); sole = n.ramp(s[2], .017, .014); c = n.mix(sole, lth, (.075, .045, .028)); c = n.mix(n.attr("sock"), c, (.03, .03, .032)); d = n.math("MULTIPLY", n.ramp(s[2], .10, 0), n.ramp(n.noise(co, 40, 6, .7), .35, .7, .1, 1)); c = n.mix(n.math("MULTIPLY", d, .5), c, (.50, .34, .20))
-            cr = n("ShaderNodeTexVoronoi", {"Vector": co, "Scale": 420}, feature="DISTANCE_TO_EDGE").outputs[0]; bump = n.bump(cr, .0004, .5); r = .6
+            lth, sl_, line_ = ((.42, .27, .155), (.52, .35, .215)), (.250, .160, .098), (.135, .082, .050); h_, al, ac = n.attr("soleh"), n.attr("along"), n.attr("across"); g = n.noise(co, 60, 5); fine_ = n.noise(co, 900, 3); M_ = n.math; abs_ = lambda q: M_("ABSOLUTE", q); X2 = M_("MULTIPLY", M_("MULTIPLY", ac, ac), 34.); near_ = lambda q, w: n.ramp(abs_(q), w, w * .35)
+            c = n.mix(n.ramp(g, .3, .7), *lth); d = M_("MULTIPLY", n.ramp(h_, .070, 0), n.ramp(n.noise(co, 40, 6, .7), .35, .7, .1, 1)); c = n.mix(M_("MULTIPLY", d, .28), c, (.50, .34, .20)); up_ = n.ramp(h_, .0135, .0165)
+            welt = M_("MULTIPLY", near_(M_("SUBTRACT", h_, .0135), .0016), 1.); seam = M_("MULTIPLY", near_(M_("SUBTRACT", M_("ADD", al, X2), .845), .0065), up_); st_ = M_("MULTIPLY", M_("MULTIPLY", near_(M_("SUBTRACT", M_("ADD", al, X2), .822), .0045), up_), n.ramp(M_("SINE", M_("MULTIPLY", ac, 1900.)), -.2, .4))      # the toe cap: a seam and its stitches
+            wob = M_("MULTIPLY", M_("SUBTRACT", n.noise(co, 45, 3), .5), .030); cr1 = near_(M_("ADD", M_("SUBTRACT", M_("SUBTRACT", al, M_("MULTIPLY", X2, .45)), .735), wob), .0085); cr2 = M_("MULTIPLY", near_(M_("ADD", M_("SUBTRACT", M_("SUBTRACT", al, M_("MULTIPLY", X2, .30)), .700), wob), .0065), .6); crease = M_("MULTIPLY", M_("MULTIPLY", M_("ADD", cr1, cr2), n.ramp(h_, .020, .034)), n.ramp(n.noise(co, 30, 2), .30, .55, .45, 1))      # where the toes bend
+            c = n.mix(M_("MULTIPLY", crease, .42), c, line_); c = n.mix(M_("MULTIPLY", seam, .75), c, line_); c = n.mix(M_("MULTIPLY", st_, .55), c, (.62, .50, .36)); c = n.mix(n.ramp(h_, .0150, .0130), c, sl_); c = n.mix(M_("MULTIPLY", welt, .85), c, line_)
+            bump = n.bump(fine_, .0003, .35); bump = n.bump(M_("MULTIPLY", M_("ADD", crease, M_("ADD", seam, welt)), -1.), .0016, .8, bump); bump = n.bump(st_, .0005, .7, bump); r = .7
         if kind != "shoes": d = n.math("MULTIPLY", n.ramp(s[2], .60, .25, 0, .6), n.ramp(n.noise(co, 14, 6, .7), .4, .75)); c = n.mix(n.math("MULTIPLY", d, .4), c, (.55, .40, .27))
         return n.out(n("ShaderNodeBsdfPrincipled", {"Base Color": c, "Roughness": r, "Normal": bump}))
 else:
@@ -494,8 +521,12 @@ else:
             tw = n.math("SUBTRACT", n.math("MULTIPLY", slub, 2.), 2.); c = n.mix(n.ramp(big, .3, .72), (.105, .135, .060), (.215, .255, .125)); c = n.mix(n.ramp(tw, -1, 1, 0, .35), c, (.30, .34, .19)); c = n.mix(n.ramp(n.math("SUBTRACT", s[2], crop), .016, .008), c, (.022, .035, .075))
             sm_ = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", s[1], float(B0["lowerleg01.L"][1]))), .0035, .0015), n.math("GREATER_THAN", n.math("ABSOLUTE", s[0]), .10)); c = n.mix(n.math("MULTIPLY", sm_, .7), c, (.05, .065, .03)); bump = n.bump(tw, .0004, .5, n.bump(fold, .020, .6)); r = .93
         elif kind == "shoes":
-            g = n.noise(co, 60, 5); lth = n.mix(n.ramp(g, .3, .7), (.060, .036, .024), (.12, .075, .050)); sole = n.ramp(s[2], .017, .014); c = n.mix(sole, lth, (.03, .025, .022)); c = n.mix(n.attr("sock"), c, (.03, .03, .032)); d = n.math("MULTIPLY", n.ramp(s[2], .10, 0), n.ramp(n.noise(co, 40, 6, .7), .35, .7, .1, 1)); c = n.mix(n.math("MULTIPLY", d, .5), c, (.50, .34, .20))
-            cr = n("ShaderNodeTexVoronoi", {"Vector": co, "Scale": 420}, feature="DISTANCE_TO_EDGE").outputs[0]; bump = n.bump(cr, .0004, .5); r = .6
+            lth, sl_, line_ = ((.060, .036, .024), (.12, .075, .050)), (.036, .028, .024), (.018, .012, .009); h_, al, ac = n.attr("soleh"), n.attr("along"), n.attr("across"); g = n.noise(co, 60, 5); fine_ = n.noise(co, 900, 3); M_ = n.math; abs_ = lambda q: M_("ABSOLUTE", q); X2 = M_("MULTIPLY", M_("MULTIPLY", ac, ac), 34.); near_ = lambda q, w: n.ramp(abs_(q), w, w * .35)
+            c = n.mix(n.ramp(g, .3, .7), *lth); d = M_("MULTIPLY", n.ramp(h_, .070, 0), n.ramp(n.noise(co, 40, 6, .7), .35, .7, .1, 1)); c = n.mix(M_("MULTIPLY", d, .28), c, (.50, .34, .20)); up_ = n.ramp(h_, .0135, .0165)
+            welt = M_("MULTIPLY", near_(M_("SUBTRACT", h_, .0135), .0016), 1.); seam = M_("MULTIPLY", near_(M_("SUBTRACT", M_("ADD", al, X2), .845), .0065), up_); st_ = M_("MULTIPLY", M_("MULTIPLY", near_(M_("SUBTRACT", M_("ADD", al, X2), .822), .0045), up_), n.ramp(M_("SINE", M_("MULTIPLY", ac, 1900.)), -.2, .4))      # the toe cap: a seam and its stitches
+            wob = M_("MULTIPLY", M_("SUBTRACT", n.noise(co, 45, 3), .5), .030); cr1 = near_(M_("ADD", M_("SUBTRACT", M_("SUBTRACT", al, M_("MULTIPLY", X2, .45)), .735), wob), .0085); cr2 = M_("MULTIPLY", near_(M_("ADD", M_("SUBTRACT", M_("SUBTRACT", al, M_("MULTIPLY", X2, .30)), .700), wob), .0065), .6); crease = M_("MULTIPLY", M_("MULTIPLY", M_("ADD", cr1, cr2), n.ramp(h_, .020, .034)), n.ramp(n.noise(co, 30, 2), .30, .55, .45, 1))      # where the toes bend
+            c = n.mix(M_("MULTIPLY", crease, .42), c, line_); c = n.mix(M_("MULTIPLY", seam, .75), c, line_); c = n.mix(M_("MULTIPLY", st_, .55), c, (.62, .50, .36)); c = n.mix(n.ramp(h_, .0150, .0130), c, sl_); c = n.mix(M_("MULTIPLY", welt, .85), c, line_)
+            bump = n.bump(fine_, .0003, .35); bump = n.bump(M_("MULTIPLY", M_("ADD", crease, M_("ADD", seam, welt)), -1.), .0016, .8, bump); bump = n.bump(st_, .0005, .7, bump); r = .7
         if kind != "shoes": d = n.math("MULTIPLY", n.ramp(s[2], .60, .25, 0, .6), n.ramp(n.noise(co, 14, 6, .7), .4, .75)); c = n.mix(n.math("MULTIPLY", d, .4), c, (.55, .40, .27))
         return n.out(n("ShaderNodeBsdfPrincipled", {"Base Color": c, "Roughness": r, "Normal": bump}))
 SK = MH / "skins/textures"; tx = SK / ("young_lightskinned_female_diffuse.png" if HER else "young_lightskinned_male_diffuse.png")
@@ -597,11 +628,11 @@ if HER:
     na = 48; thv = np.r_[np.linspace(0, 40, 26), np.linspace(44, 120, 14)]; a = np.radians(thv); rr = R - .0004 + .0011 * np.clip(1 - (thv / 23.2) ** 2, 0, 1) ** 1.3; ph = np.linspace(0, 2 * np.pi, na + 1)
 else:
     r = np.clip(np.sin(np.radians(th)) / np.sin(np.radians(22.8)), 0, 1.2); r[th > 60] = 1.2; f1, f2 = nz(90, 1, 4), nz(22, 2, 3); mix = lambda a, b, t: a * (1 - t[..., None]) + np.array(b) * t[..., None]
-    cA, cB, cC = ((.036, .049, .063), (.084, .118, .156), (.098, .100, .092))
-    c = mix(np.ones((Hh, W, 3)) * cA, cB, smooth(-1.2, 1.4, f1)); c = mix(c, cC, smooth(.70, .45, r) * smooth(-1.5, 1, f2) * .6); c = mix(c, (.024, .031, .040), smooth(.70, 1.02, r) * (.72 + .20 * np.clip(f2, -1, 1))); pu = .44; c = mix(c, (.001,) * 3, smooth(pu + .02, pu - .02, r)); sw = mix(np.ones((Hh, W, 3)) * [.450, .445, .452], (.34, .175, .145), smooth(30, 70, th))
+    cA, cB, cC = ((.036, .045, .050), (.098, .118, .127), (.112, .108, .090))
+    c = mix(np.ones((Hh, W, 3)) * cA, cB, smooth(-1.2, 1.4, f1)); c = mix(c, cC, smooth(.70, .45, r) * smooth(-1.5, 1, f2) * .6); c = mix(c, (.016, .021, .028), smooth(.66, 1.0, r) * (.80 + .15 * np.clip(f2, -1, 1))); pu = .31; c = mix(c, (.001,) * 3, smooth(pu + .02, pu - .02, r)); sw = mix(np.ones((Hh, W, 3)) * [.410, .400, .402], (.40, .200, .165), smooth(33, 70, th))
     t_ = smooth(18.6, 24.4, th)[..., None]; c = c * (1 - t_) + sw * t_
     # shade under the upper lid, and a small window-light on the cornea so the eyes always look awake
-    ex_, ey_ = np.sin(np.radians(th)) * np.cos(2 * np.pi * u), np.sin(np.radians(th)) * np.sin(2 * np.pi * u); c = c * (1 - .62 * smooth(-.20, .13, ey_ + .16 * ex_ ** 2))[..., None] * (1 - .42 * smooth(.42, .80, abs(ex_)))[..., None]; hl = smooth(1.15, .75, np.hypot((ex_ + .085) / .040, (ey_ - .035) / .050)) * (th < 40); c = mix(c, (.80, .84, .88), hl * .85); hl = smooth(1.2, .6, np.hypot((ex_ - .13) / .05, (ey_ + .15) / .035)) * (th < 40); c = mix(c, (.30, .36, .40), hl * .35)
+    ex_, ey_ = np.sin(np.radians(th)) * np.cos(2 * np.pi * u), np.sin(np.radians(th)) * np.sin(2 * np.pi * u); c = c * (1 - .55 * smooth(.02, .27, ey_ + .16 * ex_ ** 2))[..., None] * (1 - .55 * smooth(.34, .74, abs(ex_)))[..., None]; hl = smooth(1.15, .75, np.hypot((ex_ + .085) / .040, (ey_ - .035) / .050)) * (th < 40); c = mix(c, (.80, .84, .88), hl * .85); hl = smooth(1.2, .6, np.hypot((ex_ - .13) / .05, (ey_ + .15) / .035)) * (th < 40); c = mix(c, (.30, .36, .40), hl * .35)
     Image.fromarray((np.clip(c[::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(TMP / "eye.jpg", quality=92); em = rt("eye", TMP / "eye.jpg", None, .12)
     na = 36; thv = np.r_[np.linspace(0, 40, 26), np.linspace(44, 120, 14)]; a = np.radians(thv); rr = R - .0004 + .0011 * np.clip(1 - (thv / 23.1) ** 2, 0, 1) ** 1.3; ph = np.linspace(0, 2 * np.pi, na + 1)
 for s in "LR":
@@ -633,8 +664,9 @@ if HER:
         for n_, (a_, b_, c_) in (("finger1-1", (.80, .50, .42)), ("finger1-2", (.95, .12, .26)), ("finger1-3", (.97, -.02, .22))): aim(f"{n_}.{s}", tuple(hd * a_ + sd_ * b_ + pm * c_))
         for f_, base in zip("2345", (1, 2, 3, 5)):
             for j, k in zip("123", (1, 1.25, .8)): curl(f"finger{f_}-{j}.{s}", base * k)
-    # the smile as a shape of its own, see HL.smile
-    q = np.empty(len(body.data.vertices) * 3, np.float32); body.data.attributes["rest_co"].data.foreach_get("vector", q); sd_ = np.array([d.value for d in body.data.attributes["lipside"].data]); q = HL.smile(q.reshape(-1, 3).astype(float), sd_, MK); body.shape_key_add(name="Basis"); ky = body.shape_key_add(name="smile"); ky.value = 0; ky.data.foreach_set("co", (coords(body.data) + q).astype(np.float32).ravel()); log("smile moves", (np.linalg.norm(q, axis=1) > 1e-5).sum(), "points")
+    # two smiles as shapes of their own, see HL.smile and HL.smile_closed; Walker.beam() goes from one to the other
+    q = np.empty(len(body.data.vertices) * 3, np.float32); body.data.attributes["rest_co"].data.foreach_get("vector", q); sd_ = np.array([d.value for d in body.data.attributes["lipside"].data]); q = q.reshape(-1, 3).astype(float); body.shape_key_add(name="Basis")
+    for k_, fn_ in (("smile", HL.smile), ("smileclosed", HL.smile_closed)): d_ = fn_(q, sd_, MK); d_[np.linalg.norm(d_, axis=1) < 2e-5] = 0; ky = body.shape_key_add(name=k_); ky.value = 0; ky.data.foreach_set("co", (coords(body.data) + d_).astype(np.float32).ravel()); log(k_, "moves", (np.linalg.norm(d_, axis=1) > 0).sum(), "points")
 else:
     for s, sg in (("L", 1), ("R", -1)):
         rot(f"clavicle.{s}", "Y", sg * 0); rot(f"shoulder01.{s}", "Y", sg * 4); d0 = rig.pose.bones[f"lowerarm01.{s}"].head - rig.pose.bones[f"upperarm01.{s}"].head; want_ = Vector((sg * .235, .02, -1)); q = d0.rotation_difference(want_); rot(f"upperarm01.{s}", q.axis, math.degrees(q.angle))
@@ -658,13 +690,19 @@ else:
     # lashes and brow hairs go along with the lids and the skin under them
     for o in EX:
         if not (o.name.startswith("lash") or o.name.startswith("browhair")): continue
-        q = coords(o.data).copy(); up_ = c[:, 2] > ez - .002 if "lash.1" in o.name or "brow" in o.name else c[:, 2] < ez + .002; k_ = np.nonzero(up_ & (c[:, 1] < -.10) & (abs(c[:, 2] - ez) < .04))[0]; root = q.reshape(-1, 8, 3)[:, :2].mean(1).repeat(8, 0); near_ = k_[HR.cKDTree(c[k_]).query(root)[1]]; o.shape_key_add(name="Basis"); E = eyeC["L" if o.name.split(".")[2:3] == ["L"] else "R"]
-        def at_(d):      # where hairs end up when the skin moves by d: they turn with the lid
-            m = root + d[near_]; off = q - root
+        q = coords(o.data).copy(); up_ = c[:, 2] > ez - .002 if "lash.1" in o.name or "brow" in o.name else c[:, 2] < ez + .002; up_ &= ("lash" not in o.name) | (np.minimum(*(np.linalg.norm(c - eyeC[s_], axis=1) for s_ in "LR")) > R + .0010); k_ = np.nonzero(up_ & (c[:, 1] < -.10) & (abs(c[:, 2] - ez) < .04))[0]; root = q.reshape(-1, 8, 3)[:, :2].mean(1).repeat(8, 0); dn_, near_ = HR.cKDTree(c[k_]).query(root, k=8); near_ = k_[near_]; wn_ = np.exp(-(dn_ / .0022) ** 2) + 1e-9; wn_ = (wn_ / wn_.sum(1, keepdims=True))[..., None]; o.shape_key_add(name="Basis"); E = eyeC["L" if o.name.split(".")[2:3] == ["L"] else "R"]
+        def at_(d, sh=0):      # where hairs end up when the skin moves by d: they turn with the lid
+            m = root + (d[near_] * wn_).sum(1); off = q - root
             if "lash" not in o.name: return m + off
-            an = lambda p: np.arctan2(p[:, 2] - E[2], -(p[:, 1] - E[1])); t_ = an(m) - an(root); co_, si_ = np.cos(t_), np.sin(t_); return m + np.c_[off[:, 0], off[:, 1] * co_ + off[:, 2] * si_, off[:, 2] * co_ - off[:, 1] * si_]
-        full_ = {"smile": at_(D_["smile"]), "shut": at_(D_["shut"])}; full_["shutmid"] = q + at_(D_["shutmid"] + .5 * D_["shut"]) - q - .5 * (full_["shut"] - q); full_["shutsmile"] = q + at_(D_["smile"] + D_["shut"] + D_["shutsmile"]) - full_["smile"] - full_["shut"] + q
+            if "lash.0" in o.name and sh: return m + off * (1 - .95 * sh) - HR.unit(m - E) * .0014 * sh      # the lower ones vanish between the lids
+            if sh:      # closed: they start in the seam, point down and forward, a little outwards, and fade towards the nose
+                h_ = m.reshape(-1, 8, 3)[:, 0]; o_ = off.reshape(-1, 4, 2, 3); mid_ = o_.mean(2); L_ = np.linalg.norm(mid_[:, 3] - mid_[:, 0], axis=1); sg_ = np.sign(E[0]); xx_ = (h_[:, 0] - E[0]) * sg_ * 1000; u_ = (xx_ + 14) / 28; tt_ = np.array([0, .33, .67, 1.])[None, :, None]; line_ = L_ < .0015; calm_ = np.stack([np.poly1d(np.polyfit(xx_[~line_], h_[~line_, j], 4))(xx_) for j in (1, 2)], 1); h2 = np.c_[h_[:, 0], calm_ + [-.0002, -.0007]]
+                j_ = np.arange(len(u_)); grp = np.sin(u_ * 23 + 1.3 * np.sin(u_ * 11)); dr_ = HR.unit(np.c_[sg_ * (.10 + .85 * (u_ - .32) + .20 * grp + .07 * np.sin(j_ * 1.7)), np.full(len(u_), -.55), np.full(len(u_), -.80)]); len_ = np.where(line_, .9, (1.42 + .16 * np.sin(j_ * 2.4)) * (1 - .30 * np.clip(np.sin(u_ * 23 + 1.9), 0, 1))) * np.interp(u_, [0, .10, .35, 1.1], [.05, .30, 1, 1])
+                G_ = (L_ * len_)[:, None, None] * (dr_[:, None] * tt_ + np.array([0, -.10, .10]) * tt_ ** 2); down_ = (h2[:, None, None] + G_[:, :, None] + (o_ - mid_[:, :, None]) * np.where(line_, .45, .75)[:, None, None, None]).reshape(-1, 3) + HR.unit(m - E) * .0004
+            an = lambda p: np.arctan2(p[:, 2] - E[2], -(p[:, 1] - E[1])); t_ = (an(m) - an(root)) * 1.3; co_, si_ = np.cos(t_), np.sin(t_); open_ = m + np.c_[off[:, 0], off[:, 1] * co_ + off[:, 2] * si_, off[:, 2] * co_ - off[:, 1] * si_] + HR.unit(m - E) * (.0009 * np.minimum(1, abs(t_) / .12))[:, None]      # and a little out, so none sinks into the closed lid
+            return open_ if not sh else open_ + (down_ - open_) * (1. if sh == 1 else .80)
+        full_ = {"smile": at_(D_["smile"]), "shut": at_(D_["shut"], 1)}; full_["shutmid"] = q + at_(D_["shutmid"] + .5 * D_["shut"], .5) - q - .5 * (full_["shut"] - q); full_["shutsmile"] = q + at_(D_["smile"] + D_["shut"] + D_["shutsmile"], 1) - full_["smile"] - full_["shut"] + q
         for k, v in full_.items(): o.shape_key_add(name=k).data.foreach_set("co", v.astype(np.float32).ravel()); o.data.shape_keys.key_blocks[k].value = 0
-    bpy.context.scene["lid"] = [.37, .085]; bpy.context.scene["eyeEnv"] = .45; bpy.context.scene["hem"] = .20; bpy.context.scene["squint"] = .42      # how much sky his eyes mirror (read by character.js)
+    bpy.context.scene["lid"] = [.37, .085]; bpy.context.scene["eyeEnv"] = .45; bpy.context.scene["hem"] = .20; bpy.context.scene["squint"] = .30      # how much sky his eyes mirror (read by character.js)
     only(rig); dst = HERE / f"play/{WHO}.glb"; bpy.ops.export_scene.gltf(filepath=str(dst), export_format="GLB", export_animations=False, export_skins=True, export_rest_position_armature=False, export_image_format="AUTO", export_vertex_color="MATERIAL", export_yup=True, export_def_bones=False, export_morph=not HER, export_morph_tangent=False, export_extras=True, export_all_influences=False); HER or SH_.finish(dst, dst, TMP)
     bpy.ops.wm.save_as_mainfile(filepath=str((TMP if 'BAKE_DIR' in os.environ else CACHE) / f"{WHO}.blend"), compress=True); log("exported", dst.stat().st_size / 1e6, "MB")

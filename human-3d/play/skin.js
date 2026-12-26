@@ -38,7 +38,8 @@ function measure(geo, near) {
   // how open: a coarse block model of the skin and of what is near it, looked through in 16 directions
   const B = .006, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < n * 3; i++) { lo[i % 3] = min(lo[i % 3], p[i]); hi[i % 3] = max(hi[i % 3], p[i]); } const G = lo.map((v, i) => ceil((hi[i] - v) / B) + 5), cell = (x, y, z) => { const a = floor((x - lo[0]) / B) + 2, b = floor((y - lo[1]) / B) + 2, c = floor((z - lo[2]) / B) + 2; return a < 0 || b < 0 || c < 0 || a >= G[0] || b >= G[1] || c >= G[2] ? -1 : (a * G[1] + b) * G[2] + c; };
   const vox = new Uint8Array(G[0] * G[1] * G[2]), fill = (A, I, most) => { const m = I ? I.count : A.count, X = i => A.getX(I ? I.getX(i) : i), Y = i => A.getY(I ? I.getX(i) : i), Z = i => A.getZ(I ? I.getX(i) : i); for (let t = 0; t < m; t += most < 3 ? 6 : 3) { const x = X(t), y = Y(t), z = Z(t), ax = X(t + 1) - x, ay = Y(t + 1) - y, az = Z(t + 1) - z, bx = X(t + 2) - x, by = Y(t + 2) - y, bz = Z(t + 2) - z, h = min(most, max(1, ceil(max(Math.hypot(ax, ay, az), Math.hypot(bx, by, bz)) / B))); for (let i = 0; i <= h; i++) for (let j = 0; j <= h - i; j++) { const c = cell(x + (ax * i + bx * j) / h, y + (ay * i + by * j) / h, z + (az * i + bz * j) / h); if (c >= 0) vox[c] = 1; } } };
-  fill(P, ix, 8); for (const g of near) { g.boundingBox ?? g.computeBoundingBox(); if (['x', 'y', 'z'].some((a, i) => g.boundingBox.min[a] > hi[i] + .1 || g.boundingBox.max[a] < lo[i] - .1)) continue; fill(g.attributes.position, g.index, g.index?.count > 1e5 ? 2 : 24); const s = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere), c = s.center, A = g.attributes.position; if (s.radius < .025) for (let i = 0; i < A.count; i += 3) for (const f of [.2, .5, .75]) { const v = cell(c.x + (A.getX(i) - c.x) * f, c.y + (A.getY(i) - c.y) * f, c.z + (A.getZ(i) - c.z) * f); if (v >= 0) vox[v] = 1; } }   // eyeballs are solid
+  fill(P, ix, 8); { const eyes = near.filter(g => (g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere)).radius < .025); if (eyes.length) deep(geo, p, q, weld, eyes, vox, G, lo, B, cell, fill, E); }
+  for (const g of near) { g.boundingBox ?? g.computeBoundingBox(); if (['x', 'y', 'z'].some((a, i) => g.boundingBox.min[a] > hi[i] + .1 || g.boundingBox.max[a] < lo[i] - .1)) continue; fill(g.attributes.position, g.index, g.index?.count > 1e5 ? 2 : 24); const s = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere), c = s.center, A = g.attributes.position; if (s.radius < .025) for (let i = 0; i < A.count; i += 3) for (const f of [.2, .5, .75]) { const v = cell(c.x + (A.getX(i) - c.x) * f, c.y + (A.getY(i) - c.y) * f, c.z + (A.getZ(i) - c.z) * f); if (v >= 0) vox[v] = 1; } }   // eyeballs are solid
   const D = []; for (let i = 0; i < 16; i++) { const y = 1 - (i + .5) / 8, r = sqrt(1 - y * y), a = i * 2.399963; D.push([Math.cos(a) * r, y, Math.sin(a) * r]); } const step = [.8, 1.7, 2.6, 3.8, 5.4, 7.6, 10.5, 14.5, 20].map(v => v * B), open = new Float32Array(n);
   for (let i = 0; i < n; i++) { if (weld[i] !== i) continue; const o = i * 3, x = p[o] + q[o] * B * .9, y = p[o + 1] + q[o + 1] * B * .9, z = p[o + 2] + q[o + 2] * B * .9; let w = 0, f = 0; for (const d of D) { const c = d[0] * q[o] + d[1] * q[o + 1] + d[2] * q[o + 2]; if (c < .15) continue; w += c; let h = 1; for (let e = 0; e < 9; e++) { const r = step[e], b = cell(x + d[0] * r, y + d[1] * r, z + d[2] * r); if (b >= 0 && vox[b]) { h = .08 + .05 * e; break; } } f += c * h; } open[i] = w ? f / w : 1; }
   blur(open, 2);
@@ -47,6 +48,13 @@ function measure(geo, near) {
   const thin = new Float32Array(n); { const S = .009, W = G.map((v, i) => ceil((hi[i] - lo[i]) / S) + 1), head = new Int32Array(W[0] * W[1] * W[2]).fill(-1), next = new Int32Array(n), at = (i, a) => floor((p[i * 3 + a] - lo[a]) / S); for (let i = 0; i < n; i++) if (weld[i] === i) { const c = (at(i, 0) * W[1] + at(i, 1)) * W[2] + at(i, 2); next[i] = head[c]; head[c] = i; }
     for (let i = 0; i < n; i++) { if (weld[i] !== i || open[i] < .2) continue; const o = i * 3, X = p[o], Y = p[o + 1], Z = p[o + 2], x = q[o], y = q[o + 1], z = q[o + 2], ci = floor((X - x * S - lo[0]) / S), cj = floor((Y - y * S - lo[1]) / S), cl = floor((Z - z * S - lo[2]) / S); let best = .018, far = -1; for (let a = max(0, ci - 1); a <= min(W[0] - 1, ci + 1); a++) for (let b = max(0, cj - 1); b <= min(W[1] - 1, cj + 1); b++) for (let c = max(0, cl - 1); c <= min(W[2] - 1, cl + 1); c++) for (let j = head[(a * W[1] + b) * W[2] + c]; j >= 0; j = next[j]) { const r = j * 3; if (q[r] * x + q[r + 1] * y + q[r + 2] * z > -.35) continue; const dx = X - p[r], dy = Y - p[r + 1], dz = Z - p[r + 2], h = dx * x + dy * y + dz * z; if (h < 4e-4) continue; const t = (dx * dx + dy * dy + dz * dz) / h; if (t < best) { best = t; far = j; } } thin[i] = clamp(1 - (best - .002) / .016, 0, 1) * (far < 0 || best > .0175 ? 0 : clamp(outside(far) * 4 - 1, 0, 1)); } blur(thin, 5); }
   const out = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const w = weld[i], o = i * 4; out[o] = 255 * clamp(.5 + k[w] / 320, 0, 1); out[o + 1] = 255 * thin[w]; out[o + 2] = 255 * clamp(open[w], 0, 1); out[o + 3] = 255 * clamp((dens[i] + 5) / 10, 0, 1); } geo.setAttribute('aSkin', new THREE.BufferAttribute(out, 4, true));
+}
+// aDeep: 1 on the walls of the mouth, of the nostrils and behind the eyeballs, where no air from outside gets to. Seen exactly from their edge they have no depth to rely on and came through the face as single dark dots
+function deep(geo, p, q, weld, eyes, vox, G, lo, B, cell, fill, E) {
+  const n = weld.length, w = vox.slice(), air = new Uint8Array(w.length), at = c => vox[c]; for (const g of eyes) { const A = g.attributes.position, c = g.boundingSphere.center; for (let i = 0; i < A.count; i++) for (const f of [1, .85, .7, .5, .3, 0]) { const v = cell(c.x + (A.getX(i) - c.x) * f, c.y + (A.getY(i) - c.y) * f, c.z + (A.getZ(i) - c.z) * f); if (v >= 0) w[v] = 1; } }
+  const sy = G[2], sx = G[1] * G[2], stack = new Int32Array(w.length); let top = 0; const go = c => { if (!w[c] && !air[c]) { air[c] = 1; stack[top++] = c; } }; go(0); while (top) { const c = stack[--top], z = c % sy, y = (c / sy | 0) % G[1], x = c / sx | 0; if (z) go(c - 1); if (z < sy - 1) go(c + 1); if (y) go(c - sy); if (y < G[1] - 1) go(c + sy); if (x) go(c - sx); if (x < G[0] - 1) go(c + sx); }
+  const d = new Uint8Array(n), k = new Uint8Array(n); for (let i = 0; i < n; i++) { if (weld[i] !== i) continue; const o = i * 3; for (const r of [.9, 1.6, 2.4]) { const c = cell(p[o] + q[o] * B * r, p[o + 1] + q[o + 1] * B * r, p[o + 2] + q[o + 2] * B * r); if (c < 0) break; if (w[c]) continue; d[i] = air[c] ? 0 : 1; break; } }
+  k.set(d); for (let e = 0; e < E.length; e += 2) { const i = E[e], j = E[e + 1]; if (!d[i]) k[j] = 0; if (!d[j]) k[i] = 0; } const out = new Uint8Array(n * 4); for (let i = 0; i < n; i++) out[i * 4] = 255 * k[weld[i]]; geo.setAttribute('aDeep', new THREE.BufferAttribute(out, 4, true));
 }
 // which channels of the map carry anything (exporters fill unused ones with 255 or 0), and how rough it is on the whole
 function survey(tex) { const r = { v: [false, false, false], rough: 1 }, im = tex?.image; if (!im) return r; try { const c = new OffscreenCanvas(64, 64).getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, 64, 64); const d = c.getImageData(0, 0, 64, 64).data; for (let k = 0; k < 3; k++) { let a = 255, b = 0, t = 0; for (let i = k; i < d.length; i += 4) { a = min(a, d[i]); b = max(b, d[i]); t += d[i]; } r.v[k] = b - a > 24; if (k === 1) r.rough = t / 4096 / 255; } } catch { /* a picture that cannot be read counts as empty */ } return r; }
@@ -70,17 +78,18 @@ const LIGHT = `
 #define SKSKY .45
 #endif
 float skD(float a2,float nh){float d=nh*nh*(a2-1.)+1.;return RECIPROCAL_PI*a2/(d*d);}
+float skLit=0.;   // how much sun a place gets
 void RE_Direct_Skin(const in IncidentLight dl,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cN,const in PhysicalMaterial m,inout ReflectedLight R){
   vec3 L=dl.direction;float nl=dot(N,L),gl=dot(skN,L);
   vec3 u=mix(vec3(nl),vec3(gl),vec3(.78,.42,.15)),t=clamp(u+skH,vec3(0.),2.*skH),d=t*t/(4.*skH)+max(u-skH,0.);
   vec3 sh=skS*(vec3(1.32,1.,.72)+vec3(-.32,0.,.28)*skS);
-  vec3 E=d*sh+skT*(uGlow*skB*smoothstep(.25,-.5,gl));
+  vec3 E=d*sh+skT*(uGlow*skB*smoothstep(.25,-.5,gl));if(dl.color.r+dl.color.g>.2)skLit=max(skLit,smoothstep(.02,.35,d.y*sh.y));
   E+=uSheen*.10*pow(1.-skNV,3.)*clamp(gl+.35,0.,1.)*skS;
   R.directDiffuse+=dl.color*E*BRDF_Lambert(m.diffuseColor);
   nl=clamp(dot(skF,L),0.,1.)*clamp(gl*5.+.35,0.,1.);if(nl*skS<=0.)return;
   vec3 H=normalize(L+V);float nh=clamp(dot(skF,H),0.,1.),f=1.-clamp(dot(V,H),0.,1.),f2=f*f,a=m.roughness*m.roughness,b=skR2*skR2;
   float q=mix(.24,.6,skNail),s=(.028+.80*f2*f2*f)*mix(skD(a*a,nh),skD(b*b,nh),q)*V_GGX_SmithCorrelated(mix(a,b,q),nl,skNV);
-  R.directSpecular+=dl.color*(nl*skS*s*(.25+.75*skO));
+  R.directSpecular+=dl.color*(nl*skS*s*(.25+.75*skO)*smoothstep(.006,.085,dot(m.diffuseColor,vec3(.3,.5,.2))));
 }
 void RE_IndirectSpecular_Skin(const in vec3 radiance,const in vec3 irr,const in vec3 cr,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cN,const in PhysicalMaterial m,inout ReflectedLight R){
   vec3 E=mix(irr,dot(irr,vec3(.2126,.7152,.0722))*SKWARM,SKW);   // blue light from the sky does not make skin violet: it comes back warmed
@@ -88,7 +97,7 @@ void RE_IndirectSpecular_Skin(const in vec3 radiance,const in vec3 irr,const in 
   if(skT.r>.02)E+=getIBLIrradiance(-skN)*skT*(uGlow*.8);
 #endif
   vec3 ao=skO/(1.-(1.-skO)*min(m.diffuseColor*.95,vec3(.62)));   // light that bounces inside a crease comes back redder
-  vec2 ab=DFGApprox(N,V,m.roughness);float so=min(1.,skO*skO*1.15);
+  vec2 ab=DFGApprox(N,V,m.roughness);float so=min(1.,skO*skO*1.15)*smoothstep(.006,.085,dot(m.diffuseColor,vec3(.3,.5,.2)));   // the dark inside a nostril or between the lips has no shine
   float s=.028*ab.x+.62*ab.y;
   vec3 G=radiance*s;G=mix(G,dot(G,vec3(.2126,.7152,.0722))*vec3(1.05,1.,.94),SKSKY);   // a blue sky reflected in warm skin must not read as violet
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV ) && !defined( SKIN_LITE )
@@ -205,7 +214,7 @@ if(uSmile>.02){ vec2 q=skSmile(vRest,vCur);float sz=smoothstep(1.05,.35,max(leng
 const put = (s, a, b) => { if (!s.includes(a)) console.warn('skin.js: not found', a.slice(0, 60)); return s.replace(a, () => b); };
 function living(s) {   // game.js keeps this text as part of the program's key: everything that differs between people is a define or a uniform
   const m = this, d = m.userData.skin; Object.assign(s.uniforms, d); let v = s.vertexShader, f = s.fragmentShader;
-  v = put(v, '#include <common>', '#include <common>\nattribute vec4 aSkin;varying vec4 vSkin;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvSkin=aSkin;');
+  v = put(v, '#include <common>', '#include <common>\nattribute vec4 aSkin;varying vec4 vSkin;' + (d.deep.value ? 'attribute vec4 aDeep;varying float vDeep;' : '')); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvSkin=aSkin;' + (d.deep.value ? 'vDeep=aDeep.x;' : ''));
   if (m.defines.SKIN_SMILE) { v = put(v, '#include <common>', '#include <common>\nvarying vec3 vRest,vCur,vLidX,vLidY,vLidZ;'); v = put(v, '#include <uv_vertex>', '#include <uv_vertex>\nvRest=position*1e3;'); v = put(v, '#include <skinning_vertex>', 'vCur=transformed*1e3;\n#include <skinning_vertex>'); v = put(v, '#include <common>', '#include <common>\nuniform float uSmile,uShut;'); v = put(v, '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
 #ifdef USE_SKINNING
 mat3 skW=mat3(modelMatrix)*mat3(skinMatrix);vLidX=skW[0];vLidY=skW[1];vLidZ=skW[2];   // the unfolded lid catches the light as the face does, not the open sky
@@ -226,6 +235,12 @@ if(uShut>.01){ float r=min(1.,uShut*1.3)*skLid(vRest),q=max(skLidQ(vCur),r*.8),l
 #endif`).replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); skS = skB = 1.;'); f = put(f, '#include <lights_fragment_begin>', b);
   if (m.defines.SKIN_SMILE) f = put(f, '#include <lights_fragment_maps>', 'vec3 skUp=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;\n#include <lights_fragment_maps>');   // his cheeks: sky above and bright ground below must not draw a dark patch where the surface tips over
   f = f.replace('#include <lights_fragment_maps>', () => C.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( normalize( skN + ( geometryNormal - skN ) * uSoft + geometryViewDir * ( 1.25 * ( 1. - skO ) )' + (m.defines.SKIN_SMILE ? ' - skUp * ( .38 * dot( skN, skUp ) )' : '') + ' ) );'));   // light from all around arrives through a blurred surface; inside a hollow it comes in from where we look in
+  f = put(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 v=normalize(vViewPosition);float a=dot(normal,v);if(faceDirection<0.&&a<.45){normal=-normal;a=-a;}if(a<.03)normal=normalize(normal+v*(.03-a));nonPerturbedNormal=normal; }');   // right at an outline a sliver of the far side shows for a pixel: turned round it would look away from the light and stand as a dark dot along the nose
+  if (d.deep.value) f = put(f, '#include <clearcoat_normal_fragment_begin>', '{ vec3 e=cross(dFdx(vViewPosition),dFdy(vViewPosition));if(vDeep>.4&&abs(dot(e,vViewPosition))<mix(.34,.10,smoothstep(.15,.5,uGrin))*length(e)*length(vViewPosition))discard; }\n#include <clearcoat_normal_fragment_begin>');
+  if (d.deep.value) f = put(f, '#include <common>', '#include <common>\nuniform float uGrin;varying float vDeep;');
+  // at an outline the middle of a pixel can lie outside the triangle: read there, light, shadow and picture belong to nothing and left a dotted line along nose and cheek
+  for (const n of ['normal_pars', 'shadowmap_pars', 'uv_pars']) { v = v.replace(`#include <${n}_vertex>`, () => C[n + '_vertex']); f = f.replace(`#include <${n}_fragment>`, () => C[n + '_fragment']); }
+  const mid = /\b(centroid )?varying (vec[234]|float) (vNormal|vViewPosition|vSkin|vDeep|vRest|vDirectionalShadowCoord|v\w*Uv)\b/g, inmid = (_, c, t, n) => `centroid varying ${t} ${n}`; v = v.replace(mid, inmid); f = f.replace(mid, inmid);
   s.vertexShader = v; s.fragmentShader = f;
 }
 
@@ -235,11 +250,11 @@ function around(mesh) { const L = []; let r = mesh; while (r.parent && !r.parent
 const keep = (m, k, value) => Object.defineProperty(m.userData, k, { value, enumerable: false, configurable: true });   // material.clone() turns userData into text
 export function skin(m, { env = null, mesh = null, near = null, lite = phone(), outside = null, lines = true } = {}) {
   const grin = mesh?.morphTargetDictionary?.smile, lidc = mesh?.morphTargetDictionary?.shut; if (grin !== undefined && lines) m.defines = { ...m.defines, SKIN_SMILE: 1 };   // the lines of a smile are placed for his face
-  if (mesh && outside) mesh.onBeforeRender = () => { if (grin !== undefined) m.userData.skin.uSmile.value = min(1, mesh.morphTargetInfluences[grin] + .8 * (mesh.morphTargetInfluences[mesh.morphTargetDictionary.smileclosed] ?? 0)); if (lidc !== undefined) m.userData.skin.uShut.value = mesh.morphTargetInfluences[lidc]; m.envMapIntensity = SKIN.room * (m.userData.tune?.room ?? 1) + (SKIN.shade * (m.userData.tune?.shade ?? 1) - SKIN.room * (m.userData.tune?.room ?? 1)) * outside(); };   // under the open sky the sun must lead: there the light from all around is held back, so that the shaded side of a face stays shaded
+  if (mesh && outside) mesh.onBeforeRender = () => { if (grin !== undefined) m.userData.skin.uGrin.value = m.userData.skin.uSmile.value = min(1, mesh.morphTargetInfluences[grin] + .8 * (mesh.morphTargetInfluences[mesh.morphTargetDictionary.smileclosed] ?? 0)); if (lidc !== undefined) m.userData.skin.uShut.value = mesh.morphTargetInfluences[lidc]; m.envMapIntensity = SKIN.room * (m.userData.tune?.room ?? 1) + (SKIN.shade * (m.userData.tune?.shade ?? 1) - SKIN.room * (m.userData.tune?.room ?? 1)) * outside(); };   // under the open sky the sun must lead: there the light from all around is held back, so that the shaded side of a face stays shaded
   if (env) m.envMap = env; const map = survey(m.roughnessMap), has = map.v, g = mesh?.geometry; if (g?.attributes.normal) measure(g, near ?? around(mesh));
   if (has[0]) m.aoMap = null;   // the same picture: read once
   m.metalness = 0; m.roughness = 1; { const k = /hand/.test(m.name) ? SKIN.hands : SKIN.relief; m.normalScale.set(k, -k); } m.defines = { ...m.defines, SKIN: 1 }; const D = m.defines; if (g?.attributes.aSkin) D.SKIN_MESH = 1; if (has[2]) D.SKIN_THIN = 1; if (has[0]) D.SKIN_OCC = 1; if (lite) D.SKIN_LITE = 1; if (m.normalMap) D.SKIN_MICRO = 1;
-  keep(m, 'skin', { uSmile: { value: 0 }, uShut: { value: 0 }, uSpread: { value: SKIN.spread }, uMicro: SKIN.micro, uGlow: SKIN.glow, uSheen: SKIN.sheen, uSoft: SKIN.soft, uGrain: SKIN.grain, uGloss: SKIN.gloss, uSpark: SKIN.spark, uEase: { value: 1 }, uOpen: { value: 0 }, tPores: { value: m.normalMap ? pores() : null }, uRough: { value: m.roughnessMap ? new THREE.Vector2(map.rough > .78 ? .60 : 1, 0) : new THREE.Vector2(0, .46) } });
+  keep(m, 'skin', { deep: { value: !!g?.attributes.aDeep }, uGrin: { value: 0 }, uSmile: { value: 0 }, uShut: { value: 0 }, uSpread: { value: SKIN.spread }, uMicro: SKIN.micro, uGlow: SKIN.glow, uSheen: SKIN.sheen, uSoft: SKIN.soft, uGrain: SKIN.grain, uGloss: SKIN.gloss, uSpark: SKIN.spark, uEase: { value: 1 }, uOpen: { value: 0 }, tPores: { value: m.normalMap ? pores() : null }, uRough: { value: m.roughnessMap ? new THREE.Vector2(map.rough > .78 ? .60 : 1, 0) : new THREE.Vector2(0, .46) } });
   m.onBeforeCompile = living; m.customProgramCacheKey = () => 'skin'; m.needsUpdate = true; return m;
 }
 
