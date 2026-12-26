@@ -21,7 +21,7 @@ export function createInput(el) {
   el.addEventListener('pointerdown', e => {
     el.focus(); down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: 0, locked: document.pointerLockElement === el };
     if (e.pointerType === 'mouse') { drag = true; device = 'keys'; }
-    else { device = 'touch'; two = touches.size === 1 ? { t: performance.now(), far: 0 } : null; const left = e.clientX < innerWidth / 2 && !stick; touches.set(e.pointerId, { x: e.clientX, y: e.clientY, left }); if (left) stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; }
+    else { device = 'touch'; two = touches.size === 1 ? { t: performance.now(), far: 0 } : null; const left = e.clientX < innerWidth / 2 && !stick; touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, left }); if (left) stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; }
     try { el.setPointerCapture(e.pointerId); } catch {}
   });
   el.addEventListener('pointermove', e => {
@@ -37,6 +37,16 @@ export function createInput(el) {
   });
   const up = e => { if (two && touches.has(e.pointerId)) { if (e.type === 'pointerup' && performance.now() - two.t < 320 && two.far < 24) { if (touches.size === 1) { press.add('view'); two = null; } down = null; } else two = null; } if (down?.id === e.pointerId) { if (e.type === 'pointerup' && performance.now() - down.t < 320 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 14 && down.far < 26) taps.push(down.locked ? { x: 0, y: 0 } : ndc(e.clientX, e.clientY)); down = null; } drag = false; if (stick?.id === e.pointerId) stick = null; touches.delete(e.pointerId); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('contextmenu', e => e.preventDefault());
+  // A phone does not always tell when a finger has left (text selection, a system gesture, a call). A walking thumb that never ends would turn every later touch into looking:
+  // so with each touch the fingers known here are held against those really on the glass, and what is not there any more is let go, for the fight as well
+  const letGo = on => {
+    const lost = new Map(touches); for (const f of on) { let k = null, d = 60; for (const [id, t] of lost) { const q = Math.hypot(f.clientX - t.x, f.clientY - t.y); if (q <= d) { d = q; k = id; } } lost.delete(k); }   // each real finger stands for one, the nearest, at a tie the newest
+    const thumb = !!stick; for (const id of lost.keys()) el.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch' }));
+    if (thumb && !stick) for (const [id, t] of touches) if (!stick && t.x0 < innerWidth / 2) { t.left = true; stick = { id, ox: t.x, oy: t.y, x: 0, y: 0 }; }   // the thumb that has just come down takes over the walking
+  };
+  for (const n of ['touchstart', 'touchend', 'touchcancel']) addEventListener(n, e => letGo([...e.touches]), { capture: true, passive: true });
+  addEventListener('blur', () => letGo([])); document.addEventListener('visibilitychange', () => letGo([]));
+  el.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); for (const n of ['gesturestart', 'selectstart', 'contextmenu', 'dragstart']) document.addEventListener(n, e => e.preventDefault());   // nothing on the page is ever selected, dragged, magnified or zoomed: the thumbs belong to the game
   const dead = (x, y, d = .16) => { const m = Math.hypot(x, y); if (m < d) return [0, 0]; const k = Math.min(1, (m - d) / (1 - d - .04)) / m; return [x * k, y * k]; };
   const api = {
     lock: true,   // may the mouse be captured? (off while choices are on screen)

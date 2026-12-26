@@ -15,7 +15,10 @@ const css = `
 #ui .mark span:not(:empty){padding:1px 10px 2px;border-radius:4px;background:#1a100a80}
 #ui .mark i{width:10px;height:10px;border-radius:50%;background:#ffe9c8;box-shadow:0 0 12px 3px #ffb35c}
 #lids{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-@media (prefers-reduced-motion:reduce){#ui *{transition:none}}`;
+#eye{position:fixed;z-index:2;left:max(8px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 52px);width:44px;height:44px;padding:10px;border:0;border-radius:50%;background:#1a100a55;color:#fff6ea;opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s;cursor:pointer;touch-action:manipulation}
+#eye.on{opacity:.6;visibility:visible}#eye.on:active,#eye.on:focus-visible{opacity:1}
+#eye svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#eye .e,#eye.out .p{display:none}#eye.out .e{display:inline}
+@media (prefers-reduced-motion:reduce){#ui *,#eye{transition:none}}`;
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
 export function createUI(input) {
@@ -24,6 +27,9 @@ export function createUI(input) {
   const lids = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); lids.id = 'lids'; lids.setAttribute('viewBox', '0 0 100 100'); lids.setAttribute('preserveAspectRatio', 'none'); lids.setAttribute('aria-hidden', 'true');
   lids.innerHTML = '<defs><filter id="lf" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs><path fill="#120604" filter="url(#lf)"/><path fill="#120604" filter="url(#lf)"/>'; document.body.append(lids, ui);
   const say = ui.querySelector('.say'), pick = ui.querySelector('.pick'), mark = ui.querySelector('.mark'), label = mark.querySelector('span'), [top, bot] = lids.querySelectorAll('path');
+  // for thumbs: change between one's own eyes and the view from behind. It shows what a tap leads to
+  const eye = Object.assign(document.createElement('button'), { id: 'eye', type: 'button', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="e"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></g><g class="p"><circle cx="12" cy="6.2" r="3.2"/><path d="M5.5 20.5v-2.7a5.3 5.3 0 0 1 5.3-5.3h2.4a5.3 5.3 0 0 1 5.3 5.3v2.7"/></g></svg>' }); document.body.append(eye); let turn = false, seen = '';
+  eye.onclick = () => { turn = true; eye.blur(); };
   let left = 0, queue = [], choice = null;
   const show = q => { say.innerHTML = (q.who ? `<b>${esc(q.who)}</b> ` : '') + esc(q.text); say.classList.add('on'); left = q.ms / 1000; now = q; }; let now = null;
   const api = {
@@ -42,7 +48,9 @@ export function createUI(input) {
     lids(k) { lids.style.display = k >= 1 ? 'none' : ''; if (k >= 1) return; const c = 50 + 4, a = k * 62, e = k * 30; top.setAttribute('d', `M-20,-30H120V${c - e}Q50,${c - a * 1.45} -20,${c - e}Z`); bot.setAttribute('d', `M-20,130H120V${c - 1 + e * .8}Q50,${c - 1 + a * 1.15} -20,${c - 1 + e * .8}Z`); },
     // the mark on whatever can be touched: screen px, or null to hide
     mark(x, y, text) { if (x == null) { mark.classList.remove('on'); return; } mark.classList.add('on'); mark.style.transform = `translate(${x}px,${y}px) translate(-50%,-5px)`; if (label.textContent !== text) label.textContent = text ?? ''; },
+    eye(on, first) { const k = (on ? 'on' : '') + (first ? '' : ' out'); if (k === seen) return; seen = k; eye.className = k; eye.setAttribute('aria-label', first ? 'See them from behind' : 'See through your own eyes'); },
     update(dt, press) {
+      if (turn) { turn = false; press.add('view'); }
       if (now && !now.keep && (left -= dt) <= 0) { const q = now; now = null; q.done(); if (queue.length) show(queue.shift()); else if (!now) say.classList.remove('on'); }
       if (choice) { choice.age += dt; if (press.has('up') || press.has('left')) choice.set(choice.at() - 1); if (press.has('down') || press.has('right')) choice.set(choice.at() + 1); for (const [i, c] of ['c1', 'c2', 'c3'].entries()) if (press.has(c) && i < choice.n) return choice.end(i); if (press.has('ok') && choice.age > .35) choice.end(choice.at()); }
       else if (now && !now.keep && left > .3 && press.has('ok')) left = .05;   // skip ahead
