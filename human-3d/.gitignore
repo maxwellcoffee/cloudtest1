@@ -1,0 +1,6 @@
+.cache/
+__pycache__/
+
+# the two playable people: rebuilt with the commands in README.md, kept out of the public repository. The dog may go in
+play/*.glb
+!play/dog.glb

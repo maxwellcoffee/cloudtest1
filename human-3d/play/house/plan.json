@@ -1,0 +1,41 @@
+{
+ "about": "House-local metres. x to the east, z to the SOUTH, y up (three.js axes seen from above: x right, z down). y=0 is the living-room carpet.",
+ "wall": 0.14, "raise": 0.16,
+ "rooms": {
+  "living":   {"x0": 0.0,   "z0": -4.6, "x1": 6.6,  "z1": 3.4, "y": 0.0,  "ceil": 2.5,  "floor": "carpet"},
+  "movement": {"x0": -5.0,  "z0": -5.0, "x1": 0.0,  "z1": 0.6, "y": 0.16, "ceil": 2.95, "floor": "plank"},
+  "dining":   {"x0": -2.9,  "z0": 0.6,  "x1": 0.0,  "z1": 5.6, "y": 0.16, "ceil": 2.95, "floor": "plank"},
+  "kitchen":  {"x0": -5.0,  "z0": 0.6,  "x1": -2.9, "z1": 5.6, "y": 0.16, "ceil": 2.95, "floor": "plank"},
+  "hall":     {"x0": -7.6,  "z0": -1.6, "x1": -5.0, "z1": 0.6, "y": 0.16, "ceil": 2.4,  "floor": "plank"},
+  "bathroom": {"x0": -10.9, "z0": -1.6, "x1": -7.6, "z1": 0.6, "y": 0.16, "ceil": 2.4,  "floor": "plank"},
+  "office":   {"x0": -9.6,  "z0": 0.6,  "x1": -5.0, "z1": 5.0, "y": 0.16, "ceil": 2.4,  "floor": "carpet"},
+  "bedroom":  {"x0": -9.4,  "z0": -7.0, "x1": -5.0, "z1": -1.6,"y": 0.16, "ceil": 2.4,  "floor": "carpet"}
+ },
+ "steps": [ {"x0": 0.0, "z0": -4.45, "x1": 0.75, "z1": -0.95, "y": 0.16}, {"x0": 0.0, "z0": 0.35, "x1": 0.6, "z1": 1.55, "y": 0.16} ],
+ "walls": [
+  {"id": "livN", "a": [0, -4.6],   "b": [6.6, -4.6],  "top": 2.5,  "open": [{"kind": "window", "id": "w_livN", "s": 1.2, "e": 3.2, "y0": 0.9, "y1": 2.1}]},
+  {"id": "livE", "a": [6.6, -4.6], "b": [6.6, 3.4],   "top": 2.5,  "open": [{"kind": "window", "id": "w_livE", "s": 2.4, "e": 4.8, "y0": 0.95, "y1": 2.1}, {"kind": "door", "id": "d_front", "s": 5.8, "e": 6.7, "y0": 0, "y1": 2.05}]},
+  {"id": "livS", "a": [0, 3.4],    "b": [6.6, 3.4],   "top": 2.5,  "open": [{"kind": "window", "id": "w_livS", "s": 2.2, "e": 4.4, "y0": 1.0, "y1": 2.1}]},
+  {"id": "mid",  "a": [0, -5.0],   "b": [0, 5.6],     "top": 2.95, "open": [{"kind": "open", "id": "o_wide", "s": 0.9, "e": 3.9, "y0": 0.16, "y1": 2.4}, {"kind": "open", "id": "o_din", "s": 5.5, "e": 6.4, "y0": 0.16, "y1": 2.2}]},
+  {"id": "longN","a": [-5, -5.0],  "b": [0, -5.0],    "top": 2.95, "open": [{"kind": "window", "id": "w_longN", "s": 1.6, "e": 3.4, "y0": 1.45, "y1": 2.35}]},
+  {"id": "longS","a": [-5, 5.6],   "b": [0, 5.6],     "top": 2.95, "open": [{"kind": "window", "id": "w_longS", "s": 2.3, "e": 3.7, "y0": 1.3, "y1": 2.3}]},
+  {"id": "west", "a": [-5, -7.0],  "b": [-5, 5.6],    "top": 2.95, "open": [{"kind": "window", "id": "w_bedE", "s": 0.4, "e": 1.6, "y0": 1.15, "y1": 2.2}, {"kind": "open", "id": "d_hall", "s": 5.65, "e": 6.55, "y0": 0.16, "y1": 2.2}]},
+  {"id": "hallN","a": [-10.9, -1.6],"b": [-5, -1.6],  "top": 2.4,  "open": [{"kind": "open", "id": "d_bed", "s": 3.55, "e": 4.4, "y0": 0.16, "y1": 2.2}]},
+  {"id": "hallS","a": [-10.9, 0.6], "b": [-5, 0.6],   "top": 2.4,  "open": [{"kind": "open", "id": "d_office", "s": 3.45, "e": 4.3, "y0": 0.16, "y1": 2.2}]},
+  {"id": "hallW","a": [-7.6, -1.6], "b": [-7.6, 0.6], "top": 2.4,  "open": [{"kind": "open", "id": "d_bath", "s": 0.1, "e": 0.9, "y0": 0.16, "y1": 2.2}]},
+  {"id": "bathW","a": [-10.9, -1.6],"b": [-10.9, 0.6],"top": 2.4,  "open": [{"kind": "window", "id": "w_bath", "s": 0.7, "e": 1.7, "y0": 1.6, "y1": 2.2}]},
+  {"id": "bedN", "a": [-9.4, -7.0], "b": [-5, -7.0],  "top": 2.4,  "open": [{"kind": "window", "id": "w_bedN", "s": 0.8, "e": 3.2, "y0": 1.15, "y1": 2.2}]},
+  {"id": "bedW", "a": [-9.4, -7.0], "b": [-9.4, -1.6],"top": 2.4,  "open": []},
+  {"id": "offW", "a": [-9.6, 0.6],  "b": [-9.6, 5.0], "top": 2.4,  "open": []},
+  {"id": "offS", "a": [-9.6, 5.0],  "b": [-5, 5.0],   "top": 2.4,  "open": [{"kind": "window", "id": "w_offS", "s": 1.0, "e": 2.8, "y0": 1.35, "y1": 2.2}]}
+ ],
+ "closets": [ {"room": "bedroom", "x0": -6.35, "z0": -2.3, "x1": -5.07, "z1": -1.67, "opens": "north"} ],
+ "mirrors": [
+  {"id": "m_living",   "room": "living",   "at": [0.17, 1.08, -0.62],  "w": 0.86, "h": 2.0,  "yaw": 90,  "tilt": 3},
+  {"id": "m_movement", "room": "movement", "at": [-4.86, 1.02, -2.45], "w": 0.55, "h": 1.55, "yaw": 90,  "tilt": 3},
+  {"id": "m_bath",     "room": "bathroom", "at": [-8.75, 1.62, 0.50],  "w": 1.15, "h": 0.85, "yaw": 180, "tilt": 0},
+  {"id": "m_bed",      "room": "bedroom",  "at": [-5.16, 1.10, -3.35], "w": 0.5,  "h": 1.7,  "yaw": -90, "tilt": 3}
+ ],
+ "start": {"x": 0.90, "z": -0.62, "yaw": -90, "other": [1.32, -1.00]},
+ "outside": {"x": 8.4, "z": 1.65, "yaw": 90}
+}
