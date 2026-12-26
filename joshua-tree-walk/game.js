@@ -164,7 +164,8 @@ async function start(saved, fromKept = false) {
     i = { ...idle, ...i }; G.raw = i; G.time += dt; c.t += dt; ui.update(dt, i.press); const free = G.mode === 'walk' && !ui.choosing && !G.interact.busy; if (!free) i = { ...i, x: 0, y: 0, run: false }; if (ui.choosing) i.lookX = i.lookY = 0; if (G.mode === 'intro' && guided) i.lookX = i.lookY = 0;
     c.yaw = wrap(c.yaw + i.lookX); c.pitch = min(view.first > .5 ? .84 : 1.2, max(-1.0, c.pitch + i.lookY)); const inn = house.inside(G.me.pos), mag = hypot(i.x, i.y); world.indoors = !!house.roomAt(cam.position.x, cam.position.z);
     for (const w of pair) { w.wind = damp(w.wind ?? 1, house.inside(w.pos) ? 0 : 1, 3, dt); }
-    if (free && i.press.has('view')) { view.auto = false; view.want = view.want ? 0 : 1; } if (free && i.press.has('swap')) G.swap(); if (view.auto) view.want = inn ? 1 : 0; if (inn !== G.wasIn) { G.emit('room', inn ? house.roomAt(G.me.pos.x, G.me.pos.z) : null); view.auto = true; G.wasIn = inn; }
+    if (free && i.press.has('view')) { view.auto = false; view.mine = view.want = view.want ? 0 : 1; } if (free && i.press.has('swap')) G.swap(); if (view.auto) view.want = view.mine ?? (inn ? 1 : 0); ui.eye(i.device === 'touch' && G.mode === 'walk' && !ui.choosing, view.want);   // own eyes indoors, from behind outside, until somebody chooses: then that stays
+    if (inn !== G.wasIn) { G.emit('room', inn ? house.roomAt(G.me.pos.x, G.me.pos.z) : null); view.auto = true; G.wasIn = inn; }
     view.first = min(1, max(0, view.first + (view.want ? dt : -dt) / .7));
     wish.set(sin(c.yaw) * i.y - cos(c.yaw) * i.x, 0, cos(c.yaw) * i.y + sin(c.yaw) * i.x);
     if (view.first < .5 && mag > .1 && i.idleLook > 1.3) { const back = wrap(lead.yaw - c.yaw); if (abs(back) < 2.5) c.yaw = wrap(c.yaw + back * (1 - exp(-1.05 * dt))); c.pitch = damp(c.pitch, .10, .6, dt); }
