@@ -44,7 +44,7 @@ Two people walk a Joshua Tree style desert together in the browser. One controll
 | Look | right stick | drag, or click to capture the mouse | drag on the right half |
 | Jog | A, B, RB, R2 or stick click | Shift or Space | push the drag further |
 
-- `play/him.glb` and `play/her.glb` (and their light copies in `play/lite/`) are git-ignored: build them before serving `play/`, see below.
+- `play/him.glb` and `play/her.glb`: the two people, built as described below. Their light copies are in `play/lite/`.
 - `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also blinks, smiles, and simulates the long hair and sash. `play/skin.js`: light under the skin, pores, eyes.
 - `play/world.js`: terrain, sky, sun, footprints, wreck, ruins and collisions.
 - `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
