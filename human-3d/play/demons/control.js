@@ -21,7 +21,7 @@ export default { id: 'control', colour: [.85, .10, .08], create(_, gltf) {
   const u = uniforms({ uT: 0, uHot: .3, uHeal: 0, uPx: 600, uSlack: 0, uPluck: 0, uA: vecs(), uB: vecs() }), slot = keys.map(k => key[k]);
   const skin = lacquer(head, { clearcoat: 1, clearcoatRoughness: .09, envMapIntensity: 1, emissiveMap: null }); skin.emissive.setRGB(0, 0, 0);
   const eye = eyes[0].material.clone(); for (const e of eyes) { e.material = eye; e.castShadow = true; } head.castShadow = head.receiveShadow = true; eye.emissive.setRGB(1, .24, .02);
-  healing(eye, u.uHeal, 'control', '.043', '.066');
+  healing(eye, u.uHeal, .043, .066);
   dress(skin, 'demon-control', { uHeal: u.uHeal }, { common: 'varying vec3 vO;', begin_vertex: 'vO=position*.62;' }, { common: `varying vec3 vO;uniform float uHeal;float gHeal;${NOISE}`,
     map_fragment: `{float n=n3(vO*26.)*.6+n3(vO*70.)*.4;gHeal=smoothstep(n*.8+.02,n*.8+.12,uHeal);float rim=smoothstep(n*.8-.05,n*.8+.03,uHeal)*(1.-gHeal);vec2 q=vO.xz+vec2(-.02,.25)+.007*vec2(n3(vO*14.),n3(vO*14.+9.));float ring=.5+.5*sin(length(q)*640.+4.*n3(vec3(vO.x*20.,vO.y*5.,vO.z*20.))),fib=n3(vec3(vO.x*420.,vO.y*24.,vO.z*420.));float l=dot(diffuseColor.rgb,vec3(.4,.4,.2));vec3 honey=mix(vec3(.44,.205,.075),vec3(.62,.34,.14),ring*.45+fib*.55)*mix(.8,1.1,smoothstep(.02,.10,l));honey=mix(honey*vec3(.36,.29,.25),honey,smoothstep(.009,.026,l));diffuseColor.rgb=mix(diffuseColor.rgb,honey,gHeal*(1.-smoothstep(.35,.5,l)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.55,.36),rim*.7);}`,
     roughnessmap_fragment: 'roughnessFactor=mix(roughnessFactor,.50,gHeal);',

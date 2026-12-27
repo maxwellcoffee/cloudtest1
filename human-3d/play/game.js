@@ -13,10 +13,10 @@ import { coarser, thinner } from './plants.js';
 import { ROAD, running } from './lite.js';
 import { damp, wrap } from './num.js';
 const { sin, cos, PI, min, max, exp, abs, hypot } = Math, $ = id => document.getElementById(id);
-const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, TEST = location.hash.startsWith('#test'), fail = t => { if (dark) return; $('say').textContent = t; $('bar').parentElement?.remove(); };
+const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, TEST = location.hash.startsWith('#test'), fail = t => { if (dark) return; $('say').textContent = t; $('bar').parentElement?.remove(); const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Try again', onclick: () => location.reload() }); $('load').append(b); b.focus(); };
 const PLUGINS = ['moves', 'arms', 'audio', 'demons', 'fight', 'story', 'dog'];   // ./<name>.js, default export (G) => void | Promise. The sound listens in on moves and arms, so it follows them
 
-const KEEP = 'two-in-the-desert', kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? undefined; } catch { return undefined; } }, forget = () => { try { localStorage.removeItem(KEEP); } catch { } };
+const nap = ms => new Promise(r => setTimeout(r, ms)), KEEP = 'two-in-the-desert', kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? undefined; } catch { return undefined; } }, forget = () => { try { localStorage.removeItem(KEEP); } catch { } };
 
 // Every material is compiled anew when the number of lamps in the scene changes: a long stall at a doorway. So the renderer only ever sees LAMPS slots, and each frame the brightest lamps
 // that are really on lend them their light. Rooms and plug-ins use a PointLight as ever.
@@ -34,6 +34,8 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (dark)
   if (again_) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Start again', onclick: go_ }); veil.append(b); b.focus(); } else setTimeout(go_, 1200); });
 async function start(saved, fromKept = false) {
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return fail('This browser has 3D graphics turned off, so the house can’t be shown.'); }
+  // a phone builds one shader at a time, each in a moment of its own: whatever asks for several (a demon, the arena, the swords) stands in this line
+  if (ROAD.lite) { const all = renderer.compileAsync.bind(renderer); let line = Promise.resolve(); renderer.compileAsync = (root, eye, to) => root.isScene ? all(root, eye) : line = line.then(async () => { const L = []; root.traverse(o => { if (o.material) L.push(o); }); for (const o of L) { const P = renderer.info.programs, n = P.length; let done; try { done = all({ traverse: f => f(o), traverseVisible() { } }, eye, to); } catch { continue; } if (P.length === n) continue; await Promise.race([done, nap(3000)]); try { P[n]?.getUniforms(); } catch { } await nap(60); } }); }
   hand(renderer); eight(renderer.getContext()); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.18; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(46, 1, .04, 2600), world = (lend(scene, cam.position), createWorld(scene, renderer)), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const input = createInput(canvas), ui = createUI(input), subs = {}, ups = [];
@@ -44,11 +46,11 @@ async function start(saved, fromKept = false) {
     driveCam: null };   // (dt, input) => void takes the camera over
   G.interact = createInteract(G);
 
-  const got = {}, want = LITE ? { him: 2.4, her: 2, shell: 1.1, living_n: 1.2, living_s: .8 } : { him: 21, her: 15, shell: 4, living_n: 4, living_s: 4 }, all = Object.values(want).reduce((a, b) => a + b), bar = (id, k) => { got[id] = k * want[id]; $('bar').style.width = 95 * Object.values(got).reduce((a, b) => a + b, 0) / all + '%'; };
-  const load = id => loadModel(`${id}.glb`, k => bar(id, k));
+  const got = {}, want = LITE ? { him: 2.4, her: 2, shell: 1.1, living_n: 1.2, living_s: .8, rest: 6 } : { him: 21, her: 15, shell: 4, living_n: 4, living_s: 4 }, all = Object.values(want).reduce((a, b) => a + b), bar = (id, k) => { got[id] = k * want[id]; $('bar').style.width = 95 * Object.values(got).reduce((a, b) => a + b, 0) / all + '%'; };
+  const LOST = 'Max, Kuan Yin and their house didn’t arrive: their 3D models can’t be fetched right now.', load = id => loadModel(`${id}.glb`, k => bar(id, k));
   const house = G.house = await createHouse(G); world.resolve = house.resolve;
   if (!TEST) for (const p of ROAD.lite ? PLUGINS.slice(0, 3) : PLUGINS) import(`./${p}.js`).catch(() => {});
-  let glb; try { [glb] = await Promise.all([Promise.all([load('him'), load('her')]), ...PARTS.slice(0, 3).map(id => house.loadPart(id, k => bar(id, k)))]); } catch (e) { console.error(e); return fail('Max and Kuan Yin couldn’t be loaded. Check your connection and reload the page.'); }
+  let glb; try { [glb] = await Promise.all([Promise.all([load('him'), load('her')]), ...PARTS.slice(0, 3).map(id => house.loadPart(id, k => bar(id, k)))]); } catch (e) { console.error(e); return fail(LOST); } if (house.missing.length) return fail(LOST);
   const him = new Walker(glb[0], scene, world), kn = glb[1].scene.userData.sash ?? glb[1].parser.json.scenes[0].extras?.sash ?? [.035, -.16, .98];
   const linen = new THREE.Color(.46, .265, .250), end = (dx, h) => ({ bone: 'spine04', w: .042, h, color: linen, pins: [0, 1, 2, 3].map(i => V3(kn[0] + dx + i * .009 - .013, kn[2] - .012, -kn[1] + .008 + .004 * (i % 2))) });
   const her = new Walker(glb[1], scene, world, { cloths: [end(-.012, .40), end(.016, .33)] }), pair = [him, her]; him.name = 'Max'; her.name = 'Kuan Yin'; him.eye = 1.70; her.eye = 1.52; him.id = 'him'; her.id = 'her'; for (const w of pair) for (const t of w.locks?.pictures ?? []) renderer.initTexture(t);   // handed over now, or it would wait in memory for the first sunny face
@@ -93,7 +95,7 @@ async function start(saved, fromKept = false) {
   }
   function walkHome(dt, wish, run, yaw) {
     const me = G.me, o = G.other, M = mate, mag = hypot(wish.x, wish.z), a = wa.copy(wish).multiplyScalar(run ? .98 : .66), b = wb.set(0, 0, 0), dx = me.pos.x - o.pos.x, dz = me.pos.z - o.pos.z, d = hypot(dx, dz);
-    if (mag < .05 && G.view.first > .5) { const e = wrap(yaw - me.yaw); if (abs(e) > .5) me.yaw = wrap(me.yaw + e * (1 - exp(-3 * dt))); }
+    if (G.view.first > .5) { const low = max(0, min(1, G.c.pitch / .45)), e = wrap(yaw - me.yaw), most = 1.6 - 1.2 * low; if (mag < .05 && abs(e) > .5 - .42 * low) me.yaw = wrap(me.yaw + e * (1 - exp(-(3 + 7 * low) * dt))); if (low > .4 && abs(wrap(yaw - me.yaw)) > most) me.yaw = wrap(yaw - Math.sign(e) * most); }   // whoever looks down sees their own clothes: there the body comes along sooner
     nav.tick(me.pos); const L = nav.near(me.pos.x, me.pos.z), K = nav.near(o.pos.x, o.pos.z); M.t -= dt; if (L >= 0 && (M.t < 0 || L !== M.k && M.t < .38)) { M.k = L; M.t = .5; nav.spread(L, K); }
     if (!o.stay && !o.pin && !o.held) {
       const far = max(d * .9, K < 0 ? 1e9 : nav.dist[K]), hx = mag > .1 ? wish.x / mag : 0, hz = mag > .1 ? wish.z / mag : 0, fwd = -(dx * hx + dz * hz), lat = abs(dz * hx - dx * hz), seen = far < d * 1.25 + .3;
@@ -211,7 +213,8 @@ async function start(saved, fromKept = false) {
   // the day is kept every 20 s, after a healing, and whenever the page is put away
   let spot = null; const stood = () => { if (G.mode === 'walk' && !G.me.pin && !G.interact.busy) spot = { x: G.me.pos.x, z: G.me.pos.z, yaw: c.yaw, me: G.me.id }; return spot; }, snap = () => ({ ...(stood() ?? { x: G.me.pos.x, z: G.me.pos.z, yaw: G.me.yaw, me: G.me.id }), more: G.save?.() });
   const keep = G.keep = () => { if (G.story?.begun && spot) try { localStorage.setItem(KEEP, JSON.stringify(snap())); } catch { } }; self.claude?.hot?.snapshot?.(snap); if (!TEST) { setInterval(keep, 20000); addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); }); G.on('fight', what => { if (what === 'end') keep(); }); } G.saved = saved?.more;
-  const nap = ms => new Promise(r => setTimeout(r, ms)), plug = async (L = PLUGINS.slice(1)) => { for (const p of L) try { await (await import(`./${p}.js`)).default(G); } catch (err) { if (!/Failed to fetch|404|error loading/i.test(err.message)) console.error('plugin', p, err); } }, asked = {}, part = id => asked[id] ??= house.parts[id] ? Promise.resolve() : house.loadPart(id), place = house.near(G.me.pos.x, G.me.pos.z), rest = async () => { for (const id of place.ids) await part(id); G.emit('home'); };
+  const plug = async (L = PLUGINS.slice(1)) => { for (const p of L) try { await (await import(`./${p}.js`)).default(G); } catch (err) { if (!/Failed to fetch|404|error loading/i.test(err.message)) console.error('plugin', p, err); } }, asked = {}, part = id => asked[id] ??= house.parts[id] ? Promise.resolve() : house.loadPart(id), place = house.near(G.me.pos.x, G.me.pos.z), rest = async () => { for (const id of place.ids) await part(id); G.emit('home'); lacking(); },
+    lacking = async () => { if (!house.missing.length) return; while (G.mode !== 'walk') await nap(500); if (await ui.choose(['Try again', 'Go on without them'], 'Some rooms of the house didn’t arrive.') === 0) { keep(); location.reload(); } };
   await plug(PLUGINS.slice(0, 1));
   if (TEST) { await Promise.all([plug(), rest()]); }
   const warm = () => renderer.compileAsync(scene, cam).catch(() => {}); await warm(); if (dark) return; draw(true); const veil = $('load'), again = !TEST && fromKept; let fresh = !TEST && saved?.x === undefined;
@@ -221,9 +224,16 @@ async function start(saved, fromKept = false) {
   const here = again ? (async () => { for (const id of place.ids.slice(0, place.seen)) await part(id); })() : null;
   if (again) { fresh = await ask(); if (fresh) { forget(); G.saved = undefined; begin(); ui.lids(0); } }
   const plugged = early.then(() => ROAD.lite || plug(PLUGINS.slice(3)));
-  const calmly = async () => { const far = (again ? place.ids : PARTS).filter(id => !house.parts[id]).map(id => [part, id]), L = [...PLUGINS.slice(1, 3).map(p => [plug, [p]]), ...far.splice(0, 3), [plug, ['story']], ...far.splice(0, 1), [plug, ['dog']], ...far]; for (const [f, a] of L) { await nap(250); while (document.hidden) await nap(500); await f(a); } G.emit('home'); await nap(6000); await plug(['fight']); await nap(1500); await plug(['demons']); };
+  // a phone does all that costs time only once while the eyes are still shut: the other rooms, their pictures and shaders, and one first look into each. After eight seconds a slow line may go on as well, and the rest comes along bit by bit
+  let shut = true;
+  async function tour() {
+    const t0 = performance.now(), p0 = cam.position.clone(), q0 = cam.quaternion.clone(), f0 = cam.fov, a0 = cam.aspect, h = house.HOME, R = Object.values(house.plan.rooms).map(r => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]); cam.fov = 100; cam.aspect = 1.3; cam.updateProjectionMatrix();
+    for (const [x, z] of [...R, [9, 1.7], [16, 8]]) for (let k = 0; k < 3; k++) { await nap(0); if (dark || performance.now() - t0 > 3000) break; cam.position.set(h.x + x, height(h.x + x, h.z + z) + 1.55, h.z + z); if (x < 9) cam.position.y = h.y + 1.55; cam.lookAt(cam.position.x + sin(k * 2.1), cam.position.y - .25, cam.position.z + cos(k * 2.1)); cam.updateMatrixWorld(); try { house.update(1 / 60); renderer.setViewport(0, 0, 32, 32); draw(); } catch (e) { console.warn('first look', e.message); } }
+    cam.position.copy(p0); cam.quaternion.copy(q0); cam.fov = f0; cam.aspect = a0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); house.update(1 / 60); resize = true; draw(true);
+  }
+  const calmly = async () => { const far = (again ? place.ids : PARTS).filter(id => !house.parts[id]).map(id => [part, id]), L = [...PLUGINS.slice(1, 3).map(p => [plug, [p]]), ...far.splice(0, 3), [plug, ['story']], ...far.splice(0, 1), [plug, ['dog']], ...far]; let n = 0; for (const [f, a] of L) { await nap(shut ? 20 : 250); while (document.hidden) await nap(500); await f(a); if (shut) bar('rest', ++n / L.length * .9); } G.emit('home'); lacking(); await nap(shut ? 20 : 6000); await plug(['fight']); await nap(shut ? 20 : 1500); await plug(['demons']); await house.hung; };
   if (here && !fresh) await Promise.race([here, new Promise(r => setTimeout(r, 30000))]);
-  if (ROAD.lite) { calmly(); if (fresh && !again) await wake(); } else if (fresh) { await Promise.race([plugged, new Promise(r => setTimeout(r, 20000))]); await warm(); await tryOut(); rest(); if (!again) await wake(); } else { await tryOut(); rest(); }
+  if (ROAD.lite) { await Promise.race([calmly(), nap(8000)]); await tour(); shut = false; if (fresh && !again) await wake(); } else if (fresh) { await Promise.race([plugged, new Promise(r => setTimeout(r, 20000))]); await warm(); await tryOut(); rest(); if (!again) await wake(); } else { await tryOut(); rest(); }
   if (dark) return; $('bar').style.width = '100%'; veil.classList.add('done'); veil.inert = true; canvas.focus(); input.read(0); if (fresh) intro();
   // while the veil still hides it: draw a few frames and start where this machine runs smoothly
   async function tryOut() { if (ROAD.lite) return; const frame = () => new Promise(r => requestAnimationFrame(r)); let t0 = performance.now(); const from = t0; for (let round_ = 0; round_ < 4 && performance.now() - from < 2500; round_++) { const L = []; for (let i = 0; i < 9 && performance.now() - from < 2500; i++) { draw(true); renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); await frame(); const t = performance.now(); if (i > 1) L.push(t - t0); t0 = t; } const m = L.sort((a, b) => a - b)[L.length >> 1] ?? 60; Q.ms = m; if (m < 23 || Q.level >= 4) break; Q.set(Q.level + (m > 50 ? 2 : 1)); glide(0, true); hiddenStep(); } }
@@ -234,17 +244,20 @@ async function start(saved, fromKept = false) {
     return new Promise(go => { let held = padDown(); const end = v => { clearInterval(pad); box.remove(); $('bar').parentElement.style.visibility = ''; $('say').textContent = v ? 'Closing the eyes again' : 'One moment'; go(v); }; const pad = setInterval(() => { const on = padDown(); for (const i of on) if (!held.has(i)) { if (i > 11 && i < 16) B[document.activeElement === B[0] ? 1 : 0].focus(); else if (i === 0) return end(document.activeElement === B[1]); } held = on; }, 50); B.forEach((b, i) => { b.onclick = () => end(i === 1); }); box.onkeydown = e => { if (/^Arrow/.test(e.code)) B[document.activeElement === B[0] ? 1 : 0].focus(); }; }); }
   function padDown() { const on = new Set(); try { for (const p of navigator.getGamepads?.() ?? []) p?.buttons.forEach((b, i) => { if (b.pressed) on.add(i); }); } catch { } return on; }
   // ---- the loop. ROAD.gap: how long a picture stands at least; the step always gets the time that really went by
+  // the light road runs at half the speed of the screen, so its clock cannot tell how much time is left. A calm phone gets one second at full speed, and if that holds, the finest picture; the first time it is too slow it goes back for good
+  let probe = ROAD.lite && sharpest() > 1.7 && canvas.clientWidth * canvas.clientHeight < 42e4 ? 2 : 0, probing = false;
   let last = performance.now(), calm_ = 0, bar_ = ROAD.lite ? 14 : 8, yawWas = 0; const bad = new Set(), took = []; let tookMs = 0;
   const frame = now => {
-    const raw = max(0, now - last); if (raw < ROAD.gap - 5) return; last = now; const dt = min(ROAD.lite ? .075 : .05, raw / 1000); try { step(dt, input.read(dt)); glide(dt); if (lidsShut || abs(wrap(c.y2 - yawWas)) > 1.6 * dt && dt > 0) hiddenStep(); yawWas = c.y2; draw(); stood(); } catch (e) { if (!bad.has(e.message)) { bad.add(e.message); console.error(e); } }
+    const raw = max(0, now - last); if (raw < (probing ? 0 : ROAD.gap) - 5) return; last = now; const dt = min(ROAD.lite ? .075 : .05, raw / 1000); try { step(dt, input.read(dt)); glide(dt); if (lidsShut || abs(wrap(c.y2 - yawWas)) > 1.6 * dt && dt > 0) hiddenStep(); yawWas = c.y2; draw(); stood(); } catch (e) { if (!bad.has(e.message)) { bad.add(e.message); console.error(e); } }
     // the middle one of the last frames decides: too slow, one step down at once; up only after a long smooth stretch, longer each time that proved too much
     if (raw > 0 && raw < 2000) { took.push(raw); tookMs += raw; } if (took.length >= 45 || tookMs > (ROAD.lite ? 900 : 1600) && took.length > 7) { const m = Q.ms = took.sort((a, b) => a - b)[took.length >> 1]; took.length = tookMs = 0;
-      if (m > ROAD.slow && Q.level < LAST) { if (calm_ < 0) bar_ = min(400, bar_ * 2.5); Q.set(Q.level + (m > 2 * ROAD.slow ? 2 : 1)); calm_ = 0; } else if (m < ROAD.quick && Q.level > 0) { if (++calm_ > bar_) { Q.set(Q.level - 1); calm_ = -8; } } else calm_ = max(0, calm_ - 1); }
+      if (probing) { probing = false; calm_ = 0; if (m < 19) { probe = 0; Q.set(0); } } else if (probe && Q.level === 1 && m < ROAD.quick && G.mode === 'walk' && calm_ >= 7) { probe--; probing = true; }
+      else if (m > (Q.level < ROAD.start ? ROAD.quick + 1 : ROAD.slow) && Q.level < LAST) { if (calm_ < 0) bar_ = min(400, bar_ * 2.5); Q.set(Q.level + (m > 2 * ROAD.slow ? 2 : 1)); calm_ = 0; } else if (m < ROAD.quick && (Q.level > ROAD.start || probe)) { if (++calm_ > bar_ && Q.level > ROAD.start) { Q.set(Q.level - 1); calm_ = -8; } } else calm_ = max(0, calm_ - 1); }
   };
   // While nobody looks the loop stands still. The mark in the storage is there exactly as long as the game runs in front of somebody: if the system throws the page out, it stays, and the next start takes the light road
   const run = on => { on &&= !dark && !document.hidden; last = performance.now(); took.length = tookMs = 0; renderer.setAnimationLoop(on ? frame : null); running(on); };
   document.addEventListener('visibilitychange', () => run(!document.hidden)); addEventListener('pagehide', () => run(false)); addEventListener('pageshow', () => run(true)); G.run = run; run(true);
   onDark = () => { run(false); keep(); };
 }
-const boot = d => { const k = d || TEST ? undefined : kept(); return start(d ?? k, !!k).catch(e => { console.error(e); fail('Something stopped the game from starting. Reload the page to try again.'); }); };
+const boot = d => { const k = d || TEST ? undefined : kept(); return start(d ?? k, !!k).catch(e => { console.error(e); fail('Something stopped the game from starting.'); }); };
 self.claude?.hot?.ready ? self.claude.hot.ready(boot) : boot(self.claude?.hot?.data);

@@ -130,7 +130,7 @@ export function createArena(G) {
       for (const s of sparks) { if (s.k <= 0) continue; s.k -= real / s.T; if (s.k <= 0) continue; if (s.to) { D.copy(s.to.position ?? s.to).sub(s.p); const l = D.length(); s.v.addScaledVector(D, real * 26 / (l + .4)).multiplyScalar(exp(-2.6 * real)); if (l < .16) s.k = 0; } else { s.v.y += s.g * real; s.v.multiplyScalar(exp(-1.3 * real)); } s.p.addScaledVector(s.v, real); halo(s.p, s.s, s.c, min(1, s.k * 2.2), s.v.x * .05, s.v.y * .05, s.v.z * .05); }
     },
     flush() { hg.instanceCount = hn; if (hn) { hb.needsUpdate = true; hb.clearUpdateRanges(); hb.addUpdateRange(0, hn * 12); } },
-    async warm() { root.visible = veil.visible = rain.visible = token.visible = true; token.geometry = giftGeo('drop'); const c = [flux.count, shots.count]; flux.count = shots.count = 1; hg.instanceCount = 1; const p = G.renderer.compileAsync(G.scene, G.cam).catch(() => {}); if (!LITE) await p; [flux.count, shots.count] = c; root.visible = veil.visible = rain.visible = token.visible = false; }
+    async warm() { token.geometry = giftGeo('drop'); for (const o of [root, veil]) await G.renderer.compileAsync(o, G.cam, G.scene).catch(() => {}); }
   };
   return api;
 }

@@ -174,11 +174,7 @@ if(uSelf>.5&&vHead>.30)discard;
 #ifdef VLIT
 mediump vec4 t=vec4(1.);
 #else
-#ifdef HAIR
-mediump vec4 t=texture2D(map,vMapUv,.5-uTint.w*.6);t.a*=1.55;
-#else
 mediump vec4 t=texture2D(map,vMapUv);
-#endif
 #endif
 #ifdef FLOOR
 float alpha=1.;
@@ -189,7 +185,7 @@ float alpha=opacity*t.a;
 #ifdef USE_ALPHATEST
 if(alpha<alphaTest)discard;
 #ifdef HAIR
-alpha=min(1.,(alpha-alphaTest)*1.35);   // soft tips: the locks are drawn from the head outwards and blended, and leave no depth
+alpha=min(1.,(alpha-alphaTest)*1.2);alpha*=1.+(1.-alpha)*smoothstep(.01,.05,fwidth(vMapUv.x));   // soft tips: the locks are drawn from the head outwards and blended, and leave no depth
 #else
 alpha=1.;
 #endif
@@ -226,7 +222,7 @@ float d=dot(N,${S3});
  if(uLamp.w>0.){vec3 l=uLamp.xyz-vW;float q=dot(l,l),w=max(0.,1.-q*q/(uLamp.w*uLamp.w*uLamp.w*uLamp.w));amb+=uLampC*(w*w*max(dot(l,N),0.)*inversesqrt(q)/(q*.75+.06));}}
 #endif
 #ifdef SKIN
-{sun=mix(sun,dot(sun,vec3(.2126,.7152,.0722))*vec3(1.10,.965,1.),.34)*.90;mediump vec3 w=clamp((vec3(d)+vec3(.34,.20,.14))/vec3(1.34,1.20,1.14),0.,1.);if(d>-.34)w*=shade();c=a*(amb+sun*w);
+{sun=mix(sun,dot(sun,vec3(.2126,.7152,.0722))*vec3(1.08,.975,.96),.6)*.88;mediump vec3 w=clamp((vec3(d)+vec3(.34,.20,.14))/vec3(1.34,1.20,1.14),0.,1.);if(d>-.34)w*=shade();c=a*(amb+sun*w);
  float v=max(-dot(normalize(vV),N),0.);c+=(amb+sun*w)*vec3(.050,.044,.042)*(1.-v)*(1.-v)*min(1.,5.*a.g);}   // no shine on the scalp, which is painted as dark as the hair over it
 #else
 if(d>0.)lit*=d*shade();else lit=0.;
@@ -234,9 +230,9 @@ c=a*(amb+sun*lit);
 #endif
 #endif
 #ifdef HAIR
-{vec3 V=normalize(vV),T=normalize(vec3(0.,1.,0.)-N*N.y+vec3(1e-3));float h=dot(T,normalize(${S3}-V)),k=1.-h*h;k*=k;k*=k;k*=k;k*=k;float v=dot(T,V);c+=(sun*lit*k*.055+amb*pow(max(0.,1.-v*v),6.)*(.25+.75*max(N.y,0.))*mix(.075,.022,uTint.w))*uShine*(.4+t.g);if(uTint.w<.5)c=dot(c,vec3(.2126,.7152,.0722))*vec3(.96,1.,1.05);
+{vec3 V=normalize(vV),T=normalize(vec3(0.,1.,0.)-N*N.y+vec3(1e-3));float h=dot(T,normalize(${S3}-V)),k=1.-h*h;k*=k;k*=k;k*=k;k*=k;float v=dot(T,V);c+=(sun*lit*k*mix(.015,.055,uTint.w)+amb*pow(max(0.,1.-v*v),6.)*mix(.008+.045*N.y*max(N.y,0.)+.016*step(.8,vMapUv.x)*step(vMapUv.x,.9)*smoothstep(.02,.004,fwidth(vMapUv.x)),.005+.017*max(N.y,0.),uTint.w))*uShine*mix(max(t.g*280.-.36,.04),.4+t.g,uTint.w);if(uTint.w<.5)c=dot(c,vec3(.2126,.7152,.0722))*vec3(.96,1.,1.05);
 #ifdef TONE_MAPPING
- else c/=1.+dot(c,vec3(.3,.55,.15))*toneMappingExposure*14.;   // dark brown stays dark brown in full sun, not straw
+ else c/=1.+dot(c,vec3(.3,.55,.15))*toneMappingExposure*24.;   // dark brown stays dark brown in full sun, not straw
 #endif
 }
 #endif
@@ -335,12 +331,12 @@ let slots = [], many = -1, still_ = null; export function frame(scene, sun, glow
 
 // a mirror's picture is made with the very programs of the picture around it: it holds finished colours, and the glass only shows them
 const dressed = new WeakSet(); export function glass(r) {
-  const t = r.getRenderTarget(), m = r.material; if (!dressed.has(t)) { dressed.add(t); t.samples = 4; t.isXRRenderTarget = true; t.texture.type = THREE.UnsignedByteType; t.texture.colorSpace = THREE.SRGBColorSpace; t.texture.internalFormat = 'RGBA8'; t.dispose(); }
+  const t = r.getRenderTarget(), m = r.material; if (!dressed.has(t)) { dressed.add(t); t.samples = 2; t.isXRRenderTarget = true; t.texture.type = THREE.UnsignedByteType; t.texture.colorSpace = THREE.SRGBColorSpace; t.texture.internalFormat = 'RGBA8'; t.dispose(); }
   if (!dressed.has(m)) { dressed.add(m); m.toneMapped = false; m.fragmentShader = 'uniform vec3 color;uniform sampler2D tDiffuse;varying vec4 vUv;void main(){gl_FragColor=vec4(texture2DProj(tDiffuse,vUv).rgb*min(color*2.,1.),1.);}'; m.needsUpdate = true; }
 }
 
-// on the light road the things of a fight are only made ready when a demon is on its way: due(G) is that moment
-export const due = G => LITE ? new Promise(r => { const t = setInterval(() => { if (G.demons?.current || G.fight?.now || G.mode === 'fight') { clearInterval(t); r(); } }, 300); }) : Promise.resolve();
+// on the light road the things of a fight are only made ready when a demon is on its way: due(G) is that moment, up to 40 s before
+export const due = G => LITE ? new Promise(r => { const t = setInterval(() => { if (G.demons?.current || G.demons?.next < 40 || G.fight?.now || G.mode === 'fight') { clearInterval(t); r(); } }, 300); }) : Promise.resolve();
 
 // soft dark patches: how anybody stands on the ground. set(i, x, y, z, half width, half length, turn, how dark)
 export function blobs(scene, n, name) {

@@ -13,12 +13,13 @@ export const PLAN = HERE + 'house/plan.json', json = async url => JSON.parse(new
 // real progress, and five tries: a phone in a lift loses its connection for a moment
 export async function fetchBytes(url, onPart = () => {}) {
   for (let n = 0, why; ; n++) {
+    let bell; const stop = new AbortController(), alive = () => { clearTimeout(bell); bell = setTimeout(() => stop.abort(), 15000); };   // 15 s without a byte: a lost line, and it counts twice
     try {
-      const r = await fetch(url); if (r.status === 404) throw Object.assign(new Error(url + ' 404'), { gone: true }); if (!r.ok) throw new Error(url + ' ' + r.status);
+      alive(); const r = await fetch(url, { signal: stop.signal }); if (r.status === 404) throw Object.assign(new Error(url + ' 404'), { gone: true }); if (!r.ok) throw new Error(url + ' ' + r.status);
       const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(); let buf = new Uint8Array(total || 1 << 20), at = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; if (at + value.length > buf.length) { const b = new Uint8Array(Math.max(buf.length * 2, at + value.length)); b.set(buf.subarray(0, at)); buf = b; } buf.set(value, at); at += value.length; onPart(min(1, at / (total || 14e6))); }
+      for (;;) { const { done, value } = await rd.read(); alive(); if (done) break; if (at + value.length > buf.length) { const b = new Uint8Array(Math.max(buf.length * 2, at + value.length)); b.set(buf.subarray(0, at)); buf = b; } buf.set(value, at); at += value.length; onPart(min(1, at / (total || 14e6))); }
       onPart(1); return at === buf.length ? buf.buffer : buf.buffer.slice(0, at);
-    } catch (e) { why = e; if (e.gone || n > 3) throw why; await pause(400 * 2 ** n); }
+    } catch (e) { why = e; if (stop.signal.aborted) n++; if (e.gone || n > 3) throw why; await pause(400 * 2 ** n); } finally { clearTimeout(bell); }
   }
 }
 const small = async (path, take) => { if (!LITE) return take(HERE + path); try { return await take(road(path)); } catch (e) { if (!e.gone) throw e; return take(HERE + path); } };   // no small twin: the full one
@@ -45,6 +46,15 @@ export function hand(renderer, root) { chip = renderer; root?.traverse(o => { fo
 const texture = async blob => letGo(Object.assign(new THREE.Texture(await decode(blob)), { needsUpdate: true }), () => decode(blob));
 // a picture that is a file of its own ('house/art/forest.webp'); null when it is not there
 export async function picture(path) { let b; try { b = await small(path, fetchBytes); } catch (e) { if (e.gone) return null; throw e; } const t = await texture(new Blob([b], { type: 'image/' + path.split('.').pop() })); t.flipY = false; return t; }
+
+// While a demon is there the light road borrows the memory of pictures nobody can see. aside(roots, all, bytes): the pictures that only these roots use (the first to go comes first) leave the chip until so many bytes are free.
+// back(stay): they return, but not those of the roots in `stay`; the last first, each in a moment of its own
+const laid = [], of = root => { const L = new Set(); root.traverse(o => { for (const m of [o.material].flat()) for (const k in m) if (m[k]?.isTexture && held.has(m[k].source)) L.add(m[k].source); }); return L; }; let coming = null, stay = [];
+export function aside(roots, all, bytes) {
+  const uses = new Map(); for (const r of all) for (const s of of(r)) uses.set(s, (uses.get(s) ?? 0) + 1); let free = laid.reduce((n, q) => n + q.size, 0);
+  for (const r of roots) for (const s of of(r)) { if (free >= bytes) return free; const q = held.get(s), size = (s.data?.width ?? 0) * (s.data?.height ?? 0) * 5.33; if (uses.get(s) > 1 || q.laid || !q.seen.size || size < 2e5) continue; const ts = [...new Map([...q.all].map(t => [key(t), t]).filter(([k]) => q.seen.has(k))).values()]; q.laid = true; laid.push({ q, size, ts, r }); free += size; for (const t of q.all) t.dispose(); } return free;
+}
+export const back = (but = []) => { stay = but; return coming ??= (async () => { await null; for (let i; (i = laid.findLastIndex(e => !stay.includes(e.r))) >= 0;) { const [{ q, ts }] = laid.splice(i, 1); q.laid = false; for (const t of ts) { chip.initTexture(t); for (let n = 0; q.busy && n < 80; n++) await pause(12); chip.initTexture(t); await pause(34); } } coming = null; })(); };
 
 // a model that has gone: shapes, materials and their pictures, but not the sky that all share
 export function scrap(root, sky) { root.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture && m[k] !== sky) m[k].dispose(); m.dispose(); } o.skeleton?.dispose(); }); }

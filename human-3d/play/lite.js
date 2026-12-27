@@ -8,8 +8,8 @@ export const running = on => box(s => on ? s.setItem(mark, '1') : s.removeItem(m
 // What each road may spend. Every module that makes pictures, grids or crowds asks here
 export const ROAD = LITE ? {
   lite: true, gap: 1000 / 30,   // milliseconds between two pictures: a phone stays cool at thirty a second and does not choke later
-  // sharpness in device pixels per CSS pixel; the first is the start
-  steps: [{ dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1 }].map(s => ({ sun: 1024, glass: 512, tufts: 1, lod: .37, far: 1, pace: 6, rest: 3, ...s })), sharp: 1, start: 0, slow: 41, quick: 36,
+  // sharpness in device pixels per CSS pixel. The first is only for a phone that shows it has time to spare (game.js); 2 would take 6 MB more, and there are 3
+  steps: [{ dpr: 1.75 }, { dpr: 1.5 }, { dpr: 1.25, glass: 512 }, { dpr: 1, glass: 512 }].map(s => ({ sun: 1024, glass: 600, tufts: 1, lod: .37, far: 1, pace: 6, rest: 3, ...s })), sharp: 1, start: 1, slow: 41, quick: 36,
   env: 64, tile: 256, ground: 512, dunes: 96, prints: 60, touch: 0, plants: { from: 1, far: 78, share: 3 }, glassFar: 4, hair: 2,
 } : {
   lite: false, gap: 0,

@@ -8,7 +8,7 @@ export default { id: 'rage', colour: [1, .28, .05], create(THREE, gltf) {
   const object = new THREE.Group(), body = gltf.scene.clone(true); object.add(body); object.name = 'rage';
   const head = body.getObjectByName('head'), eyes = [body.getObjectByName('eye0'), body.getObjectByName('eye1')], key = head.morphTargetDictionary, w = head.morphTargetInfluences, u = uniforms({ uT: 0, uHot: .6, uHeal: 0, uPx: 600 });
   const skin = head.material = head.material.clone(), eye = eyes[0].material.clone(); eyes[0].material = eyes[1].material = eye; for (const m of [head, ...eyes]) { m.castShadow = true; m.receiveShadow = m === head; }
-  healing(eye, u.uHeal, 'rage', '.040', '.062');
+  healing(eye, u.uHeal, .040, .062);
   skin.envMapIntensity = 1; dress(skin, 'demon-rage', { uT: u.uT, uHot: u.uHot, uHeal: u.uHeal }, { common: 'varying vec3 vO;', begin_vertex: 'vO=position;' }, { common: `varying vec3 vO;uniform float uT,uHot,uHeal;${NOISE}`,
       map_fragment: '{float l=dot(diffuseColor.rgb,vec3(.4,.4,.2));vec3 clay=mix(vec3(.045,.016,.010),vec3(.215,.092,.050),smoothstep(.004,.13,l));diffuseColor.rgb=mix(diffuseColor.rgb,mix(clay,diffuseColor.rgb,smoothstep(.2,.45,l)),uHeal*.92);}',
       '=emissivemap_fragment': 'float g=texture2D(emissiveMap,vEmissiveMapUv).r,n=n3(vO*7.+vec3(0,-uT*.35,uT*.12)),f=n3(vO*22.+vec3(uT*.5,-uT*.8,0));float h=g*mix(uHot*(.45+.9*n)+.12*uHot*f,.42+.16*sin(uT*1.1),uHeal);vec3 fire=mix(vec3(.55,.045,.0),vec3(1.15,.27,.008),smoothstep(.05,.45,h));fire=mix(fire,vec3(1.35,.52,.04),smoothstep(.5,1.4,h));totalEmissiveRadiance=mix(fire*h*1.2,vec3(1.35,.25,.006)*h*4.2,uHeal);diffuseColor.rgb*=mix(1.,1.-.8*smoothstep(.06,.4,g),uHeal);' });

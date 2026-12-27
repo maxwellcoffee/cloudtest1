@@ -10,6 +10,7 @@
 import { patch, uniforms, geometry } from './shade.js';
 import { wrap, damp, sat, ease } from './num.js';
 import { load as loadModel, scrap as scrap_ } from './load.js';
+import { LITE } from './lite.js';
 import { keep } from './plain.js';
 const { sin, cos, PI, min, max, exp, abs, hypot, atan2, random } = Math, rand = (a, b) => a + (b - a) * random(), pick = L => L[Math.floor(random() * L.length)];
 const IDS = ['shame', 'fear', 'unworthy', 'rage', 'jealousy', 'control', 'abandon', 'grief', 'numb'], SAFE = 1.55, EXPO = 1.18;
@@ -60,7 +61,7 @@ export default async function (G) {
       free() { holder.removeFromParent(); hit.geometry.dispose(); hit.material.dispose(); for (const m of lit) m.envMap = null; try { head.dispose(); } catch (e) { console.warn(d.id, e.message); }
         for (const root of [head.object, gltf.scene]) scrap(root); for (const k of ['module', 'object', 'head', 's', 'hitMesh', 'update', 'beat', 'fade', 'light', 'free', 'item', 'faded']) delete d[k]; } });
     head.update(1 / 60, s); d.fade(0); d.pos.copy(G.me.pos); d.light();
-    holder.visible = true; const ready = G.renderer.compileAsync(holder, G.cam, G.scene).catch(() => {}); holder.visible = false; await ready; if (job.dead) return; for (const m of mats.keys()) for (const k in m) if (m[k]?.isTexture && m[k].image) G.renderer.initTexture(m[k]);
+    holder.visible = true; const ready = G.renderer.compileAsync(holder, G.cam, G.scene).catch(() => {}); holder.visible = false; await ready; if (job.dead) return; for (const m of mats.keys()) for (const k in m) if (m[k]?.isTexture && m[k].image) { G.renderer.initTexture(m[k]); if (LITE) await new Promise(r => setTimeout(r, 34)); }
   }
   const heart = {}, tone = [0, 0, 0], ROOM = 1.15;
   // a line that dropped must not cost a head for good, nor hold up the others: 25 s without a byte and it is given up, and tried again later
@@ -145,9 +146,9 @@ export default async function (G) {
   function gone() { const d = current; if (!d) return; current = null; last = d; lastWasFriend = d.friend; hold(); G.interact.remove(d.item); for (const w of turned) if (w.go === STOP) w.go = w.face = null; turned.clear(); motes.visible = false; soonest = max(soonest, 90); G.emit('demon', d.friend ? 'gone' : 'leave', d); d.free(); d.state = 'away'; since = 0; timer = max(timer, rand(90, 240)); }
 
   async function meet(d) {
-    if (current !== d || d.state === 'fight' || d.state === 'leave' || G.mode !== 'walk') return; d.state = 'fight'; d.fade(1); motes.visible = false; t.talk = 0; hold(); for (const w of turned) if (w.go === STOP) w.go = w.face = null; turned.clear(); G.emit('demon', 'tap', d); G.ui.hush(); memo(d.id).fought++; let healed = false;
-    if (G.fight) { const up = G.pair.filter(w => G.moves?.seated(w)); if (up.length) await Promise.race([Promise.all(up.map(w => G.moves.stand(w))), G.wait(2.5)]); d.s.mood = 'fight'; try { healed = !!(await G.fight(d))?.healed; } catch (e) { console.error('fight', e); if (G.mode === 'fight') G.mode = 'walk'; G.driveCam = null; } }
-    else { d.state = 'drift'; await talk(d, d.lesson.belief ?? '...'); if (current === d && d.state === 'drift') leave(); return; }
+    if (current !== d || d.state === 'fight' || d.state === 'leave' || G.mode !== 'walk') return; d.state = 'fight'; G.ui.held = true; d.fade(1); motes.visible = false; t.talk = 0; hold(); for (const w of turned) if (w.go === STOP) w.go = w.face = null; turned.clear(); G.emit('demon', 'tap', d); G.ui.hush(); memo(d.id).fought++; let healed = false;
+    if (G.fight) { const up = G.pair.filter(w => G.moves?.seated(w)); if (up.length) await Promise.race([Promise.all(up.map(w => G.moves.stand(w))), G.wait(2.5)]); d.s.mood = 'fight'; try { healed = !!(await G.fight(d))?.healed; } catch (e) { console.error('fight', e); if (G.mode === 'fight') G.mode = 'walk'; G.driveCam = null; } finally { G.ui.held = false; } }
+    else { G.ui.held = false; d.state = 'drift'; await talk(d, d.lesson.belief ?? '...'); if (current === d && d.state === 'drift') leave(); return; }
     if (current !== d) return; timer = rand(100, 240); soonest = 100; d.s.hit = d.s.open = 0; d.pos.copy(d.object.position); d.vel.set(0, 0, 0); d.yaw = d.object.rotation.y; t.full = d.size = d.object.scale.x; where(); t.th = atan2(d.pos.x - anchor.x, d.pos.z - anchor.z);
     if (healed) { if (!d.healed) S.healed.push(d.id); memo(d.id).ignored = 0; d.s.mood = 'healed'; d.s.heal = 1; d.state = 'healed'; d.fade(1); t.state = 0; t.r = 2.2; t.who = 0; t.whoT = 6; } else { d.s.mood = 'lurk'; d.s.heal = 0; d.state = 'drift'; leave(true); }
   }
@@ -207,7 +208,7 @@ export default async function (G) {
   G.on('awake', () => { if (!current) { timer = rand(60, 90); since = 0; soonest = 60; } });
   G.on('did', (id, ch) => { const key = String(id), full = `${key}=${ch}`, L = IDS.filter(q => !by[q].healed && (STIRS[q].includes(full) || STIRS[q].includes(key))); const M = L.filter(q => by[q] !== current); if (!M.length) return; const exact = M.filter(q => STIRS[q].includes(full)); stir = { id: pick(exact.length ? exact : M), until: G.time + 240, called: false }; });
 
-  const D = G.demons = { list, by, get current() { return current; }, get next() { return timer; }, set next(v) { timer = v; }, quiet: false, spawn, dismiss: () => leave() };
+  const D = G.demons = { list, by, get current() { return current; }, get coming() { return coming; }, get next() { return timer; }, set next(v) { timer = v; }, quiet: false, spawn, dismiss: () => leave() };
   return G.addUpdate((dt, i) => {
     tick++; dusk(current); if (current) { run(dt, i); return; } if (rimOn) edge(dt, null); if (coming) { quietFor = 0; return; }
     if (G.mode === 'walk') { since += dt; timer -= dt; if (stir && !stir.called) { stir.called = true; timer = min(timer, max(rand(8, 25), soonest - since)); } }
