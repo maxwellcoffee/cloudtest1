@@ -23,6 +23,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;curso
 <body>
 <canvas id="view" tabindex="0" aria-label="The house in the desert, through the eyes of Max or Kuan Yin. Move with W A S D or the arrow keys and look with the mouse, or use a gamepad or two thumbs. E touches what is marked, C swaps the two, V changes the view, M is the sound."></canvas>
 <div id="load"><span id="say" role="status">Two people are asleep in the desert</span><i><b id="bar"></b></i></div>
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js" onerror="say.textContent='The game didn’t arrive. Check your connection and reload the page.';bar.parentElement.remove()"></script>
 </body>
 </html>

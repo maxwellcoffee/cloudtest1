@@ -24,11 +24,10 @@ export function particles(n, seed, u, vert, frag, blending) {
   p.onBeforeRender = (r, s, c) => { const t = r.getRenderTarget(); r.getDrawingBufferSize(size); u.uPx.value = (t ? t.height : size.y) * .5 * c.projectionMatrix.elements[5]; }; return p;
 }
 // the slit widens to a round pupil: r its radius, i that of the iris it grows into
-export function healing(eye, uHeal, id, r, i, more = '') {
-  dress(eye, 'demon-eye-' + id, { uHeal }, 0, { common: 'uniform float uHeal;',
-    '=map_fragment': `vec2 eq=vMapUv-.5;float er=length(eq),pupil=smoothstep(${r},${r}+.007,er);vec2 healUv=.5+eq*.8*max(er,${i})/max(er,.0001);vec3 healed=texture2D(map,healUv).rgb;${more}diffuseColor.rgb*=mix(texture2D(map,vMapUv).rgb,healed*mix(.015,1.,pupil),uHeal);`,
+export function healing(eye, uHeal, r, i, more = '') {
+  dress(eye, 'demon-eye' + more.length, { uHeal, uSlit: { value: new THREE.Vector2(r, i) } }, 0, { common: 'uniform float uHeal;uniform vec2 uSlit;',
+    '=map_fragment': `vec2 eq=vMapUv-.5;float er=length(eq),pupil=smoothstep(uSlit.x,uSlit.x+.007,er);vec2 healUv=.5+eq*.8*max(er,uSlit.y)/max(er,.0001);vec3 healed=texture2D(map,healUv).rgb;${more}diffuseColor.rgb*=mix(texture2D(map,vMapUv).rgb,healed*mix(.015,1.,pupil),uHeal);`,
     '=emissivemap_fragment': 'totalEmissiveRadiance*=mix(texture2D(emissiveMap,vMapUv).rgb,texture2D(emissiveMap,healUv).rgb*pupil,uHeal);' });
-  
 }
 
 // moods that follow what the demon is told, each at its own speed: k(r) is how far one goes in this step at speed r

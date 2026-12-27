@@ -37,7 +37,7 @@ export default async function (G) {
   const settled = async () => { for (let w = 0; talking && w < 1; w += .05) await G.wait(.05); }, cutIn = async () => { token++; ui.hush(); await settled(); };
   const all = async (list, o) => { for (const ex of list) if (await tell(ex, o) === 'cut') return false; return true; };
   // somebody asks, and the question stays up while the answers are there
-  async function ask(line, options) { mark(line[1]); ui.say(words(line[1]), { who: voice(line[0], G.me, G.other), keep: true }); const i = await ui.choose(options.map(text => ({ text }))); ui.hush(); silence = 0; return i; }
+  async function ask(line, options) { mark(line[1]); const i = await ui.choose(options.map(text => ({ text })), { text: words(line[1]), who: voice(line[0], G.me, G.other) }); silence = 0; return i; }
 
   const Q = []; const later = (ex, o = {}) => { if (heard(ex)) return; Q.push({ ex, pri: 1, gap: 1.6, until: T.clock + 60, ...o }); Q.sort((a, b) => b.pri - a.pri); };
 

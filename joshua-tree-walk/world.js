@@ -156,11 +156,11 @@ export function createWorld(scene, renderer) {
      #include <colorspace_fragment>
     }` });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, LITE ? 32 : 48, LITE ? 28 : 32), skyMat); sky.frustumCulled = false; sky.renderOrder = LITE ? 1000 : -1; scene.add(sky);
-  const es = new THREE.Scene(), em = skyMat.clone(); em.uniforms.uDisc.value = 0; em.uniforms.uWarm.value = 1; em.toneMapped = false; if (LITE) plainSky(skyMat, S); { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), em); b.frustumCulled = false; es.add(b); }
+  const es = Object.assign(new THREE.Scene(), { background: {} }), /* closed all round: three.js need not paint (and build a shader for) a backdrop each time */ em = skyMat.clone(); em.uniforms.uDisc.value = 0; em.uniforms.uWarm.value = 1; em.toneMapped = false; if (LITE) plainSky(skyMat, S); { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), em); b.frustumCulled = false; es.add(b); }
   const pmrem = new THREE.PMREMGenerator(renderer), dayEnv = pmrem.fromScene(es, 0, .05, 5, { size: ROAD.env }), atlas = () => { const t = new THREE.WebGLRenderTarget(dayEnv.width, dayEnv.height, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }); t.texture.mapping = THREE.CubeUVReflectionMapping; t.texture.name = 'PMREM.live'; return t; };
   const live = atlas(); let snapEnv = null, newEnv = null; const bm = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, uniforms: { a: { value: null }, b: { value: null }, k: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D a,b;uniform float k;void main(){gl_FragColor=mix(texture2D(a,u),texture2D(b,u),k);}' }), bq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bm), bc = new THREE.Camera(); bq.frustumCulled = false;
   const blend = (a, b, k, to) => { const rt = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; bm.uniforms.a.value = a.texture; bm.uniforms.b.value = b.texture; bm.uniforms.k.value = k; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(to); renderer.render(bq, bc); renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = sh; };
-  blend(dayEnv, dayEnv, 1, live); scene.environment = live.texture; scene.environmentIntensity = 1.0;
+  const tidy = () => pmrem._pingPongRenderTarget?.dispose();   /* its shaders stay, its picture need not */ tidy(); blend(dayEnv, dayEnv, 1, live); scene.environment = live.texture; scene.environmentIntensity = 1.0;
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .72, .29), 13); sun.castShadow = true; const q = innerWidth < 800 ? 2048 : 4096; sun.shadow.mapSize.set(q, q); const c = sun.shadow.camera; c.left = c.bottom = -20; c.right = c.top = 20; c.near = 60; c.far = 200; sun.shadow.bias = -.00011; sun.shadow.normalBias = .012; sun.shadow.radius = 2.5; scene.add(sun, sun.target); shadowOf(sun);
   // the shadow picture leans a little, so that the edge of the roof falls on the wall as a line and not as a saw
   const plainP = c.updateProjectionMatrix; c.updateProjectionMatrix = function () { plainP.call(this); if (this.near !== 60) return; this.projectionMatrix.elements[1] = LEAN * this.projectionMatrix.elements[5]; this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); }; c.updateProjectionMatrix();
@@ -176,7 +176,7 @@ export function createWorld(scene, renderer) {
     T.z = look?.z ? [...look.z] : n.map((v, i) => v * .105 + [.018, .018, .052][i]); if (look && k > 0) { if (look.hz) T.fog = look.hz.map((v, i) => mix(DAY.fog[i], v, k)); if (look.sun) T.sun = look.sun.map((v, i) => mix(DAY.sun[i], v, k)); if (look.si) T.si = mix(DAY.si, look.si, k); }
     const key = T.m + [...T.c, ...T.z, ...T.fog].map(v => v.toFixed(2)).join() + dawn; was = cp(now); aim = T; mk = secs > 0 ? 0 : 1; ms = max(.01, secs);
     if (key !== skyKey || k <= 0) { skyKey = key; snapEnv ??= atlas(); blend(live, live, 1, snapEnv); if (newEnv) { newEnv.dispose(); newEnv = null; }
-      if (k > 0) { const e = em.uniforms, fog = new THREE.Color(...T.fog); e.uFog.value = fog; e.uMood.value = k; e.uC.value.fromArray(T.c); e.uZ.value.fromArray(T.z); e.uFill.value = mix(1, 1.6 + dawn * .15, k); newEnv = pmrem.fromScene(es, 0, .05, 5, { size: ROAD.env }); } }
+      if (k > 0) { const e = em.uniforms, fog = new THREE.Color(...T.fog); e.uFog.value = fog; e.uMood.value = k; e.uC.value.fromArray(T.c); e.uZ.value.fromArray(T.z); e.uFill.value = mix(1, 1.6 + dawn * .15, k); newEnv = pmrem.fromScene(es, 0, .05, 5, { size: ROAD.env }); tidy(); } }
     if (mk === 1) { now = cp(T); lay(); blend(newEnv ?? dayEnv, newEnv ?? dayEnv, 1, live); }
   }
   function slide(dt) { if (mk >= 1) return; mk = min(1, mk + dt / ms); const k = mk * mk * (3 - 2 * mk), a = was, b = aim, L = (x, y, o) => { for (let i = 0; i < 3; i++) o[i] = mix(x[i], y[i], k); }; now.m = mix(a.m, b.m, k); now.d = mix(a.d, b.d, k); now.fd = mix(a.fd, b.fd, k); now.si = mix(a.si, b.si, k); L(a.c, b.c, now.c); L(a.z, b.z, now.z); L(a.fog, b.fog, now.fog); L(a.sun, b.sun, now.sun); L(a.t, b.t, now.t); lay(); blend(snapEnv, newEnv ?? dayEnv, k, live); if (mk >= 1 && b.m <= 0 && newEnv) { newEnv.dispose(); newEnv = null; skyKey = ''; } }
@@ -344,8 +344,8 @@ export function createWorld(scene, renderer) {
   const puffC = [.95, .68, .43];
   return { detail: 1, views, flora, indoors: false, colliders, solids, hit, print, puff, sun, sky, skyMat, dunes, resolve: null, sunFrame: null, eyeSun(c) { eye = c; lay(); }, get day() { return now; }, mood, glow, get dusk() { return now.m; }, get shifting() { return mk < 1; },
      get away() { return 1 - floorK; }, set away(k) { floorK = 1 - k; },   // away 1: the ground where the house stood is bare sand
-    swept: false, update(dt, p) {
-    slide(dt); frame(scene, sun, glow); if (LITE && !this.swept) { this.swept = true; pmrem.dispose(); em.dispose(); bm.dispose(); }   // mood() can still use the tools that made the light of the sky
+    update(dt, p) {
+    slide(dt); frame(scene, sun, glow);
    
     sm_.visible = !this.indoors;
     flora.rank(p, this.detail); uTime.value += dt; tickWind(uTime.value); uC.value.set(p.x, p.z);

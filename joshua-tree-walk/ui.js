@@ -32,17 +32,19 @@ export function createUI(input) {
   eye.onclick = () => { turn = true; eye.blur(); };
   let left = 0, queue = [], choice = null;
   const show = q => { say.innerHTML = (q.who ? `<b>${esc(q.who)}</b> ` : '') + esc(q.text); say.classList.add('on'); left = q.ms / 1000; now = q; }; let now = null;
+  const asks = []; let held = false; const shut = () => { const p = choice.q[1]; choice = null; pick.replaceChildren(); input.lock = true; if (p) api.hush(); };
+  function ask() {
+    if (choice || held || !asks.length) return; const q = asks.shift(), [opts, prompt, done] = q; if (prompt) api.say(prompt.text ?? prompt, { who: prompt.who, now: true, keep: true }); input.lock = false; input.release(); let at = 0;
+    pick.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.text ?? o; b.onclick = () => choice?.end(i); b.onpointerenter = () => set(i); return b; }));
+    const set = i => { at = (i + opts.length) % opts.length; [...pick.children].forEach((b, k) => b.classList.toggle('at', k === at)); }; set(0); choice = { q, set, at: () => at, n: opts.length, age: 0, end(i) { shut(); done(i); ask(); } };
+  }
   const api = {
     // a line of speech or narration. Resolves when it has been read. { who, ms, keep }
     say(text, o = {}) { return new Promise(done => { const q = { text, who: o.who, ms: o.ms ?? 1500 + text.length * 55, keep: o.keep, done }; if (o.now) { queue.forEach(p => p.done()); queue = []; now?.done(); now = null; } if (now) queue.push(q); else show(q); }); },
     hush() { queue.forEach(p => p.done()); queue = []; now?.done(); now = null; left = 0; say.classList.remove('on'); },
-    // choose([{ text }]) or choose(['a', 'b']): resolves with the index
-    choose(opts, prompt) {
-      if (choice) choice.end(-1); if (prompt) api.say(prompt, { now: true, keep: true });
-      return new Promise(done => { input.lock = false; input.release(); let at = 0; pick.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.text ?? o; b.onclick = () => choice?.end(i); b.onpointerenter = () => set(i); return b; }));
-        const set = i => { at = (i + opts.length) % opts.length; [...pick.children].forEach((b, k) => b.classList.toggle('at', k === at)); }; set(0);
-        choice = { set, at: () => at, n: opts.length, age: 0, end(i) { choice = null; pick.replaceChildren(); input.lock = true; if (prompt) api.hush(); done(i); } }; });
-    },
+    // choose([{ text }]) or choose(['a', 'b'], 'the question' or { text, who }): resolves with the index. One question at a time, and none while `held` is on (a fight): it waits, and one that is open comes back afterwards
+    choose(opts, prompt) { return new Promise(done => { asks.push([opts, prompt, done]); ask(); }); },
+    set held(on) { held = on; if (on && choice) { asks.unshift(choice.q); shut(); } ask(); },
     get choosing() { return !!choice; },
     // eyelids: 0 closed .. 1 fully open
     lids(k) { lids.style.display = k >= 1 ? 'none' : ''; if (k >= 1) return; const c = 50 + 4, a = k * 62, e = k * 30; top.setAttribute('d', `M-20,-30H120V${c - e}Q50,${c - a * 1.45} -20,${c - e}Z`); bot.setAttribute('d', `M-20,130H120V${c - 1 + e * .8}Q50,${c - 1 + a * 1.15} -20,${c - 1 + e * .8}Z`); },
