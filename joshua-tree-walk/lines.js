@@ -153,7 +153,7 @@ export default {
 
   // ==== asking {o}, by touching {his} shoulder
   partner: {
-    options: { take: 'Take my hand', free: 'Let go of hands', ask: 'How are you, really?', eyes: 'Trade eyes with me' },
+    options: { take: 'Take my hand', free: 'Let go of hands', ask: 'How are you, really?', eyes: 'Trade eyes: play as {o}', trade: 'Trade places: an exercise' },
     H: ['Hungry and happy. In that order, but it’s close.', 'A bit foggy. Better since you asked.', 'Truthfully? I keep waiting for the day to start, and it’s been going for hours.', 'Like a tent with all the poles in.'],
     K: ['Soft today. Don’t tell the agave.', 'A little wobbly. The good kind, like a table with a history.', 'I was somewhere else. I’m back now. Hello.', 'Loved, mostly. Slightly dusty.'],
     healed: { H: 'Sore in the sword arm. Light everywhere else.', K: 'Like a window that somebody finally washed.' },

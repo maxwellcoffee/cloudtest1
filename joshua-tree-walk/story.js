@@ -135,10 +135,10 @@ export default async function (G) {
   }
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(.27, 1.15, 4, 10), new THREE.MeshBasicMaterial()); body.visible = false; G.scene.add(body); const chest = V(); let dwell = 0;
   G.interact.add({ id: 'partner', kind: 'partner', get object() { return G.other.man; }, pick: body, at: chest, r: .8, first: -.30, label: () => G.other.name, when: () => T.awake && !scene && !G.moves?.seated(G.other) && !hanging, async use() {
-    await cutIn(); const P = L.partner, holding = G.moves?.holding, o = G.other; dwell = -6; if (G.view.first < .5) G.moves?.act(o, 'look', { target: G.me.man, secs: 3 })?.catch?.(() => {}); const i = await ui.choose([{ text: holding ? P.options.free : P.options.take }, { text: P.options.ask }, { text: P.options.eyes }]);
-    if (i === 0) { if (holding) { handT = 1; hold_(false); G.moves?.hold(false); } else { joining = true; try { const up = await join(), ex = P.hand[o === G.him ? 'H' : 'K'], fresh = !heard(ex); grow(.1); if (fresh) await tell(ex.slice(0, 1), { scene: true }); else await G.wait(1.4); await Promise.all([up(), tell(ex.slice(1), { scene: true })]); } finally { joining = false; } } }
-    else if (i === 1) { const c = o === G.him ? 'H' : 'K', q = [...P[c]]; if (S.healed.length > 1) q.unshift(P.healed[c]); const l = q.find(t => !said.has(key(t))); if (l) { G.moves?.act(o, 'look', { target: G.me.man, secs: 2.5 })?.catch?.(() => {}); const r = await tell([[c, l]], { scene: true }); if (r === 'ok' || r === 'cut') grow(.2); } else await Promise.race([G.moves?.act(o, 'hug', { target: G.me, secs: 3 }), G.wait(4.5)]); }
-    else if (i === 2) await G.swap(); } });
+    await cutIn(); const P = L.partner, holding = G.moves?.holding, o = G.other; dwell = -6; if (G.view.first < .5) G.moves?.act(o, 'look', { target: G.me.man, secs: 3 })?.catch?.(() => {}); const what = ['hand', ...G.trade ? ['trade'] : [], 'ask', 'eyes'], i = what[await ui.choose(what.map(k => ({ text: words(k === 'hand' ? holding ? P.options.free : P.options.take : P.options[k]) })))];
+    if (i === 'hand') { if (holding) { handT = 1; hold_(false); G.moves?.hold(false); } else { joining = true; try { const up = await join(), ex = P.hand[o === G.him ? 'H' : 'K'], fresh = !heard(ex); grow(.1); if (fresh) await tell(ex.slice(0, 1), { scene: true }); else await G.wait(1.4); await Promise.all([up(), tell(ex.slice(1), { scene: true })]); } finally { joining = false; } } }
+    else if (i === 'ask') { const c = o === G.him ? 'H' : 'K', q = [...P[c]]; if (S.healed.length > 1) q.unshift(P.healed[c]); const l = q.find(t => !said.has(key(t))); if (l) { G.moves?.act(o, 'look', { target: G.me.man, secs: 2.5 })?.catch?.(() => {}); const r = await tell([[c, l]], { scene: true }); if (r === 'ok' || r === 'cut') grow(.2); } else await Promise.race([G.moves?.act(o, 'hug', { target: G.me, secs: 3 }), G.wait(4.5)]); }
+    else if (i === 'eyes') await G.swap(); else if (i === 'trade') await G.trade({ inside: true }); } });
   G.on('swap', () => { unwait(); if (!walkMode()) return; T.swaps++; T.taught.swap = 1; later(L.swapped[G.me.id], { pri: 5, gap: .8, until: T.clock + 10 }); });
 
   const trees = []; { const C = G.world.colliders ?? [], k = C.findIndex(c => c.x === -4.6 && c.z === 9.5); if (k >= 0) for (let i = k; i < min(C.length, k + 170); i++) if (C[i].r > .14 && C[i].r < .36) trees.push(C[i]); }
@@ -258,6 +258,6 @@ export default async function (G) {
     if (!thinking) { const p = think(); if (p) { thinking = true; Promise.resolve(p).catch(e => console.error('story', e)).finally(() => { thinking = false; }); } }
   });
   const partner = [...G.interact.items].find(q => q.id === 'partner');
-  G.story = { state: T, get begun() { return begun; }, get talking() { return talking; } };
+  G.story = { state: T, get begun() { return begun; }, get talking() { return talking; }, near: { REACH, facing, room4, across, hands: hold_ } };   // near: how two people come to stand face to face (trade.js)
   if (T.awake) begun = true; else if (!G.test && walkMode()) morning().catch(e => console.error('story', e));
 }

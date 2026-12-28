@@ -3,6 +3,7 @@ const css = `
 #ui{position:fixed;inset:0;pointer-events:none;color:#fff6ea;font:500 clamp(16px,1.15vw + 10px,22px)/1.4 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;text-shadow:0 1px 2px #000a,0 0 18px #0008}
 #ui .low{position:absolute;left:50%;bottom:max(7vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(680px,calc(100vw - 32px));display:grid;gap:14px;justify-items:center;text-align:center}
 #ui .say{opacity:0;transition:opacity .35s;text-wrap:balance;padding:12px 40px;margin:-12px 0;background:radial-gradient(closest-side,#120a0699 30%,#120a0600)}
+@media (max-height:480px){#ui .say{max-width:min(520px,70vw);background:radial-gradient(closest-side,#120a0699 60%,#120a0600)}}
 #ui .say.on{opacity:1}
 #ui .say b{font-weight:600;color:#ffd9a0}
 #ui .pick{display:grid;gap:8px;width:min(460px,100%)}

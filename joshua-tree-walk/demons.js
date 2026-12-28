@@ -186,12 +186,13 @@ export default async function (G) {
   }
 
   function run(dt, i) {
-    const d = current; t.state += dt; t.total += dt; where(); lens(); probe(sweep++ % N); if (tick % 2) probe(sweep++ % N); if (tick % 3 === 0) reach(d.size); d.light(dt); if (d.state !== 'fight' && d.state !== 'leave') speak(d, dt);
+    const d = current, inward = G.mind?.open || G.trade?.on || G.talk?.open; t.state += dt; if (!inward) t.total += dt; where();   // whoever has the eyes shut, talks or trades places: it waits that long, and is not passed over
+    lens(); probe(sweep++ % N); if (tick % 2) probe(sweep++ % N); if (tick % 3 === 0) reach(d.size); d.light(dt); if (d.state !== 'fight' && d.state !== 'leave') speak(d, dt);
     const near = hypot(d.pos.x - G.me.pos.x, d.pos.z - G.me.pos.z), s = d.s; let swirl = 0;
     if (d.state !== 'fight') { s.near = damp(s.near, 1 - ease((near - 1.1) / 2.2), 3, dt); t.talk -= dt; s.open = damp(s.open, t.talk > 0 ? .16 + .34 * abs(sin(G.time * 9.1) * sin(G.time * 5.3 + 1)) : 0, 18, dt); s.hit = 0; }
     if (d.state === 'arrive') { const T = calm ? 2.6 : 1.4, k = ease(t.state / T); d.pos.lerpVectors(t.from, t.to, k); d.fade(ease(t.state / (T * .8))); swirl = sin(PI * sat(t.state / (T + .6))); face(d, dt); d.object.scale.setScalar(d.size * (.72 + .28 * k)); if (!t.notice && t.state > T * .55) { t.notice = 1; notice(d, 4.5); }
       if (t.state >= T) { d.state = 'drift'; t.state = 0; t.th = atan2(d.pos.x - anchor.x, d.pos.z - anchor.z); d.vel.subVectors(t.to, t.from).multiplyScalar(.12); if (d.line) talk(d, d.line); } }
-    else if (d.state === 'drift') { drift(d, dt); face(d, dt); if (free() || t.total > 110) t.stay -= dt; if (t.stay < 0) { if (!d.friend) memo(d.id).ignored = min(4, memo(d.id).ignored + 1); leave(); } t.look += dt; if (t.look > 11) { t.look = random() * 4; if (free()) notice(d, 2.4), t.turn = 0; } }
+    else if (d.state === 'drift') { drift(d, dt); face(d, dt); if (!inward && (free() || t.total > 110)) t.stay -= dt; if (t.stay < 0) { if (!d.friend) memo(d.id).ignored = min(4, memo(d.id).ignored + 1); leave(); } t.look += dt; if (t.look > 11) { t.look = random() * 4; if (free()) notice(d, 2.4), t.turn = 0; } }
     else if (d.state === 'healed') { drift(d, dt); d.size = damp(d.size, .8, 1.2, dt); d.object.scale.setScalar(d.size); face(d, dt); if (t.state > 7) { d.friend = false; leave(); } }
     else if (d.state === 'leave') { const T = t.fast ? .9 : 3.4, k = sat(t.state / T); d.vel.multiplyScalar(exp(-3 * dt)); d.pos.addScaledVector(d.vel, dt); a.subVectors(t.to, d.pos); d.pos.addScaledVector(a, min(1, dt * .7)); if (inn) { const m = H.plan.rooms[H.roomAt(d.pos.x, d.pos.z)]; if (m) d.pos.y = min(d.pos.y, H.FLOOR + m.ceil - .34 * d.size); } face(d, dt); d.fade(min(d.faded, 1 - ease(k))); swirl = sin(PI * k); if (k >= 1) { gone(); return; } }
     edge(dt, d); turnBodies(dt, i, d); d.beat(dt); d.mark.copy(d.state === 'fight' ? d.object.position : d.pos); d.mark.y -= .37 * d.size;
