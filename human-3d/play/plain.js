@@ -111,7 +111,7 @@ vViewPosition=-mvPosition.xyz;
 //VE
 #ifndef USE_LIGHTMAP
 #if defined( SKIN ) || defined( EYE )
-amb*=mix(1.,sqrt(max(1.,HELP/max(dot(amb,vec3(.2126,.7152,.0722))*3.1416*toneMappingExposure,.3))),uIn);amb=mix(amb,dot(amb,vec3(.2126,.7152,.0722))*vec3(1.035,.985,1.03),.6*uIn);
+amb*=mix(1.,sqrt(max(1.,HELP/max(dot(amb,vec3(.2126,.7152,.0722))*3.1416*toneMappingExposure,.3))),uIn);amb=mix(amb,dot(amb,vec3(.2126,.7152,.0722))*mix(vec3(1.10,.985,.90),vec3(1.035,.985,1.03),uIn),.6);   // neither does the sky dye a chin or a nose in the shade violet
 #endif
 vAmb=amb;
 #endif

@@ -20,8 +20,8 @@ const css = `
 #fq button.lit{box-shadow:0 0 0 1.5px #ffd9a0cc,0 0 16px #ffb35c66}
 #fq button.at,#fq .opts button:hover{background:#b4541ee6}
 #fq button:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
-#fq .out{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));font-size:.8em;min-width:44px;background:#1a100a66;opacity:0;transition:opacity .4s}
-#fq .out.on{opacity:.8}
+#fq .out{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));font-size:.8em;min-width:44px;background:#1a100a66;opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s}
+#fq .out.on{opacity:.8;visibility:visible}
 #fq .out.on:hover{opacity:1}
 @media (max-height:480px) and (min-width:560px){
  #fq{font-size:15px;line-height:1.25}
