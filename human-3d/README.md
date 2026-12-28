@@ -47,7 +47,7 @@ Two people walk a Joshua Tree style desert together in the browser. One controll
 
 - `play/him.glb` and `play/her.glb`: the two people, built as described below. Their light copies are in `play/lite/`.
 - `play/character.js`: procedural gait. Feet lock where they land and legs are solved with inverse kinematics; it is not motion capture. Also blinks, smiles, and simulates the long hair and sash. `play/skin.js`: light under the skin, pores, eyes.
-- `play/feel.js`: six feelings per person, moved by what they do. `play/third.js`: the third eye and the tint. `play/mind.js`: eyes closed. `play/talk.js`: talking to a feeling by voice or typing; the words stay in the browser's storage. `play/partner_face.js`: the partner's face before a demon. `play/trade.js`: trading places.
+- `play/feel.js`: six feelings per person, moved by what they do. `play/third.js`: the third eye and the tint. `play/mind.js`: eyes closed. `play/dream.js`: the engine for the seven dream places, `play/dream_<name>.js`: one place each, three layers deep. `play/talk.js`: talking to a feeling by voice or typing; the words stay in the browser's storage. `play/partner_face.js`: the partner's face before a demon. `play/trade.js`: trading places.
 - `play/world.js`: terrain, sky, sun, footprints, wreck, ruins and collisions.
 - `play/plants.js`: Joshua trees, boulder piles, yucca, creosote, cholla, ocotillo, barrel cactus, blackbrush and bunch grass, all generated at load.
 - `play/game.js`: walking the pair side by side, and the camera. `play/input.js`: controls.
